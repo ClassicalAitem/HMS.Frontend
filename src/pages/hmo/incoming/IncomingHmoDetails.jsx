@@ -653,8 +653,7 @@ useEffect(() => {
 
   const toggleClaimed = (billingId, itemIdx) => {
     const current = itemDecisionsRef.current[billingId]?.[itemIdx] || {};
-    if (current.isClaimed) return;
-    saveItemDecision(billingId, itemIdx, current.status || 'pending', current.hmoCovered || 0, true);
+    saveItemDecision(billingId, itemIdx, current.status || 'pending', current.hmoCovered || 0, !current.isClaimed);
   };
 
   const handleBulkDecision = async (status) => {
@@ -1078,14 +1077,14 @@ useEffect(() => {
                   {submitting ? <span className="loading loading-spinner loading-xs" /> : 'Approve All'}
                 </button>
                 <button
-                  className={`btn btn-sm ${allClaimed ? 'btn-success text-white' : 'btn-primary'}`}
-                  onClick={() => handleBulkClaim(true)}
-                  disabled={submitting || isAnySaving || allClaimed}
+                  className={`btn btn-sm ${allClaimed ? 'btn-outline btn-primary' : 'btn-primary'}`}
+                  onClick={() => handleBulkClaim(!allClaimed)}
+                  disabled={submitting || isAnySaving}
                 >
                   {submitting ? (
                     <span className="loading loading-spinner loading-xs" />
                   ) : allClaimed ? (
-                    '✓ All Claimed'
+                    '↺ Unclaim All'
                   ) : (
                     '✓ Claim All'
                   )}
@@ -1164,9 +1163,9 @@ useEffect(() => {
                                   type="checkbox"
                                   className="checkbox checkbox-xs checkbox-primary"
                                   checked={allClaimed}
-                                  onChange={() => handleBulkClaim(true)}
-                                  disabled={submitting || isAnySaving || allClaimed}
-                                  title={allClaimed ? "All items claimed" : "Claim all"}
+                                  onChange={() => handleBulkClaim(!allClaimed)}
+                                  disabled={submitting || isAnySaving}
+                                  title={allClaimed ? "Unclaim all" : "Claim all"}
                                 />
                                 <span>Claimed</span>
                               </div>
@@ -1264,8 +1263,8 @@ useEffect(() => {
                                     className="checkbox checkbox-sm checkbox-primary"
                                     checked={!!itemDecisions[bill.id]?.[idx]?.isClaimed}
                                     onChange={() => toggleClaimed(bill.id, idx)}
-                                    disabled={!!itemDecisions[bill.id]?.[idx]?.isClaimed || submitting || isAnySaving}
-                                    title={itemDecisions[bill.id]?.[idx]?.isClaimed ? "Claimed (locked)" : "Mark as claimed"}
+                                    disabled={submitting || isAnySaving}
+                                    title={itemDecisions[bill.id]?.[idx]?.isClaimed ? "Unmark as claimed" : "Mark as claimed"}
                                   />
                                 </td>
                                 <td className="text-xs text-base-content/70">

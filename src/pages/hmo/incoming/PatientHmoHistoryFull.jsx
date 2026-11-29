@@ -198,19 +198,20 @@ const PatientHmoHistoryFull = () => {
     const bill = rawBillings.find((b) => b.id === billId);
     if (!bill) return;
 
+    const items = bill.itemDetails || [];
+    const allBillClaimed = items.length > 0 && items.every((item) => item.isClaimed);
+    const targetClaimed = !allBillClaimed;
+
     let changed = false;
-    const newItems = (bill.itemDetails || []).map((item) => {
-      if (!item.isClaimed) {
+    const newItems = items.map((item) => {
+      if (Boolean(item.isClaimed) !== targetClaimed) {
         changed = true;
-        return { ...item, isClaimed: true };
+        return { ...item, isClaimed: targetClaimed };
       }
       return item;
     });
 
-    if (!changed) {
-      toast('All items in this bill are already claimed');
-      return;
-    }
+    if (!changed) return;
 
     setUpdatingId(`bill-${billId}`);
     try {
@@ -220,9 +221,9 @@ const PatientHmoHistoryFull = () => {
         prev.map((b) => (b.id === billId ? { ...b, itemDetails: newItems } : b))
       );
       setRows((prev) =>
-        prev.map((r) => (r.billId === billId ? { ...r, isClaimed: true } : r))
+        prev.map((r) => (r.billId === billId ? { ...r, isClaimed: targetClaimed } : r))
       );
-      toast.success(`Bill #${billId.slice(-8)} marked as claimed`);
+      toast.success(`Bill #${billId.slice(-8)} marked as ${targetClaimed ? 'claimed' : 'unclaimed'}`);
     } catch (err) {
       console.error('Failed to update bill claim statuses', err);
       toast.error('Failed to update claim status');
@@ -232,17 +233,18 @@ const PatientHmoHistoryFull = () => {
   };
 
   const toggleClaimed = async (row) => {
-    if (updatingId || row.isClaimed) return;
+    if (updatingId) return;
     const bill = rawBillings.find(b => b.id === row.billId);
     if (!bill) return;
 
     const newItems = [...(bill.itemDetails || [])];
     const targetItem = newItems[row.itemIdx];
-    if (!targetItem || targetItem.isClaimed) return;
+    if (!targetItem) return;
 
+    const nextClaimed = !targetItem.isClaimed;
     newItems[row.itemIdx] = {
       ...targetItem,
-      isClaimed: true,
+      isClaimed: nextClaimed,
     };
 
     setUpdatingId(row.key);
@@ -250,8 +252,8 @@ const PatientHmoHistoryFull = () => {
       await updateBilling(bill.id, { itemDetails: newItems });
       
       setRawBillings(prev => prev.map(b => b.id === bill.id ? { ...b, itemDetails: newItems } : b));
-      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: true } : r));
-      toast.success("Item marked as claimed");
+      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: nextClaimed } : r));
+      toast.success(nextClaimed ? "Item marked as claimed" : "Item marked as unclaimed");
     } catch (err) {
       console.error("Failed to update claim status", err);
       toast.error("Failed to update claim status");
@@ -378,14 +380,14 @@ const PatientHmoHistoryFull = () => {
                       </div>
                       <button
                         type="button"
-                        className={`btn btn-xs ${billAllClaimed ? 'btn-success text-white' : 'btn-primary'} gap-1 font-medium`}
+                        className={`btn btn-xs ${billAllClaimed ? 'btn-outline btn-primary' : 'btn-primary'} gap-1 font-medium`}
                         onClick={() => handleClaimBill(group.billId)}
-                        disabled={!!updatingId || billAllClaimed}
+                        disabled={!!updatingId}
                       >
                         {isUpdatingThisBill ? (
                           <span className="loading loading-spinner loading-xs" />
                         ) : billAllClaimed ? (
-                          '✓ Claimed'
+                          '↺ Unclaim All'
                         ) : (
                           '✓ Claim All'
                         )}
@@ -404,8 +406,8 @@ const PatientHmoHistoryFull = () => {
                                   className="checkbox checkbox-xs checkbox-primary"
                                   checked={billAllClaimed}
                                   onChange={() => handleClaimBill(group.billId)}
-                                  disabled={!!updatingId || billAllClaimed}
-                                  title={billAllClaimed ? 'All items claimed' : 'Claim all in this bill'}
+                                  disabled={!!updatingId}
+                                  title={billAllClaimed ? 'Unclaim all in this bill' : 'Claim all in this bill'}
                                 />
                                 <span>Claimed</span>
                               </div>
@@ -446,8 +448,8 @@ const PatientHmoHistoryFull = () => {
                                   className="checkbox checkbox-xs checkbox-primary"
                                   checked={row.isClaimed}
                                   onChange={() => toggleClaimed(row)}
-                                  disabled={row.isClaimed || updatingId === row.key || !!updatingId}
-                                  title={row.isClaimed ? 'Claimed (locked)' : 'Mark as claimed'}
+                                  disabled={updatingId === row.key || !!updatingId}
+                                  title={row.isClaimed ? 'Unmark as claimed' : 'Mark as claimed'}
                                 />
                               </td>
                               <td className="text-sm">{row.approvedBy}</td>

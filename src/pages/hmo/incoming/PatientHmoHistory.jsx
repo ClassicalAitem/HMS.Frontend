@@ -106,17 +106,18 @@ useEffect(() => {
   };
 
   const toggleClaimed = async (row) => {
-    if (updatingId || row.isClaimed) return;
+    if (updatingId) return;
     const bill = rawBillings.find(b => b.id === row.billId);
     if (!bill) return;
 
     const newItems = [...(bill.itemDetails || [])];
     const targetItem = newItems[row.itemIdx];
-    if (!targetItem || targetItem.isClaimed) return;
+    if (!targetItem) return;
 
+    const nextClaimed = !targetItem.isClaimed;
     newItems[row.itemIdx] = {
       ...targetItem,
-      isClaimed: true,
+      isClaimed: nextClaimed,
     };
 
     setUpdatingId(row.key);
@@ -125,8 +126,8 @@ useEffect(() => {
       
       // Update local state directly so we don't need a full refetch
       setRawBillings(prev => prev.map(b => b.id === bill.id ? { ...b, itemDetails: newItems } : b));
-      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: true } : r));
-      toast.success("Item marked as claimed");
+      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: nextClaimed } : r));
+      toast.success(nextClaimed ? "Item marked as claimed" : "Item marked as unclaimed");
     } catch (err) {
       toast.error("Failed to update claim status");
     } finally {
@@ -137,7 +138,7 @@ useEffect(() => {
   const allClaimed = rows.length > 0 && rows.every(r => r.isClaimed);
 
   const handleClaimAll = async (targetClaimed = true) => {
-    if (updatingId || rows.length === 0 || !targetClaimed) return;
+    if (updatingId || rows.length === 0) return;
     setUpdatingId('bulk');
     try {
       const billsToUpdate = [];
@@ -246,14 +247,14 @@ useEffect(() => {
           </p>
           <button
             type="button"
-            className={`btn btn-xs ${allClaimed ? 'btn-success text-white' : 'btn-primary'} gap-1 font-medium`}
-            onClick={() => handleClaimAll(true)}
-            disabled={!!updatingId || rows.length === 0 || allClaimed}
+            className={`btn btn-xs ${allClaimed ? 'btn-outline btn-primary' : 'btn-primary'} gap-1 font-medium`}
+            onClick={() => handleClaimAll(!allClaimed)}
+            disabled={!!updatingId || rows.length === 0}
           >
             {updatingId === 'bulk' ? (
               <span className="loading loading-spinner loading-xs" />
             ) : allClaimed ? (
-              '✓ All Claimed'
+              '↺ Unclaim All'
             ) : (
               '✓ Claim All'
             )}
@@ -271,9 +272,9 @@ useEffect(() => {
                       type="checkbox"
                       className="checkbox checkbox-xs checkbox-primary"
                       checked={allClaimed}
-                      onChange={() => handleClaimAll(true)}
-                      disabled={!!updatingId || allClaimed}
-                      title={allClaimed ? "All items claimed" : "Claim all"}
+                      onChange={() => handleClaimAll(!allClaimed)}
+                      disabled={!!updatingId}
+                      title={allClaimed ? "Unclaim all" : "Claim all"}
                     />
                     <span>Claimed</span>
                   </div>
@@ -307,8 +308,8 @@ useEffect(() => {
                       className="checkbox checkbox-sm checkbox-primary" 
                       checked={row.isClaimed}
                       onChange={() => toggleClaimed(row)}
-                      disabled={row.isClaimed || updatingId === row.key || updatingId === 'bulk'}
-                      title={row.isClaimed ? 'Claimed (locked)' : 'Mark as claimed'}
+                      disabled={updatingId === row.key || updatingId === 'bulk'}
+                      title={row.isClaimed ? 'Unmark as claimed' : 'Mark as claimed'}
                     />
                   </td>
                   <td className="text-sm">{row.approvedBy}</td>
