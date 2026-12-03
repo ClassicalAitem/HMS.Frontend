@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
+import { useParams, useLocation } from "react-router-dom";
 import AdminLayout from "@/layouts/admin/AdminLayout";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { fetchPatientById } from "@/store/slices/patientsSlice";
 import PatientDetailsCard from "@/components/common/PatientDetailsCard";
+import GeneralInfoCard from "@/components/frontdesk/patients/GeneralInfoCard";
+import AdditionalInfoCard from "@/components/frontdesk/patients/AdditionalInfoCard";
 import HmoDependantsSection from "@/components/frontdesk/patients/HmoDependantsSection";
 import PatientBillsHistory from "@/components/frontdesk/patients/PatientBillsHistory";
 import CurrentVitalsCard from "@/components/doctor/patient/CurrentVitalsCard";
@@ -12,6 +14,7 @@ import {
   ConsultationDetailModal,
   AntenatalDetailModal,
   AppointmentDetailsModal,
+  LabResultDetailsModal,
 } from "@/components/modals";
 import { getConsultations } from "@/services/api/consultationAPI";
 import { getAnteNatalRecordByPatientId, unwrapAnteNatalRecords } from "@/services/api/anteNatalAPI";
@@ -21,18 +24,18 @@ import { getLabResults } from "@/services/api/labResultsAPI";
 import { getVitalsByPatient, getLatestVital, normalizeVitalsResponse } from "@/services/api/vitalsAPI";
 import { getDependantById } from "@/services/api/dependantAPI";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
-import { FaArrowLeft, FaStethoscope, FaCalendarAlt, FaVial, FaTimes } from "react-icons/fa";
+import { FaStethoscope, FaCalendarAlt, FaVial } from "react-icons/fa";
 import { MdPregnantWoman } from "react-icons/md";
 
 const AdminPatientDetails = () => {
   const { patientId } = useParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useAppDispatch();
 
   const { currentPatient, isLoading } = useAppSelector((state) => state.patients);
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const dependantId = location?.state?.dependantId || searchParams.get("dependantId") || null;
+  const dependantSnapshot = location?.state?.dependantSnapshot || null;
   const isViewingDependant = Boolean(dependantId);
 
   const [subject, setSubject] = useState(null);
@@ -69,10 +72,19 @@ const AdminPatientDetails = () => {
       if (isViewingDependant && dependantId) {
         try {
           const res = await getDependantById(dependantId);
-          const dep = res?.data?.data ?? res?.data ?? null;
-          if (mounted) setSubject(dep);
+          const dep =
+            res?.data?.data?.dependant ||
+            res?.data?.dependant ||
+            res?.data?.data ||
+            res?.data;
+          if (mounted) setSubject(dep || dependantSnapshot);
         } catch {
-          if (mounted) setSubject(null);
+          if (mounted) {
+            const fromPatient = (patient?.dependants || []).find(
+              (item) => String(item.id || item._id) === String(dependantId)
+            );
+            setSubject(fromPatient || dependantSnapshot || null);
+          }
         }
       } else {
         if (mounted) setSubject(patient);
@@ -83,7 +95,7 @@ const AdminPatientDetails = () => {
     return () => {
       mounted = false;
     };
-  }, [isViewingDependant, dependantId, patient]);
+  }, [isViewingDependant, dependantId, dependantSnapshot, patient]);
 
   useEffect(() => {
     let mounted = true;
@@ -185,9 +197,62 @@ const AdminPatientDetails = () => {
   }, [patientId, isViewingDependant, dependantId]);
 
   const activeProfile = subject || patient;
-  const fullName = activeProfile
-    ? `${activeProfile.firstName || ""} ${activeProfile.lastName || ""}`.trim()
-    : "Patient Details";
+  const displayPatient = useMemo(() => {
+    if (!isViewingDependant) return patient;
+
+    const guardian = patient || {};
+    const dependant = subject || dependantSnapshot || {};
+
+    return {
+      ...guardian,
+      id: dependant.id || dependantId,
+      firstName: dependant.firstName,
+      lastName: dependant.lastName,
+      middleName: dependant.middleName,
+      dob: dependant.dob || dependant.dateOfBirth || dependant.birthDate,
+      gender: dependant.gender,
+      status: dependant.status || dependantSnapshot?.status,
+      statusSenderName: dependant.statusSenderName || dependantSnapshot?.statusSenderName,
+      statusUser: dependant.statusUser || dependantSnapshot?.statusUser,
+      updatedAt: dependant.updatedAt || dependantSnapshot?.updatedAt,
+      relationshipType: dependant.relationshipType || dependantSnapshot?.relationshipType,
+      individualCardType: dependant.cardType || null,
+      cardType: dependant.cardType || guardian.cardType,
+      cardTypes: dependant.cardTypes || (dependant.cardType ? [dependant.cardType] : guardian.cardTypes),
+      hospitalId: guardian.hospitalId,
+      hmos: Array.isArray(guardian.hmos)
+        ? guardian.hmos.filter((hmo) => hmo.dependantId === (dependant.id || dependantId))
+        : [],
+      dependants: [],
+    };
+  }, [isViewingDependant, patient, subject, dependantSnapshot, dependantId]);
+
+  const summarySubject = useMemo(() => {
+    if (!isViewingDependant) {
+      const guardian = patient || {};
+      return {
+        ...guardian,
+        fullName: `${guardian.firstName || ""} ${guardian.lastName || ""}`.trim() || guardian.name || "Unknown",
+        phone: guardian.phone || guardian.phoneNumber,
+        hmos: Array.isArray(guardian.hmos)
+          ? guardian.hmos.filter((hmo) => !hmo.dependantId)
+          : [],
+      };
+    }
+
+    const dependant = subject || dependantSnapshot || {};
+    const guardian = patient || {};
+    return {
+      ...dependant,
+      id: dependant.id || dependantId,
+      fullName: `${dependant.firstName || ""} ${dependant.lastName || ""}`.trim() || "Dependant",
+      phone: dependant.phone || guardian.phone || guardian.phoneNumber,
+      hospitalId: guardian.hospitalId,
+      hmos: Array.isArray(guardian.hmos)
+        ? guardian.hmos.filter((hmo) => hmo.dependantId === (dependant.id || dependantId))
+        : [],
+    };
+  }, [isViewingDependant, subject, dependantSnapshot, patient, dependantId]);
 
   return (
     <AdminLayout>
@@ -196,64 +261,39 @@ const AdminPatientDetails = () => {
       )}
 
       <div className="space-y-6">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-base-100 p-5 rounded-2xl border border-base-200 shadow-sm">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              className="btn btn-sm btn-ghost bg-base-200/70 rounded-xl"
-            >
-              <FaArrowLeft className="w-3.5 h-3.5" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl font-extrabold text-base-content">{fullName}</h1>
-                <span className="badge badge-primary badge-sm">
-                  {isViewingDependant ? "Dependant" : "Principal Patient"}
-                </span>
-                {patient?.hospitalId && (
-                  <span className="badge badge-ghost badge-sm font-mono">
-                    {patient.hospitalId}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-base-content/60 mt-0.5">
-                Complete administrative overview: demographics, vitals, consultations, antenatal, appointments, and bills.
-              </p>
-            </div>
-          </div>
-
-          {isViewingDependant && patientId && (
-            <Link
-              to={`/dashboard/admin/patients/${patientId}`}
-              className="btn btn-sm btn-outline rounded-xl"
-            >
-              View Principal Patient
-            </Link>
-          )}
-        </div>
-
         {/* Patient Details Card (same clean layout as Frontdesk) */}
         {activeProfile && (
           <PatientDetailsCard
-            patient={activeProfile}
-            summarySubject={activeProfile}
+            patient={displayPatient}
+            summarySubject={summarySubject}
             isViewingDependant={isViewingDependant}
           />
         )}
 
         {/* Current Vitals */}
         <CurrentVitalsCard
-          patient={activeProfile}
+          patient={summarySubject}
           latest={latestVital}
           loading={vitalsLoading}
           buttonHidden
         />
 
+        {/* General and Additional Information */}
+        {displayPatient && (
+          <>
+            <GeneralInfoCard patient={displayPatient} />
+            <AdditionalInfoCard patient={displayPatient} />
+          </>
+        )}
+
         {/* HMO & Dependants */}
-        {patient && !isViewingDependant && (
-          <HmoDependantsSection patient={patient} readOnly />
+        {patient && (
+          <HmoDependantsSection
+            patient={patient}
+            readOnly
+            viewingDependantId={isViewingDependant ? dependantId : null}
+            baseRoute="/dashboard/admin/patients"
+          />
         )}
 
         {/* Consultations */}
@@ -454,20 +494,53 @@ const AdminPatientDetails = () => {
                 <tbody>
                   {labResults.map((res) => {
                     const first = Array.isArray(res.result) ? res.result[0] : null;
-                    const flag = first?.flag || res.flag || "Normal";
+                    const flag = first?.flag || res.flag || "—";
+                    const attachedFiles = Array.isArray(res.attachedFiles)
+                      ? res.attachedFiles
+                      : Array.isArray(res.form?.attachments)
+                        ? res.form.attachments
+                        : [];
+                    const hasScanFile = attachedFiles.some((file) =>
+                      /image\/|scan|ultrasound|sonograph/i.test(
+                        `${file?.mimetype || ""} ${file?.name || ""} ${file?.filename || ""}`
+                      )
+                    );
+                    const resultName =
+                      res.investigationName ||
+                      res.testName ||
+                      res.form?.testName ||
+                      res.form?.investigationName ||
+                      res.form?.testType ||
+                      (Array.isArray(res.result)
+                        ? res.result.map((item) => item.code || item.name).filter(Boolean).join(", ")
+                        : "") ||
+                      (res.sonographerName || hasScanFile
+                        ? "Sonography Scan"
+                        : "Laboratory Result");
+                    const clinician =
+                      res.sonographerName ||
+                      res.form?.sonographerName ||
+                      res.scientistName ||
+                      res.labTechnicianName ||
+                      res.technician?.fullName ||
+                      [res.technician?.firstName, res.technician?.lastName].filter(Boolean).join(" ") ||
+                      res.form?.labTechnicianName ||
+                      "Lab / Sonography";
+                    const isAbnormal = ["C", "H", "HIGH", "LOW", "ABNORMAL", "CRITICAL", "POSITIVE"]
+                      .includes(String(flag).toUpperCase());
                     return (
                       <tr key={res.id || res._id} className="hover">
                         <td className="text-xs">{formatNigeriaDateTime(res.createdAt)}</td>
                         <td className="text-xs font-semibold">
-                          {res.investigationName || res.testName || "Investigation"}
+                          {resultName}
                         </td>
                         <td className="text-xs">
-                          {res.scientistName || res.sonographerName || "Lab / Sonography"}
+                          {clinician}
                         </td>
                         <td>
                           <span
                             className={`badge badge-xs font-bold ${
-                              flag === "C" || flag === "H" ? "badge-error text-white" : "badge-success text-white"
+                              isAbnormal ? "badge-error text-white" : flag === "—" ? "badge-ghost" : "badge-success text-white"
                             }`}
                           >
                             {flag}
@@ -499,89 +572,11 @@ const AdminPatientDetails = () => {
       </div>
 
       {/* Modals */}
-      {selectedLabResult && (
-        <div className="modal modal-open">
-          <div className="modal-box rounded-2xl max-w-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-base-200">
-              <div>
-                <h3 className="text-lg font-bold">
-                  {selectedLabResult.investigationName || selectedLabResult.testName || "Diagnostic Result"}
-                </h3>
-                <p className="text-xs text-base-content/60">
-                  {formatNigeriaDateTime(selectedLabResult.createdAt)} •{" "}
-                  {selectedLabResult.scientistName || selectedLabResult.sonographerName || "Clinician"}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedLabResult(null)}
-                className="btn btn-ghost btn-sm btn-circle"
-              >
-                <FaTimes />
-              </button>
-            </div>
-
-            {Array.isArray(selectedLabResult.result) && selectedLabResult.result.length > 0 && (
-              <div className="overflow-x-auto mb-4">
-                <table className="table table-xs sm:table-sm w-full">
-                  <thead>
-                    <tr className="text-xs uppercase text-base-content/60">
-                      <th>Parameter</th>
-                      <th>Result</th>
-                      <th>Unit</th>
-                      <th>Ref Range</th>
-                      <th>Flag</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedLabResult.result.map((row, i) => (
-                      <tr key={i}>
-                        <td className="font-medium">{row.parameter || row.name || "—"}</td>
-                        <td className="font-bold">{row.value ?? row.result ?? "—"}</td>
-                        <td className="text-xs">{row.unit || "—"}</td>
-                        <td className="text-xs">{row.referenceRange || row.refRange || "—"}</td>
-                        <td>
-                          <span className="badge badge-xs">{row.flag || "Normal"}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
-            {selectedLabResult.remarks && (
-              <div className="p-3 rounded-xl bg-base-200/60 text-sm mb-3">
-                <p className="text-xs font-semibold text-base-content/60 mb-1">Remarks / Findings</p>
-                <p className="whitespace-pre-wrap">{selectedLabResult.remarks}</p>
-              </div>
-            )}
-
-            {Array.isArray(selectedLabResult.attachedFiles) && selectedLabResult.attachedFiles.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-base-content/60">Attached Files / Scans</p>
-                <div className="flex flex-wrap gap-2">
-                  {selectedLabResult.attachedFiles.map((f, i) => (
-                    <span key={i} className="badge badge-outline badge-sm">
-                      {f.name || `Attachment ${i + 1}`}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="modal-action">
-              <button
-                type="button"
-                onClick={() => setSelectedLabResult(null)}
-                className="btn btn-primary btn-sm rounded-xl"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <LabResultDetailsModal
+        isOpen={Boolean(selectedLabResult)}
+        onClose={() => setSelectedLabResult(null)}
+        labResult={selectedLabResult}
+      />
 
       {selectedConsultation && (
         <ConsultationDetailModal
