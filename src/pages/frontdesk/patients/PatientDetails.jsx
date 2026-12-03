@@ -543,7 +543,10 @@ const PatientDetails = () => {
             </div>
 
             {/* Patient Bills History */}
-            <PatientBillsHistory patientId={patientId} />
+            <PatientBillsHistory
+              patientId={patientId}
+              dependantId={isViewingDependant ? dependantId : null}
+            />
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               {/* Action Buttons */}

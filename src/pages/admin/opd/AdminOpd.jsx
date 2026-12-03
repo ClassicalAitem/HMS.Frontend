@@ -97,12 +97,7 @@ const AdminOpd = () => {
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-base-100 p-6 rounded-2xl border border-base-200 shadow-sm">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-secondary/10 text-secondary">
-                Out-Patient Department
-              </span>
-              <span className="text-xs text-base-content/60">Triage & Ambulatory Care</span>
-            </div>
+            
             <h1 className="text-2xl font-bold text-base-content mt-1">
               OPD Patients & Attendances
             </h1>

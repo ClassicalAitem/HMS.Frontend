@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import AdminLayout from "@/layouts/admin/AdminLayout";
@@ -19,6 +18,28 @@ import { getCachedData } from "@/utils/adminDataCache";
 import { exportRowsToCsv } from "../reports/adminReportUtils";
 import { formatNigeriaDate } from "@/utils/formatDateTimeUtils";
 
+const getRows = (response) => {
+  const data = response?.data?.data ?? response?.data ?? response;
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.dependants)) return data.dependants;
+  if (Array.isArray(data?.patients)) return data.patients;
+  return [];
+};
+
+const getNigeriaDateKey = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const dateParts = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
+  return `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+};
+
 const AdminPatients = () => {
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
@@ -27,7 +48,9 @@ const AdminPatients = () => {
   const [dependants, setDependants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState(() => urlSearch || "");
-  const [filterType, setFilterType] = useState("all"); // 'all', 'principal', 'dependant', 'hmo', 'private'
+  const [filterType, setFilterType] = useState("all");
+  const [registeredFrom, setRegisteredFrom] = useState("");
+  const [registeredTo, setRegisteredTo] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 12;
 
@@ -75,15 +98,15 @@ const AdminPatients = () => {
       setLoading(true);
       try {
         const { patData, depData } = await getCachedData(
-          "admin_patients_registry",
+          "admin_patients_registry_v2",
           async () => {
             const [patRes, depRes] = await Promise.allSettled([
               getPatients({ limit: 200 }),
               getAllDependants(),
             ]);
             return {
-              patData: patRes.status === "fulfilled" ? (Array.isArray(patRes.value?.data) ? patRes.value.data : Array.isArray(patRes.value) ? patRes.value : []) : [],
-              depData: depRes.status === "fulfilled" ? (Array.isArray(depRes.value?.data) ? depRes.value.data : Array.isArray(depRes.value) ? depRes.value : []) : [],
+              patData: patRes.status === "fulfilled" ? getRows(patRes.value) : [],
+              depData: depRes.status === "fulfilled" ? getRows(depRes.value) : [],
             };
           },
           60000
@@ -109,7 +132,6 @@ const AdminPatients = () => {
     const list = [];
 
     patients.forEach((p, idx) => {
-      const isHmo = Boolean(p.hmo?.provider || p.cardType?.toLowerCase().includes("hmo"));
       list.push({
         id: p._id || p.id || `p-${idx}`,
         patientId: p._id || p.id,
@@ -118,30 +140,25 @@ const AdminPatients = () => {
         name: [p.firstName, p.lastName].filter(Boolean).join(" ").trim() || p.fullName || "—",
         type: "Principal Patient",
         gender: p.gender || "—",
-        age: p.age || "—",
         phone: p.phone || p.phoneNumber || "—",
-        scheme: isHmo ? `HMO (${p.hmo?.provider || p.hmoProvider})` : "Private Patient",
-        isHmo,
         date: p.createdAt || p.registrationDate || "",
+        registrationDateKey: getNigeriaDateKey(p.createdAt || p.registrationDate),
         status: p.status || "Active",
       });
     });
 
     dependants.forEach((d, idx) => {
-      const isHmo = Boolean(d.hmo?.provider || d.cardType?.toLowerCase().includes("hmo"));
       list.push({
         id: d._id || d.id || `d-${idx}`,
-        patientId: d.patientId || d.patient?.id || d.patient?._id,
+        patientId: d.patientId || d.patient?.id || d.patient?._id || d.patient?.patientId,
         dependantId: d._id || d.id,
         hospitalId: d.hospitalId || d.patient?.hospitalId || "Dependant",
         name: [d.firstName, d.lastName].filter(Boolean).join(" ").trim() || d.fullName || "—",
-        type: `Dependant (${d.relationship || "Family"})`,
+        type: `Dependant (${d.relationshipType || d.relationship || "Family"})`,
         gender: d.gender || "—",
-        age: d.age || "—",
         phone: d.phone || d.parentPhone || "—",
-        scheme: isHmo ? `HMO (${d.hmo?.provider || "Family HMO"})` : "Private Scheme",
-        isHmo,
         date: d.createdAt || "",
+        registrationDateKey: getNigeriaDateKey(d.createdAt),
         status: d.status || "Active",
       });
     });
@@ -152,22 +169,30 @@ const AdminPatients = () => {
         !term ||
         r.name.toLowerCase().includes(term) ||
         r.hospitalId.toLowerCase().includes(term) ||
-        r.phone.toLowerCase().includes(term) ||
-        r.scheme.toLowerCase().includes(term);
+        r.phone.toLowerCase().includes(term);
 
       if (!matchSearch) return false;
+      if (registeredFrom && (!r.registrationDateKey || r.registrationDateKey < registeredFrom)) return false;
+      if (registeredTo && (!r.registrationDateKey || r.registrationDateKey > registeredTo)) return false;
 
       if (filterType === "principal") return r.type.startsWith("Principal");
       if (filterType === "dependant") return r.type.startsWith("Dependant");
-      if (filterType === "hmo") return r.isHmo;
-      if (filterType === "private") return !r.isHmo;
 
       return true;
     });
-  }, [patients, dependants, searchTerm, filterType]);
+  }, [patients, dependants, searchTerm, filterType, registeredFrom, registeredTo]);
 
   const totalRows = mergedRecords.length;
   const totalPages = Math.ceil(totalRows / itemsPerPage) || 1;
+  const recentRegistrations = useMemo(() => {
+    const now = Date.now();
+    const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
+    return [...patients, ...dependants].filter((record) => {
+      const registeredAt = new Date(record.createdAt || record.registrationDate || "").getTime();
+      return Number.isFinite(registeredAt) && registeredAt >= thirtyDaysAgo && registeredAt <= now;
+    }).length;
+  }, [patients, dependants]);
+
   const paginatedRows = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
     return mergedRecords.slice(start, start + itemsPerPage);
@@ -179,9 +204,7 @@ const AdminPatients = () => {
       { key: "name", label: "Full Name" },
       { key: "type", label: "Record Type" },
       { key: "gender", label: "Gender" },
-      { key: "age", label: "Age" },
       { key: "phone", label: "Phone" },
-      { key: "scheme", label: "Care Scheme" },
       { key: "date", label: "Registration Date" },
       { key: "status", label: "Card Status" },
     ];
@@ -197,17 +220,12 @@ const AdminPatients = () => {
         {/* Page Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-base-100 p-6 rounded-2xl border border-base-200 shadow-sm">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-primary/10 text-primary">
-                Patient Registry
-              </span>
-              <span className="text-xs text-base-content/60">Registered Patients</span>
-            </div>
+          
             <h1 className="text-2xl font-bold text-base-content mt-1">
               Registered Patients
             </h1>
             <p className="text-sm text-base-content/70 mt-0.5">
-              Oversight of all registered patients, hospital IDs, dependants, and card schemes.
+              Oversight of registered patients, dependants, hospital IDs, and registration dates.
             </p>
           </div>
 
@@ -222,13 +240,7 @@ const AdminPatients = () => {
         </div>
 
         {/* Metric Cards */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-4 rounded-xl bg-base-100 border border-base-200 shadow-sm">
-            <p className="text-xs font-bold text-base-content/60 uppercase">Total Cards Opened</p>
-            <p className="text-2xl font-extrabold text-base-content mt-1">
-              {patients.length + dependants.length}
-            </p>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div className="p-4 rounded-xl bg-base-100 border border-base-200 shadow-sm">
             <p className="text-xs font-bold text-base-content/60 uppercase">Principal Patients</p>
             <p className="text-2xl font-extrabold text-primary mt-1">{patients.length}</p>
@@ -238,46 +250,85 @@ const AdminPatients = () => {
             <p className="text-2xl font-extrabold text-secondary mt-1">{dependants.length}</p>
           </div>
           <div className="p-4 rounded-xl bg-base-100 border border-base-200 shadow-sm">
-            <p className="text-xs font-bold text-base-content/60 uppercase">HMO Scheme Cards</p>
-            <p className="text-2xl font-extrabold text-success mt-1">
-              {patients.filter((p) => p.hmo?.provider).length}
-            </p>
+            <p className="text-xs font-bold text-base-content/60 uppercase">New Registrations (30 Days)</p>
+            <p className="text-2xl font-extrabold text-success mt-1">{recentRegistrations}</p>
           </div>
         </div>
 
         {/* Filter and Search Bar */}
-        <div className="flex flex-col md:flex-row gap-3 bg-base-100 p-4 rounded-xl border border-base-200">
-          <div className="flex-1 relative">
-            <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-base-content/40 w-4 h-4" />
-            <input
-              ref={searchInputRef}
-              type="text"
-              placeholder="Search by patient name, hospital ID, phone, or scheme..."
-              value={searchTerm}
-              onChange={(e) => handleAdminSearchChange(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-              className="input input-sm w-full pl-10 bg-base-200/50 border-base-300 rounded-lg"
-            />
+        <div className="space-y-3 bg-base-100 p-4 rounded-xl border border-base-200">
+          <div className="flex flex-col md:flex-row gap-3">
+            <div className="flex-1 relative">
+              <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-base-content/40 w-4 h-4" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Search by patient name, hospital ID, or phone..."
+                value={searchTerm}
+                onChange={(e) => handleAdminSearchChange(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                className="input input-sm w-full pl-10 bg-base-200/50 border-base-300 rounded-lg"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {["all", "principal", "dependant"].map((type) => (
+                <button
+                  key={type}
+                  onClick={() => {
+                    setFilterType(type);
+                    setCurrentPage(1);
+                  }}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg capitalize transition-colors ${
+                    filterType === type
+                      ? "bg-primary text-primary-content"
+                      : "bg-base-200 hover:bg-base-300 text-base-content/70"
+                  }`}
+                >
+                  {type}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {["all", "principal", "dependant", "hmo", "private"].map((type) => (
-              <button
-                key={type}
-                onClick={() => {
-                  setFilterType(type);
+          <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+            <label className="form-control gap-1">
+              <span className="text-xs font-semibold text-base-content/70">Registered from</span>
+              <input
+                type="date"
+                value={registeredFrom}
+                onChange={(e) => {
+                  setRegisteredFrom(e.target.value);
                   setCurrentPage(1);
                 }}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg capitalize transition-colors ${
-                  filterType === type
-                    ? "bg-primary text-primary-content"
-                    : "bg-base-200 hover:bg-base-300 text-base-content/70"
-                }`}
-              >
-                {type}
-              </button>
-            ))}
+                className="input input-sm input-bordered"
+              />
+            </label>
+            <label className="form-control gap-1">
+              <span className="text-xs font-semibold text-base-content/70">Registered to</span>
+              <input
+                type="date"
+                value={registeredTo}
+                onChange={(e) => {
+                  setRegisteredTo(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="input input-sm input-bordered"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() => {
+                setRegisteredFrom("");
+                setRegisteredTo("");
+                setCurrentPage(1);
+              }}
+              disabled={!registeredFrom && !registeredTo}
+              className="btn btn-ghost btn-sm"
+            >
+              Clear dates
+            </button>
           </div>
         </div>
 
@@ -296,17 +347,15 @@ const AdminPatients = () => {
                     <th className="px-4">Patient Name</th>
                     <th className="px-4">Record Type</th>
                     <th className="px-4">Gender</th>
-                    <th className="px-4">Age</th>
                     <th className="px-4">Phone Number</th>
-                    <th className="px-4">Care Scheme</th>
-                    <th className="px-4">Date Opened</th>
+                    <th className="px-4">Registered Date</th>
                     <th className="px-4">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-base-200 text-sm">
                   {paginatedRows.length === 0 ? (
                     <tr>
-                      <td colSpan={9} className="py-12 text-center text-base-content/50">
+                      <td colSpan={7} className="py-12 text-center text-base-content/50">
                         No card registration records found.
                       </td>
                     </tr>
@@ -332,17 +381,7 @@ const AdminPatients = () => {
                         </td>
                         <td className="px-4 py-3 text-xs text-base-content/70">{r.type}</td>
                         <td className="px-4 py-3 capitalize text-base-content/80">{r.gender}</td>
-                        <td className="px-4 py-3 text-base-content/80">{r.age}</td>
                         <td className="px-4 py-3 text-base-content/80">{r.phone}</td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`px-2 py-0.5 rounded text-xs font-medium ${
-                              r.isHmo ? "bg-info/10 text-info" : "bg-base-200 text-base-content/80"
-                            }`}
-                          >
-                            {r.scheme}
-                          </span>
-                        </td>
                         <td className="px-4 py-3 text-base-content/70 whitespace-nowrap">
                           {r.date ? formatNigeriaDate(r.date) : "—"}
                         </td>
