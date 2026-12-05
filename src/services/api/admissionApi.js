@@ -40,9 +40,12 @@ export const getAdmissionById = async (id) => {
   }
 }
 
-export const getAdmissionByPatientId = async (patientId) => {
+export const getAdmissionByPatientId = async (patientId, params = {}) => {
   try {
-    const response = await apiClient.get(`/admission/getAdmissionByPatientId/${patientId}`, { skipErrorToast: true })
+    const response = await apiClient.get(`/admission/getAdmissionByPatientId/${patientId}`, {
+      params,
+      skipErrorToast: true,
+    })
     return response.data ?? []
   } catch (err) {
     if (err?.response?.status === 404) {

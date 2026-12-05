@@ -18,6 +18,7 @@ import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab'
 import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
+import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import toast from 'react-hot-toast'
 import {
   FaHeartbeat,
@@ -45,6 +46,7 @@ const DRAdmittedPatient = () => {
   const [patient, setPatient] = useState(null)
   const [subject, setSubject] = useState(dependantSnapshot)
   const [admission, setAdmission] = useState(location?.state?.admission || null)
+  const wardName = useAdmissionWardName(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'vitals')
@@ -185,7 +187,7 @@ const DRAdmittedPatient = () => {
     return ageInDays >= 0 && ageInDays <= 28
   }, [summarySubject])
 
-  // Listen to keyboard shortcut to switch admission tabs (Alt+1 to Alt+7)
+  // Listen to keyboard shortcut to switch admission tabs (Alt+1 to Alt+8)
   useEffect(() => {
     const handleSwitchAdmissionTab = (e) => {
       const num = e?.detail?.tabNum
@@ -196,7 +198,8 @@ const DRAdmittedPatient = () => {
         4: 'blood',
         5: 'ivfluid',
         6: 'ebt',
-        7: 'neonatal',
+        7: 'timedTherapies',
+        8: 'neonatal',
       }
       if (num && tabMap[num]) {
         if (tabMap[num] === 'neonatal' && !isNeonatal) return
@@ -248,9 +251,14 @@ const DRAdmittedPatient = () => {
                     <span>Inpatient Clinical Record</span>
                   </h1>
                   <p className="text-xs text-base-content/60 truncate">
-                    Ward: {admission?.ward || admission?.wardId || 'General Ward'}{' '}
+                    Ward: {wardName}{' '}
                     {admission?.bedNumber ? `· Bed ${admission.bedNumber}` : ''}
                   </p>
+                  {admission?.reason && (
+                    <p className="mt-1 text-xs text-base-content/70">
+                      Admission reason: {admission.reason}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -337,7 +345,7 @@ const DRAdmittedPatient = () => {
                   }`}
                 >
                   <FaTint className="w-4 h-4" />
-                  IV Fluid Balance
+                  IV Fluid
                 </button>
 
                 <button
@@ -404,6 +412,7 @@ const DRAdmittedPatient = () => {
                 consultationId={consultationId}
                 isDoctor={true}
                 isNurse={false}
+                canEditWardRound={true}
                 onRoundSaved={loadAdmission}
               />
             )}

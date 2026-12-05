@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import {
   FaLungs,
@@ -18,6 +18,8 @@ import {
 import {
   getTimedSessionsByAdmission,
   startTimedSession,
+  requestTimedSessionBilling,
+  activateTimedSession,
   completeTimedSession,
   cancelTimedSession,
 } from '@/services/api/timedServiceAPI';
@@ -30,12 +32,23 @@ import {
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils';
 
 const THERAPY_OPTIONS = [
-  { value: 'oxygen', label: 'Oxygen Therapy', icon: FaLungs, defaultRate: 1500, defaultSetting: '4 L/min via Nasal Cannula', defaultGoal: 'SpO2 > 95%' },
-  { value: 'phototherapy', label: 'Phototherapy', icon: FaSun, defaultRate: 2000, defaultSetting: 'Double Surface Blue Light', defaultGoal: 'Bilirubin Reduction' },
-  { value: 'incubator', label: 'Incubator Care', icon: FaBaby, defaultRate: 2500, defaultSetting: 'Target Temp 36.5°C', defaultGoal: 'Thermoregulation' },
-  { value: 'nebulization', label: 'Nebulization', icon: FaLungs, defaultRate: 1000, defaultSetting: 'Salbutamol 2.5mg in 3ml Normal Saline', defaultGoal: 'Relieve Bronchospasm' },
-  { value: 'other', label: 'Other Timed Therapy', icon: FaClock, defaultRate: 1500, defaultSetting: 'Continuous Monitoring', defaultGoal: 'Clinical Recovery' },
+  { value: 'oxygen', label: 'Oxygen Therapy', icon: FaLungs, defaultSetting: '4 L/min via Nasal Cannula' },
+  { value: 'phototherapy', label: 'Phototherapy', icon: FaSun, defaultSetting: 'Double Surface Blue Light' },
+  { value: 'incubator', label: 'Incubator Care', icon: FaBaby, defaultSetting: 'Target Temp 36.5°C' },
+  { value: 'nebulization', label: 'Nebulization', icon: FaLungs, defaultSetting: 'Salbutamol 2.5mg in 3ml Normal Saline' },
+  { value: 'other', label: 'Other Timed Therapy', icon: FaClock, defaultSetting: 'Continuous Monitoring' },
 ];
+
+const formatCountdown = (dueAt, now) => {
+  if (!dueAt) return 'Unavailable';
+  const remainingSeconds = Math.ceil((new Date(dueAt).getTime() - now) / 1000);
+  if (remainingSeconds <= 0) return 'Charge due';
+
+  const hours = Math.floor(remainingSeconds / 3600);
+  const minutes = Math.floor((remainingSeconds % 3600) / 60);
+  const seconds = remainingSeconds % 60;
+  return [hours, minutes, seconds].map((value) => String(value).padStart(2, '0')).join(':');
+};
 
 export const TimedTherapyTab = ({
   patientId,
@@ -47,21 +60,25 @@ export const TimedTherapyTab = ({
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [serviceCharges, setServiceCharges] = useState([]);
+  const [loadingCharges, setLoadingCharges] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const notifiedDueCycles = useRef(new Set());
 
   // Modal states
   const [isStartModalOpen, setIsStartModalOpen] = useState(false);
   const [sessionToComplete, setSessionToComplete] = useState(null);
+  const [emergencyTarget, setEmergencyTarget] = useState(null);
+  const [emergencyReason, setEmergencyReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form states for Starting a session
   const [startForm, setStartForm] = useState({
     serviceType: 'oxygen',
-    serviceName: 'Oxygen Administration',
-    hourlyRate: 1500,
     serviceChargeId: '',
+    emergencyOverride: false,
+    emergencyReason: '',
     flowRateOrSettings: '4 L/min via Nasal Cannula',
-    targetGoal: 'SpO2 > 95%',
+    targetGoal: '',
     instructions: '',
     notes: '',
     startVitals: {
@@ -86,13 +103,13 @@ export const TimedTherapyTab = ({
     notes: '',
   });
 
-  // Timer ticker for live running durations
+  // Keep the 24-hour countdown and due alerts current.
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000); // update every 30s
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const loadSessions = async () => {
+  const loadSessions = useCallback(async () => {
     if (!admissionId) return;
     try {
       setLoading(true);
@@ -100,14 +117,17 @@ export const TimedTherapyTab = ({
       setSessions(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to load timed sessions', err);
+      toast.error(err.response?.data?.message || 'Failed to load therapy sessions');
     } finally {
       setLoading(false);
     }
-  };
+  }, [admissionId]);
 
   useEffect(() => {
     loadSessions();
-  }, [admissionId]);
+    const refresh = setInterval(loadSessions, 60000);
+    return () => clearInterval(refresh);
+  }, [loadSessions]);
 
   const loadLatestVitals = async () => {
     if (!patientId) return;
@@ -139,41 +159,55 @@ export const TimedTherapyTab = ({
     loadLatestVitals();
   }, [patientId, dependantId]);
 
-  // Load relevant Service Charges for hourly pricing
+  // Load the superadmin-configured 24-hour therapy charges
   useEffect(() => {
     const loadCharges = async () => {
       try {
+        setLoadingCharges(true);
         const res = await getServiceCharges();
         const list = res?.data?.data || res?.data || res || [];
         if (Array.isArray(list)) {
           setServiceCharges(list);
         }
       } catch (err) {
-        console.warn('Could not load service charges', err);
+        console.error('Could not load service charges', err);
+        toast.error(err.response?.data?.message || 'Could not load therapy service charges');
+      } finally {
+        setLoadingCharges(false);
       }
     };
     loadCharges();
   }, []);
 
-  // Update defaults when switching serviceType in Start Modal
+  const availableTherapyCharges = useMemo(
+    () =>
+      serviceCharges.filter(
+        (charge) =>
+          String(charge.category || '').toLowerCase() === 'therapy' &&
+          String(charge.status || '').toLowerCase() === 'active' &&
+          charge.isBillable === true &&
+          Number(charge.amount) > 0
+      ),
+    [serviceCharges]
+  );
+
+  const selectedTherapyCharge = useMemo(
+    () =>
+      availableTherapyCharges.find(
+        (charge) => String(charge.id || charge._id) === String(startForm.serviceChargeId)
+      ),
+    [availableTherapyCharges, startForm.serviceChargeId]
+  );
+
   const handleServiceTypeChange = (type) => {
     const opt = THERAPY_OPTIONS.find((t) => t.value === type) || THERAPY_OPTIONS[0];
-    
-    // Look for matching charge in MySQL service charges
-    const matchedCharge = serviceCharges.find(
-      (sc) =>
-        String(sc.service || '').toLowerCase().includes(type) ||
-        (type === 'oxygen' && String(sc.service || '').toLowerCase().includes('oxygen'))
-    );
 
     setStartForm((prev) => ({
       ...prev,
       serviceType: type,
-      serviceName: matchedCharge ? matchedCharge.service : opt.label,
-      hourlyRate: matchedCharge ? Number(matchedCharge.amount) || opt.defaultRate : opt.defaultRate,
-      serviceChargeId: matchedCharge ? matchedCharge.id || matchedCharge._id : '',
+      serviceChargeId: '',
       flowRateOrSettings: opt.defaultSetting,
-      targetGoal: opt.defaultGoal,
+      targetGoal: '',
     }));
   };
 
@@ -181,21 +215,28 @@ export const TimedTherapyTab = ({
     () => sessions.filter((s) => s.status === 'active'),
     [sessions]
   );
+  const pendingPaymentSessions = useMemo(
+    () => sessions.filter((s) => s.status === 'pending_payment'),
+    [sessions]
+  );
+  const renewalDueSessions = useMemo(
+    () => sessions.filter((s) => s.status === 'renewal_due'),
+    [sessions]
+  );
   const completedSessions = useMemo(
     () => sessions.filter((s) => s.status === 'completed' || s.status === 'cancelled'),
     [sessions]
   );
 
-  const calculateLiveDuration = (startedAt) => {
-    const diffMs = Math.max(0, now - new Date(startedAt).getTime());
-    const totalMinutes = Math.floor(diffMs / 60000);
-    const hours = Math.floor(totalMinutes / 60);
-    const mins = totalMinutes % 60;
-    return {
-      display: `${hours}h ${mins}m`,
-      fractionalHours: Math.max(0.1, parseFloat((totalMinutes / 60).toFixed(2))),
-    };
-  };
+  useEffect(() => {
+    activeSessions.forEach((session) => {
+      if (!session.nextChargeAt || new Date(session.nextChargeAt).getTime() > now) return;
+      const dueCycleKey = `${session._id || session.id}:${new Date(session.nextChargeAt).toISOString()}`;
+      if (notifiedDueCycles.current.has(dueCycleKey)) return;
+      notifiedDueCycles.current.add(dueCycleKey);
+      toast.error(`${session.serviceName}: 24-hour charge is due. Therapy remains active.`);
+    });
+  }, [activeSessions, now]);
 
   const handleStartSubmit = async (e) => {
     e.preventDefault();
@@ -203,20 +244,56 @@ export const TimedTherapyTab = ({
       toast.error('Missing admission or patient context');
       return;
     }
-
+    if (!selectedTherapyCharge) {
+      toast.error('Select an active Therapy service charge before starting');
+      return;
+    }
     try {
       setIsSubmitting(true);
-      await startTimedSession({
+      const response = await startTimedSession({
         patientId,
         dependantId: dependantId || undefined,
         admissionId,
         ...startForm,
       });
-      toast.success(`${startForm.serviceName} session started!`);
+      toast.success(response?.message || `${selectedTherapyCharge.service} is awaiting payment before starting.`);
       setIsStartModalOpen(false);
+      setStartForm((prev) => ({ ...prev, emergencyOverride: false, emergencyReason: '' }));
       loadSessions();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to start session');
+      await loadSessions();
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRequestBilling = async (session) => {
+    try {
+      setIsSubmitting(true);
+      const response = await requestTimedSessionBilling(session._id || session.id);
+      toast.success(response?.message || '24-hour payment bill created.');
+      await loadSessions();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not create the therapy payment bill');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleActivateSession = async (session, emergency = false, reason = '') => {
+    try {
+      setIsSubmitting(true);
+      const response = await activateTimedSession(session._id || session.id, {
+        emergencyOverride: emergency,
+        ...(emergency && { emergencyReason: reason }),
+      });
+      toast.success(response?.message || 'Therapy block activated.');
+      setEmergencyTarget(null);
+      setEmergencyReason('');
+      await loadSessions();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not activate the therapy block');
     } finally {
       setIsSubmitting(false);
     }
@@ -228,8 +305,8 @@ export const TimedTherapyTab = ({
 
     try {
       setIsSubmitting(true);
-      await completeTimedSession(sessionToComplete._id || sessionToComplete.id, completeForm);
-      toast.success('Session completed and logged for billing!');
+      const response = await completeTimedSession(sessionToComplete._id || sessionToComplete.id, completeForm);
+      toast.success(response?.message || 'Therapy session stopped.');
       setSessionToComplete(null);
       loadSessions();
     } catch (err) {
@@ -257,7 +334,7 @@ export const TimedTherapyTab = ({
               )}
             </h3>
             <p className="text-xs text-base-content/60">
-              Track live nurse administration, flow rates, and hourly billing charges (Oxygen, Phototherapy, Incubator).
+              Track therapy settings and billable 24-hour service-charge blocks.
             </p>
           </div>
         </div>
@@ -265,6 +342,7 @@ export const TimedTherapyTab = ({
         <button
           onClick={() => {
             handleServiceTypeChange('oxygen');
+            setStartForm((prev) => ({ ...prev, emergencyOverride: false, emergencyReason: '' }));
             loadLatestVitals();
             setIsStartModalOpen(true);
           }}
@@ -273,6 +351,147 @@ export const TimedTherapyTab = ({
           <FaPlus className="w-3.5 h-3.5" /> Start Therapy Session
         </button>
       </div>
+
+      {pendingPaymentSessions.length > 0 && (
+        <section className="space-y-3">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/70">
+            Awaiting Payment Before Start ({pendingPaymentSessions.length})
+          </h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {pendingPaymentSessions.map((session) => {
+              const cycle = session.billingCycles?.find((item) => item.cycleNumber === 1);
+              const cleared = ['paid', 'approved'].includes(cycle?.paymentStatus);
+              return (
+                <div key={session._id || session.id} className="card bg-base-100 border border-warning/40 shadow-sm p-4 rounded-2xl">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h5 className="font-bold text-sm">{session.serviceName}</h5>
+                      <p className="text-xs text-base-content/60 mt-1">{session.flowRateOrSettings || 'Continuous therapy'}</p>
+                      <p className="text-xs mt-2">
+                        24-hour block: <strong>₦{Number(session.chargeAmount || 0).toLocaleString()}</strong>
+                        {' · '}
+                        Payment: <strong className={cleared ? 'text-success' : 'text-warning'}>
+                          {cleared ? cycle.paymentStatus : cycle?.billId ? 'pending' : 'bill unavailable'}
+                        </strong>
+                      </p>
+                    </div>
+                    <span className="badge badge-warning badge-outline">Not started</span>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {!cycle?.billId && (
+                      <button
+                        type="button"
+                        onClick={() => handleRequestBilling(session)}
+                        disabled={isSubmitting}
+                        className="btn btn-sm btn-outline btn-primary rounded-xl"
+                      >
+                        Create / Retry Bill
+                      </button>
+                    )}
+                    {cleared && (
+                      <button
+                        type="button"
+                        onClick={() => handleActivateSession(session)}
+                        disabled={isSubmitting}
+                        className="btn btn-sm btn-primary rounded-xl"
+                      >
+                        <FaPlay /> Start 24-hour Block
+                      </button>
+                    )}
+                    {(isNurse || isDoctor) && !cleared && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEmergencyTarget(session);
+                          setEmergencyReason('');
+                        }}
+                        disabled={isSubmitting}
+                        className="btn btn-sm btn-error btn-outline rounded-xl"
+                      >
+                        Emergency Start
+                      </button>
+                    )}
+                  </div>
+                  {cycle?.emergencyOverride && (
+                    <p className="text-xs text-error mt-2">Emergency override: {cycle.emergencyReason}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {renewalDueSessions.length > 0 && (
+        <section className="space-y-3">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-warning flex items-center gap-2">
+            <FaExclamationTriangle /> 24-hour Block Expired — Clinical Review Required ({renewalDueSessions.length})
+          </h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {renewalDueSessions.map((session) => {
+              const nextCycleNumber = Number(session.activeCycleNumber || 0) + 1;
+              const cycle = session.billingCycles?.find((item) => item.cycleNumber === nextCycleNumber);
+              const cleared = ['paid', 'approved'].includes(cycle?.paymentStatus);
+              return (
+                <div key={session._id || session.id} className="card bg-base-100 border-2 border-warning/50 shadow-sm p-4 rounded-2xl">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h5 className="font-bold text-sm">{session.serviceName}</h5>
+                      <p className="text-xs text-base-content/60 mt-1">
+                        Block {session.activeCycleNumber} ended {session.renewalDueAt ? formatNigeriaDateTimeShort(session.renewalDueAt) : ''}
+                      </p>
+                      <p className="text-xs mt-2">
+                        Next block: <strong>₦{Number(session.chargeAmount || 0).toLocaleString()}</strong>
+                        {' · '}
+                        Payment: <strong className={cleared ? 'text-success' : 'text-warning'}>
+                          {cleared ? cycle.paymentStatus : cycle?.billId ? 'pending' : 'bill not requested'}
+                        </strong>
+                      </p>
+                    </div>
+                    <span className="badge badge-warning">Renewal due</span>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {!cycle?.billId && (
+                      <button
+                        type="button"
+                        onClick={() => handleRequestBilling(session)}
+                        disabled={isSubmitting}
+                        className="btn btn-sm btn-outline btn-primary rounded-xl"
+                      >
+                        Create Renewal Bill
+                      </button>
+                    )}
+                    {cleared && (
+                      <button
+                        type="button"
+                        onClick={() => handleActivateSession(session)}
+                        disabled={isSubmitting}
+                        className="btn btn-sm btn-primary rounded-xl"
+                      >
+                        <FaPlay /> Start Next Block
+                      </button>
+                    )}
+                    {(isNurse || isDoctor) && !cleared && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEmergencyTarget(session);
+                          setEmergencyReason('');
+                        }}
+                        disabled={isSubmitting}
+                        className="btn btn-sm btn-error btn-outline rounded-xl"
+                      >
+                        Emergency Renewal
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-xs text-warning mt-2">Billing does not stop therapy. A clinician must decide whether to renew or stop treatment.</p>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Active Running Sessions */}
       {activeSessions.length > 0 && (
@@ -283,8 +502,19 @@ export const TimedTherapyTab = ({
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {activeSessions.map((session) => {
-              const live = calculateLiveDuration(session.startedAt);
-              const estCharge = Math.round(Math.max(1, Math.ceil(live.fractionalHours)) * (session.hourlyRate || 0));
+              const timeToCharge = formatCountdown(session.nextChargeAt, now);
+              const cycles = Array.isArray(session.billingCycles) ? session.billingCycles : [];
+              const billedAmount = cycles.reduce((sum, cycle) => sum + Number(cycle.amount || 0), 0);
+              const unpaidCycles = cycles.filter((cycle) => cycle.paymentStatus === 'pending').length;
+              const chargeAmount = Number(session.chargeAmount ?? session.hourlyRate ?? 0);
+              const isTwentyFourHourBilling = session.billingIntervalHours === 24 && session.nextChargeAt;
+              const emergencyOverrides = Array.isArray(session.emergencyOverrides) && session.emergencyOverrides.length > 0
+                ? session.emergencyOverrides
+                : cycles.filter((cycle) => cycle.emergencyOverride).map((cycle) => ({
+                    cycleNumber: cycle.cycleNumber,
+                    byName: cycle.emergencyOverrideByName,
+                    reason: cycle.emergencyReason,
+                  }));
 
               return (
                 <div
@@ -329,8 +559,12 @@ export const TimedTherapyTab = ({
                         <span className="font-bold text-base-content">{session.startVitals.pulse || '—'} bpm</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-base-content/50 uppercase block font-semibold">Rate</span>
-                        <span className="font-bold text-base-content">₦{Number(session.hourlyRate).toLocaleString()}/hr</span>
+                        <span className="text-[10px] text-base-content/50 uppercase block font-semibold">
+                          {isTwentyFourHourBilling ? 'Fee / 24h' : 'Hourly rate'}
+                        </span>
+                        <span className="font-bold text-base-content">
+                          ₦{chargeAmount.toLocaleString()}{isTwentyFourHourBilling ? '/24h' : '/hr'}
+                        </span>
                       </div>
                     </div>
                   )}
@@ -338,19 +572,52 @@ export const TimedTherapyTab = ({
                   {/* Live Timer and Charge Bar */}
                   <div className="mt-4 pt-3 border-t border-base-200 flex items-center justify-between">
                     <div>
-                      <span className="text-[11px] text-base-content/50 block font-medium">Elapsed Duration:</span>
-                      <span className="text-base font-black text-success font-mono flex items-center gap-1.5">
-                        <FaClock className="w-3.5 h-3.5" /> {live.display}
+                      <span className="text-[11px] text-base-content/50 block font-medium">
+                        {isTwentyFourHourBilling ? 'Next 24-hour charge in:' : 'Legacy session duration:'}
+                      </span>
+                      <span className={`text-base font-black font-mono flex items-center gap-1.5 ${timeToCharge === 'Charge due' ? 'text-warning' : 'text-success'}`}>
+                        <FaClock className="w-3.5 h-3.5" /> {isTwentyFourHourBilling ? timeToCharge : 'Uses previous hourly billing'}
                       </span>
                     </div>
 
                     <div className="text-right">
-                      <span className="text-[11px] text-base-content/50 block font-medium">Current Accrued Bill:</span>
+                      <span className="text-[11px] text-base-content/50 block font-medium">
+                        {isTwentyFourHourBilling ? 'Fee per 24-hour block:' : 'Hourly rate:'}
+                      </span>
                       <span className="text-sm font-bold text-base-content font-mono">
-                        ≈ ₦{estCharge.toLocaleString()}
+                        ₦{chargeAmount.toLocaleString()}{isTwentyFourHourBilling ? ' / 24h' : ' / hr'}
                       </span>
                     </div>
                   </div>
+                  {cycles.length > 0 && (
+                    <div className={`mt-2 text-xs ${unpaidCycles > 0 ? 'text-warning' : 'text-success'}`}>
+                      {cycles.length} block(s) billed: ₦{billedAmount.toLocaleString()}
+                      {unpaidCycles > 0 ? ` · ${unpaidCycles} pending payment` : ' · cleared'}
+                    </div>
+                  )}
+                  {emergencyOverrides.map((override) => (
+                    <p key={override.cycleNumber} className="text-[11px] text-error mt-1">
+                      Emergency override · Block {override.cycleNumber} · {override.byName || 'Staff'}:
+                      {' '}{override.reason || 'No reason recorded'}
+                    </p>
+                  ))}
+                  {!emergencyOverrides.length && session.emergencyOverrideReason && (
+                    <p className="text-[11px] text-error mt-1">
+                      Emergency override · Block 1 · {session.emergencyOverrideByName || 'Staff'}:
+                      {' '}{session.emergencyOverrideReason}
+                    </p>
+                  )}
+                  {session.billingIntervalHours === 24 &&
+                    !cycles.some((cycle) => cycle.cycleNumber === session.activeCycleNumber) && (
+                      <button
+                        type="button"
+                        onClick={() => handleRequestBilling(session)}
+                        disabled={isSubmitting}
+                        className="btn btn-xs btn-warning btn-outline mt-2 rounded-lg"
+                      >
+                        Retry missing emergency bill
+                      </button>
+                    )}
 
                   <div className="mt-3 text-xs text-base-content/60 flex items-center justify-between">
                     <span className="flex items-center gap-1">
@@ -378,7 +645,7 @@ export const TimedTherapyTab = ({
                       }}
                       className="btn btn-sm btn-error btn-outline w-full rounded-xl gap-2 font-semibold"
                     >
-                      <FaStop className="w-3.5 h-3.5" /> Stop & Finalize Billing
+                      <FaStop className="w-3.5 h-3.5" /> Stop Therapy
                     </button>
                   </div>
                 </div>
@@ -412,7 +679,7 @@ export const TimedTherapyTab = ({
                   <th>Duration</th>
                   <th>Settings & Goal</th>
                   <th>Outcome / Discontinued Reason</th>
-                  <th>Hourly Rate</th>
+                  <th>Fee / 24 Hours</th>
                   <th>Total Billed</th>
                   <th>Administered By</th>
                   <th>Date</th>
@@ -426,6 +693,19 @@ export const TimedTherapyTab = ({
                         <FaCheckCircle className="text-success shrink-0" />
                         {session.serviceName}
                       </div>
+                      {(session.emergencyOverrides?.length
+                        ? session.emergencyOverrides
+                        : (session.billingCycles || []).filter((cycle) => cycle.emergencyOverride).map((cycle) => ({
+                            cycleNumber: cycle.cycleNumber,
+                            byName: cycle.emergencyOverrideByName,
+                            reason: cycle.emergencyReason,
+                          }))
+                      ).map((override) => (
+                        <div key={override.cycleNumber} className="text-[10px] text-error font-normal mt-1">
+                          Emergency block {override.cycleNumber}: {override.byName || 'Staff'} —
+                          {' '}{override.reason || 'No reason recorded'}
+                        </div>
+                      ))}
                     </td>
                     <td className="font-mono font-medium">
                       {session.durationHours ? `${session.durationHours} hr(s)` : `${session.durationMinutes || 0} mins`}
@@ -440,7 +720,10 @@ export const TimedTherapyTab = ({
                         <span className="text-[10px] text-success block">Final SpO2: {session.endVitals.spo2}%</span>
                       )}
                     </td>
-                    <td className="font-mono">₦{Number(session.hourlyRate || 0).toLocaleString()}/hr</td>
+                    <td className="font-mono">
+                      ₦{Number(session.chargeAmount ?? session.hourlyRate ?? 0).toLocaleString()}
+                      {session.billingIntervalHours === 24 ? '/24h' : '/hr'}
+                    </td>
                     <td className="font-bold text-primary font-mono">
                       ₦{Number(session.totalAmount || 0).toLocaleString()}
                     </td>
@@ -466,7 +749,7 @@ export const TimedTherapyTab = ({
               <FaPlay className="text-primary" /> Start Timed Therapy Session
             </h3>
             <p className="text-xs text-base-content/60 mb-4">
-              Initiates continuous monitoring. The system will track live duration and compute hourly charges upon completion.
+              A 24-hour service-charge bill is created first. Therapy starts after cashier payment or HMO approval, unless a clinician records an emergency override.
             </p>
 
             <form onSubmit={handleStartSubmit} className="space-y-4">
@@ -491,30 +774,79 @@ export const TimedTherapyTab = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-semibold text-base-content/70 block mb-1">Flow Rate / Settings</label>
-                  <input
-                    type="text"
-                    value={startForm.flowRateOrSettings}
-                    onChange={(e) => setStartForm({ ...startForm, flowRateOrSettings: e.target.value })}
-                    placeholder="e.g. 4 L/min via nasal cannula"
-                    className="input input-sm input-bordered w-full rounded-xl text-xs"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-base-content/70 block mb-1">Hourly Billing Rate (₦)</label>
-                  <input
-                    type="number"
-                    value={startForm.hourlyRate}
-                    onChange={(e) => setStartForm({ ...startForm, hourlyRate: Number(e.target.value) || 0 })}
-                    className="input input-sm input-bordered w-full rounded-xl text-xs font-mono font-bold"
-                    required
-                  />
-                </div>
+              <div>
+                <label className="text-xs font-semibold text-base-content/70 block mb-1">Flow Rate / Settings</label>
+                <input
+                  type="text"
+                  value={startForm.flowRateOrSettings}
+                  onChange={(e) => setStartForm({ ...startForm, flowRateOrSettings: e.target.value })}
+                  placeholder="e.g. 4 L/min via nasal cannula"
+                  className="input input-sm input-bordered w-full rounded-xl text-xs"
+                  required
+                />
               </div>
+
+              <div>
+                <label className="text-xs font-semibold text-base-content/70 block mb-1.5">
+                  Therapy Service Charge
+                </label>
+                <select
+                  value={startForm.serviceChargeId}
+                  onChange={(e) => setStartForm({ ...startForm, serviceChargeId: e.target.value })}
+                  className="select select-sm select-bordered w-full rounded-xl text-xs"
+                  required
+                  disabled={loadingCharges}
+                >
+                  <option value="">
+                    {loadingCharges ? 'Loading charges...' : 'Select a service charge'}
+                  </option>
+                  {availableTherapyCharges.map((charge) => (
+                    <option key={charge.id || charge._id} value={charge.id || charge._id}>
+                      {charge.service} — ₦{Number(charge.amount).toLocaleString()} / 24h
+                    </option>
+                  ))}
+                </select>
+                {availableTherapyCharges.length === 0 && !loadingCharges && (
+                  <p className="text-xs text-warning mt-1">
+                    No active, billable Therapy charges are configured. Ask a superadmin to add one.
+                  </p>
+                )}
+                {selectedTherapyCharge && (
+                  <p className="text-xs text-base-content/60 mt-1">
+                    The selected charge covers each 24-hour therapy block.
+                  </p>
+                )}
+              </div>
+
+              {(isNurse || isDoctor) && (
+                <div className="rounded-xl border border-error/30 bg-error/5 p-3 space-y-2">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-base-content">
+                    <input
+                      type="checkbox"
+                      className="checkbox checkbox-error checkbox-sm"
+                      checked={startForm.emergencyOverride}
+                      onChange={(e) => setStartForm({
+                        ...startForm,
+                        emergencyOverride: e.target.checked,
+                        emergencyReason: e.target.checked ? startForm.emergencyReason : '',
+                      })}
+                    />
+                    Emergency: start before payment / HMO approval
+                  </label>
+                  {startForm.emergencyOverride && (
+                    <textarea
+                      value={startForm.emergencyReason}
+                      onChange={(e) => setStartForm({ ...startForm, emergencyReason: e.target.value })}
+                      placeholder="Required: explain why immediate therapy is clinically necessary"
+                      className="textarea textarea-sm textarea-bordered w-full rounded-xl text-xs"
+                      required
+                    />
+                  )}
+                  {startForm.emergencyOverride && (
+                    <p className="text-[11px] text-error">The emergency override and reason will be recorded; the bill remains outstanding.</p>
+                  )}
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-semibold text-base-content/70 block mb-1">Target Clinical Goal</label>
@@ -522,7 +854,7 @@ export const TimedTherapyTab = ({
                   type="text"
                   value={startForm.targetGoal}
                   onChange={(e) => setStartForm({ ...startForm, targetGoal: e.target.value })}
-                  placeholder="e.g. Maintain SpO2 > 95%"
+                  placeholder="Enter the patient-specific clinical goal"
                   className="input input-sm input-bordered w-full rounded-xl text-xs"
                 />
               </div>
@@ -593,9 +925,62 @@ export const TimedTherapyTab = ({
                 <button
                   type="submit"
                   className="btn btn-sm btn-primary rounded-xl gap-2 font-semibold"
+                  disabled={
+                    isSubmitting ||
+                    !selectedTherapyCharge ||
+                    (startForm.emergencyOverride && !startForm.emergencyReason.trim())
+                  }
+                >
+                  <FaPlay className="w-3 h-3" /> Create Bill & Continue
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {emergencyTarget && (
+        <div className="modal modal-open">
+          <div className="modal-box max-w-md rounded-2xl p-6">
+            <h3 className="font-bold text-base text-error flex items-center gap-2 mb-2">
+              <FaExclamationTriangle /> Confirm Emergency Override
+            </h3>
+            <p className="text-xs text-base-content/70 mb-4">
+              This starts the next 24-hour block without payment or HMO approval. The bill remains outstanding, and this reason will be recorded in the session audit.
+            </p>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!emergencyReason.trim()) {
+                  toast.error('An emergency reason is required');
+                  return;
+                }
+                handleActivateSession(emergencyTarget, true, emergencyReason.trim());
+              }}
+              className="space-y-4"
+            >
+              <textarea
+                autoFocus
+                value={emergencyReason}
+                onChange={(e) => setEmergencyReason(e.target.value)}
+                placeholder="Clinical reason for starting before payment"
+                className="textarea textarea-bordered w-full rounded-xl text-sm"
+                required
+              />
+              <div className="modal-action">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEmergencyTarget(null);
+                    setEmergencyReason('');
+                  }}
+                  className="btn btn-sm btn-ghost rounded-xl"
                   disabled={isSubmitting}
                 >
-                  <FaPlay className="w-3 h-3" /> Start Session Now
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-sm btn-error rounded-xl" disabled={isSubmitting || !emergencyReason.trim()}>
+                  Record & Start
                 </button>
               </div>
             </form>
@@ -611,7 +996,7 @@ export const TimedTherapyTab = ({
               <FaStop className="text-error" /> Stop & Finalize Session
             </h3>
             <p className="text-xs text-base-content/60 mb-4">
-              Recording completion will calculate the total elapsed hours and add the billing line item to the patient's admission folio.
+              Stopping ends the therapy timer. Only complete 24-hour blocks are billed; a current partial block is not charged.
             </p>
 
             <form onSubmit={handleCompleteSubmit} className="space-y-4">

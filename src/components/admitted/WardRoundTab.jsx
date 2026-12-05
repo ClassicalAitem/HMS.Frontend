@@ -10,7 +10,9 @@ import OrderInvestigationModal from '@/pages/doctor/incoming/modals/OrderInvesti
 import {
   createPrescriptionByWardRound,
   getPrescriptionsByWardRound,
+  updatePrescription,
 } from '@/services/api/prescriptionsAPI'
+import { getMedicationDispenseSlots } from '@/services/api/dispensesAPI'
 import {
   createInvestigationRequestByWardRound,
   getInvestigationRequestsByWardRound,
@@ -40,8 +42,12 @@ import {
   FaTimes,
   FaDownload,
   FaFileWord,
+  FaEdit,
+  FaSave,
 } from 'react-icons/fa'
 import mammoth from 'mammoth'
+
+const WARD_ROUND_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000
 
 const toDataUrl = (file) => {
   if (!file?.data) return null;
@@ -71,6 +77,12 @@ const downloadFile = (file, fallbackName) => {
   document.body.removeChild(a);
 };
 
+const getId = (value) => {
+  if (!value) return ''
+  if (typeof value === 'string') return value
+  return value._id || value.id || ''
+}
+
 const WardRoundTab = ({
   patientId,
   dependantId,
@@ -78,6 +90,7 @@ const WardRoundTab = ({
   consultationId,
   isDoctor = false,
   isNurse = false,
+  canEditWardRound = false,
   onRoundSaved,
 }) => {
   const navigate = useNavigate()
@@ -107,6 +120,14 @@ const WardRoundTab = ({
   const [loadingRelated, setLoadingRelated] = useState(false)
 
   const [selectedRound, setSelectedRound] = useState(null)
+  const [medicationDispenseSlots, setMedicationDispenseSlots] = useState([])
+  const [dispenseLookupFailed, setDispenseLookupFailed] = useState(false)
+  const [editingRoundId, setEditingRoundId] = useState(null)
+  const [editNote, setEditNote] = useState('')
+  const [editDischargeNote, setEditDischargeNote] = useState('')
+  const [editIsDischargeRound, setEditIsDischargeRound] = useState(false)
+  const [editPrescriptions, setEditPrescriptions] = useState([])
+  const [savingRoundEdit, setSavingRoundEdit] = useState(false)
 
   // Test Results Modal State
   const [showResultsModal, setShowResultsModal] = useState(false)
@@ -129,12 +150,16 @@ const WardRoundTab = ({
       if (existing) {
         const labResultId = existing._id || existing.id
         const isMedicalDirector = location.pathname.startsWith('/dashboard/medical-director/')
-        const hasFullDetailsRoute = isMedicalDirector || location.pathname.startsWith('/dashboard/doctor/')
+        const isDoctor = location.pathname.startsWith('/dashboard/doctor/')
+        const isNurse = location.pathname.startsWith('/dashboard/nurse/')
+        const hasFullDetailsRoute = isMedicalDirector || isDoctor || isNurse
 
         if (hasFullDetailsRoute && labResultId) {
           const route = isMedicalDirector
             ? '/dashboard/medical-director/labResults'
-            : '/dashboard/doctor/labResults'
+            : isNurse
+              ? '/dashboard/nurse/labResults'
+              : '/dashboard/doctor/labResults'
           navigate(`${route}/${labResultId}`)
         } else if (String(inv.type || '').toLowerCase() === 'radiology' || String(inv.type || '').toLowerCase() === 'scan') {
           if (existing.form?.attachments?.length > 0) {
@@ -206,6 +231,22 @@ const WardRoundTab = ({
     if (!effectiveConsultationId && !admissionId && !patientId) return
     try {
       setLoadingRelated(true)
+      setDispenseLookupFailed(false)
+      if (admissionId) {
+        try {
+          const dispenseRes = await getMedicationDispenseSlots(admissionId)
+          const dispenseData = dispenseRes?.data?.data ?? dispenseRes?.data ?? dispenseRes ?? []
+          setMedicationDispenseSlots(Array.isArray(dispenseData) ? dispenseData : [])
+        } catch (dispenseError) {
+          console.error('Failed to check ward-round medication dispensing:', dispenseError)
+          setMedicationDispenseSlots([])
+          setDispenseLookupFailed(true)
+        }
+      } else {
+        setMedicationDispenseSlots([])
+        setDispenseLookupFailed(true)
+      }
+
       let rounds = []
       let relatedPrescriptions = []
       let relatedInvestigations = []
@@ -449,6 +490,170 @@ const WardRoundTab = ({
     )
   }
 
+  const isWardRoundEditable = (round) => {
+    const createdAt = new Date(round?.createdAt || '').getTime()
+    const now = Date.now()
+    return Number.isFinite(createdAt) && now >= createdAt && now - createdAt <= WARD_ROUND_EDIT_WINDOW_MS
+  }
+
+  const isPrescriptionDispensed = (prescription) => {
+    const prescriptionId = getId(prescription)
+    if (!prescriptionId || dispenseLookupFailed) return true
+
+    return (
+      medicationDispenseSlots.some((dispense) => getId(dispense.prescriptionId) === prescriptionId) ||
+      (prescription.medications || []).some(
+        (medication) => String(medication.dispensedStatus || '').toLowerCase() === 'dispensed'
+      )
+    )
+  }
+
+  const startEditingRound = (round) => {
+    if (!canEditWardRound) {
+      toast.error('Only doctors can edit ward rounds.')
+      return
+    }
+    if (!isWardRoundEditable(round)) {
+      toast.error('Ward rounds can only be edited within 24 hours of creation.')
+      return
+    }
+
+    const roundId = getId(round)
+    setEditingRoundId(roundId)
+    setEditNote(round.note || '')
+    setEditDischargeNote(round.dischargeNote || '')
+    setEditIsDischargeRound(Boolean(round.isDischargeRound))
+    setEditPrescriptions(
+      getRoundPrescriptions(round).map((prescription) => {
+        const prescriptionId = getId(prescription)
+        const isDispensed = isPrescriptionDispensed(prescription)
+        return {
+          id: prescriptionId,
+          isEditable: !isDispensed,
+          isDirty: false,
+          lockedReason: dispenseLookupFailed
+            ? 'Dispense history could not be verified, so this prescription is read-only.'
+            : isDispensed
+              ? 'This prescription is read-only because medication has already been dispensed.'
+              : '',
+          medications: (prescription.medications || []).map((medication) => {
+            const dosage = String(medication.dosage || '').trim()
+            const parsedDose = dosage.match(/^(\d+(?:\.\d+)?)/)?.[1]
+            return {
+              ...medication,
+              dosageAmount: medication.dosageAmount ?? parsedDose ?? '',
+              dosageUnit: medication.dosageUnit ?? dosage.replace(/^\d+(?:\.\d+)?\s*/, ''),
+              frequency: medication.frequency || '',
+              duration: medication.duration || '',
+              instructions: medication.instructions || '',
+            }
+          }),
+        }
+      })
+    )
+  }
+
+  const updateEditedMedication = (prescriptionId, medicationIndex, field, value) => {
+    setEditPrescriptions((current) =>
+      current.map((prescription) =>
+        prescription.id !== prescriptionId
+          ? prescription
+          : {
+              ...prescription,
+              isDirty: true,
+              medications: prescription.medications.map((medication, index) =>
+                index === medicationIndex ? { ...medication, [field]: value } : medication
+              ),
+            }
+      )
+    )
+  }
+
+  const cancelEditingRound = () => {
+    setEditingRoundId(null)
+    setEditPrescriptions([])
+  }
+
+  const closeSelectedRound = () => {
+    if (editingRoundId && !window.confirm('Discard your ward-round edits?')) return
+    cancelEditingRound()
+    setSelectedRound(null)
+  }
+
+  const saveWardRoundEdit = async (round) => {
+    const roundId = getId(round)
+    if (!roundId || savingRoundEdit) return
+    if (!canEditWardRound) {
+      toast.error('Only doctors can edit ward rounds.')
+      cancelEditingRound()
+      return
+    }
+    if (!isWardRoundEditable(round)) {
+      toast.error('This ward round is outside the 24-hour editing window.')
+      cancelEditingRound()
+      return
+    }
+
+    const changedPrescriptions = editPrescriptions.filter(
+      (prescription) => prescription.isEditable && prescription.isDirty
+    )
+    for (const prescription of changedPrescriptions) {
+      const hasInvalidMedication = prescription.medications.some(
+        (medication) =>
+          !String(medication.drugName || '').trim() ||
+          !String(medication.frequency || '').trim() ||
+          !Number.isFinite(Number(medication.dosageAmount)) ||
+          Number(medication.dosageAmount) <= 0
+      )
+      if (hasInvalidMedication) {
+        toast.error('Each medication needs a name, dose, and frequency.')
+        return
+      }
+    }
+
+    setSavingRoundEdit(true)
+    try {
+      for (const prescription of changedPrescriptions) {
+        const medications = prescription.medications.map((medication) => ({
+          ...medication,
+          dosageAmount: Number(medication.dosageAmount),
+          dosage: `${medication.dosageAmount} ${medication.dosageUnit || ''}`.trim(),
+        }))
+        await updatePrescription(prescription.id, { medications })
+      }
+
+      await wardRoundApi.updateWardRound(roundId, {
+        note: editNote.trim(),
+        dischargeNote: editIsDischargeRound ? editDischargeNote.trim() : '',
+        isDischargeRound: editIsDischargeRound,
+      })
+
+      setSelectedRound((current) =>
+        getId(current) === roundId
+          ? {
+              ...current,
+              note: editNote.trim(),
+              dischargeNote: editIsDischargeRound ? editDischargeNote.trim() : '',
+              isDischargeRound: editIsDischargeRound,
+            }
+          : current
+      )
+      cancelEditingRound()
+      await fetchRelated()
+      toast.success('Ward round updated successfully.')
+      if (onRoundSaved) onRoundSaved()
+    } catch (error) {
+      console.error('Failed to update ward round:', error)
+      toast.error(
+        error?.response?.data?.error ||
+          error?.response?.data?.message ||
+          'Failed to update ward round. Reload the details before trying again.'
+      )
+    } finally {
+      setSavingRoundEdit(false)
+    }
+  }
+
   const totalInvestigationTests = useMemo(() => {
     return inlineInvestigationOrders.reduce((sum, ord) => sum + (ord.tests?.length || 0), 0)
   }, [inlineInvestigationOrders])
@@ -457,6 +662,8 @@ const WardRoundTab = ({
     form.note.trim().length > 0 ||
     inlineMedications.length > 0 ||
     inlineInvestigationOrders.length > 0
+  const isSelectedRoundEditing =
+    Boolean(selectedRound) && editingRoundId === getId(selectedRound)
 
   return (
     <div className="space-y-6">
@@ -878,7 +1085,7 @@ const WardRoundTab = ({
                           <span className="font-bold text-sm text-base-content">
                             {clinicianName}
                           </span>
-                          {round.isDischargeRound && (
+                          {Boolean(round.isDischargeRound) && (
                             <span className="badge badge-warning badge-xs font-bold gap-1">
                               <FaSignOutAlt className="w-2.5 h-2.5" /> Discharge Round
                             </span>
@@ -895,7 +1102,8 @@ const WardRoundTab = ({
                         {roundPrescriptions.length > 0 && (
                           <span className="badge badge-outline badge-xs font-semibold gap-1 text-primary border-primary/30">
                             <FaPrescriptionBottleAlt className="w-2.5 h-2.5" />
-                            {roundPrescriptions.length} Rx
+                            {roundPrescriptions.length}{' '}
+                            {roundPrescriptions.length === 1 ? 'Prescription' : 'Prescriptions'}
                           </span>
                         )}
                         {roundInvestigations.length > 0 && (
@@ -925,7 +1133,7 @@ const WardRoundTab = ({
 
       {/* Side Drawer for Selected Ward Round Details */}
       {selectedRound && (
-        <div className="fixed inset-0 z-[100] flex justify-end bg-black/40 backdrop-blur-sm transition-opacity" onClick={() => setSelectedRound(null)}>
+        <div className="fixed inset-0 z-[100] flex justify-end bg-black/40 backdrop-blur-sm transition-opacity" onClick={closeSelectedRound}>
           <div className="w-full max-w-lg h-full bg-base-100 shadow-2xl flex flex-col animate-slideInRight" onClick={(e) => e.stopPropagation()}>
             <div className="p-4 sm:p-6 border-b border-base-200 flex items-center justify-between bg-base-200/50">
               <div>
@@ -937,12 +1145,25 @@ const WardRoundTab = ({
                   {formatNigeriaDateTimeShort(selectedRound.createdAt)}
                 </p>
               </div>
-              <button
-                onClick={() => setSelectedRound(null)}
-                className="btn btn-circle btn-ghost btn-sm"
-              >
-                ✕
-              </button>
+              <div className="flex items-center gap-2">
+                {!isSelectedRoundEditing && canEditWardRound && isWardRoundEditable(selectedRound) && (
+                  <button
+                    type="button"
+                    onClick={() => startEditingRound(selectedRound)}
+                    className="btn btn-sm btn-outline btn-primary gap-1"
+                  >
+                    <FaEdit className="w-3 h-3" />
+                    Edit
+                  </button>
+                )}
+                <button
+                  onClick={closeSelectedRound}
+                  className="btn btn-circle btn-ghost btn-sm"
+                  aria-label="Close ward-round details"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
             
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
@@ -955,19 +1176,48 @@ const WardRoundTab = ({
                       <span className="text-xs uppercase tracking-wider font-bold text-base-content/60">
                         Clinical Progress Note
                       </span>
-                      <p className="text-sm text-base-content leading-relaxed whitespace-pre-wrap bg-base-200/30 p-4 rounded-xl border border-base-200">
-                        {selectedRound.note}
-                      </p>
+                      {isSelectedRoundEditing ? (
+                        <textarea
+                          value={editNote}
+                          onChange={(event) => setEditNote(event.target.value)}
+                          className="textarea textarea-bordered w-full min-h-32 text-sm leading-relaxed"
+                          aria-label="Edit clinical progress note"
+                        />
+                      ) : (
+                        <p className="text-sm text-base-content leading-relaxed whitespace-pre-wrap bg-base-200/30 p-4 rounded-xl border border-base-200">
+                          {selectedRound.note}
+                        </p>
+                      )}
                     </div>
 
-                    {selectedRound.dischargeNote && (
+                    {(selectedRound.dischargeNote || isSelectedRoundEditing) && (
                       <div className="bg-warning/10 p-4 rounded-xl border border-warning/20 space-y-2">
                         <span className="text-sm font-bold text-warning flex items-center gap-1.5">
                           <FaSignOutAlt className="w-4 h-4" /> Discharge Instructions
                         </span>
-                        <p className="text-sm text-base-content/90 whitespace-pre-wrap leading-relaxed">
-                          {selectedRound.dischargeNote}
-                        </p>
+                        {isSelectedRoundEditing ? (
+                          <>
+                            <label className="flex items-center gap-2 text-xs font-medium">
+                              <input
+                                type="checkbox"
+                                className="checkbox checkbox-warning checkbox-xs"
+                                checked={editIsDischargeRound}
+                                onChange={(event) => setEditIsDischargeRound(event.target.checked)}
+                              />
+                              This is a discharge round
+                            </label>
+                            <textarea
+                              value={editDischargeNote}
+                              onChange={(event) => setEditDischargeNote(event.target.value)}
+                              className="textarea textarea-bordered textarea-warning w-full min-h-24 text-sm"
+                              aria-label="Edit discharge instructions"
+                            />
+                          </>
+                        ) : (
+                          <p className="text-sm text-base-content/90 whitespace-pre-wrap leading-relaxed">
+                            {selectedRound.dischargeNote}
+                          </p>
+                        )}
                       </div>
                     )}
 
@@ -978,25 +1228,103 @@ const WardRoundTab = ({
                           Prescribed Medications ({roundPrescriptions.length})
                         </span>
                         <div className="space-y-2">
-                          {roundPrescriptions.map((rx, rxIdx) => (
-                            <div key={rxIdx} className="bg-base-100 p-4 rounded-xl border border-base-200 shadow-sm space-y-2">
-                              <div className="flex justify-between font-bold text-sm border-b border-base-200/60 pb-2">
-                                <span>Rx #{String(rx._id || rx.id).slice(-6)}</span>
-                                <span className="badge badge-outline badge-sm capitalize">{rx.status || 'Pending'}</span>
-                              </div>
-                              <div className="space-y-2 pt-1 text-sm">
-                                {(rx.medications || []).map((med, mIdx) => (
-                                  <div key={mIdx} className="flex flex-col sm:flex-row sm:items-center justify-between text-base-content/90 font-medium gap-1">
-                                    <div>
-                                      • <span className="font-bold">{med.drugName}</span> -{' '}
-                                      <span className="badge badge-ghost badge-sm">{med.dosage}</span> ({med.frequency})
-                                      {med.instructions && <span className="text-base-content/60 italic ml-1">— {med.instructions}</span>}
-                                    </div>
+                          {roundPrescriptions.map((rx, rxIdx) => {
+                            const rxId = getId(rx)
+                            const editablePrescription = editPrescriptions.find((item) => item.id === rxId)
+                            const canEditPrescription =
+                              isSelectedRoundEditing && Boolean(editablePrescription?.isEditable)
+
+                            return (
+                              <div key={rxId || rxIdx} className="bg-base-100 p-4 rounded-xl border border-base-200 shadow-sm space-y-2">
+                                <div className="flex justify-between font-bold text-sm border-b border-base-200/60 pb-2">
+                                  <span>Prescription #{String(rx._id || rx.id).slice(-6)}</span>
+                                  <span className="badge badge-outline badge-sm capitalize">{rx.status || 'Pending'}</span>
+                                </div>
+
+                                {canEditPrescription ? (
+                                  <div className="space-y-3 pt-1">
+                                    {editablePrescription.medications.map((medication, medicationIndex) => (
+                                      <div
+                                        key={getId(medication) || medicationIndex}
+                                        className="grid grid-cols-1 sm:grid-cols-2 gap-2 rounded-lg border border-base-200 p-3"
+                                      >
+                                        <label className="form-control">
+                                          <span className="label-text text-xs">Medication</span>
+                                          <input
+                                            value={medication.drugName || ''}
+                                            onChange={(event) => updateEditedMedication(rxId, medicationIndex, 'drugName', event.target.value)}
+                                            className="input input-bordered input-sm w-full"
+                                          />
+                                        </label>
+                                        <div className="form-control">
+                                          <span className="label-text text-xs">Dose</span>
+                                          <div className="flex gap-2">
+                                            <input
+                                              type="number"
+                                              min="0.01"
+                                              step="any"
+                                              value={medication.dosageAmount}
+                                              onChange={(event) => updateEditedMedication(rxId, medicationIndex, 'dosageAmount', event.target.value)}
+                                              className="input input-bordered input-sm w-full"
+                                            />
+                                            <input
+                                              value={medication.dosageUnit || ''}
+                                              onChange={(event) => updateEditedMedication(rxId, medicationIndex, 'dosageUnit', event.target.value)}
+                                              className="input input-bordered input-sm w-24"
+                                              aria-label="Dose unit"
+                                            />
+                                          </div>
+                                        </div>
+                                        <label className="form-control">
+                                          <span className="label-text text-xs">Frequency</span>
+                                          <input
+                                            value={medication.frequency || ''}
+                                            onChange={(event) => updateEditedMedication(rxId, medicationIndex, 'frequency', event.target.value)}
+                                            className="input input-bordered input-sm w-full"
+                                          />
+                                        </label>
+                                        <label className="form-control">
+                                          <span className="label-text text-xs">Duration</span>
+                                          <input
+                                            value={medication.duration || ''}
+                                            onChange={(event) => updateEditedMedication(rxId, medicationIndex, 'duration', event.target.value)}
+                                            className="input input-bordered input-sm w-full"
+                                          />
+                                        </label>
+                                        <label className="form-control sm:col-span-2">
+                                          <span className="label-text text-xs">Instructions</span>
+                                          <textarea
+                                            value={medication.instructions || ''}
+                                            onChange={(event) => updateEditedMedication(rxId, medicationIndex, 'instructions', event.target.value)}
+                                            className="textarea textarea-bordered textarea-sm w-full"
+                                          />
+                                        </label>
+                                      </div>
+                                    ))}
                                   </div>
-                                ))}
+                                ) : (
+                                  <>
+                                    {isSelectedRoundEditing && editablePrescription && (
+                                      <div className="alert alert-warning py-2 text-xs">
+                                        {editablePrescription.lockedReason}
+                                      </div>
+                                    )}
+                                    <div className="space-y-2 pt-1 text-sm">
+                                      {(rx.medications || []).map((med, mIdx) => (
+                                        <div key={getId(med) || mIdx} className="flex flex-col sm:flex-row sm:items-center justify-between text-base-content/90 font-medium gap-1">
+                                          <div>
+                                            • <span className="font-bold">{med.drugName}</span> -{' '}
+                                            <span className="badge badge-ghost badge-sm">{med.dosage}</span> ({med.frequency})
+                                            {med.instructions && <span className="text-base-content/60 italic ml-1">— {med.instructions}</span>}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </>
+                                )}
                               </div>
-                            </div>
-                          ))}
+                            )
+                          })}
                         </div>
                       </div>
                     )}
@@ -1046,9 +1374,35 @@ const WardRoundTab = ({
               })()}
             </div>
             <div className="p-4 sm:p-6 border-t border-base-200 bg-base-200/50">
-              <button onClick={() => setSelectedRound(null)} className="btn btn-primary w-full rounded-xl">
-                Close
-              </button>
+              {isSelectedRoundEditing ? (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={cancelEditingRound}
+                    disabled={savingRoundEdit}
+                    className="btn btn-ghost flex-1 rounded-xl"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => saveWardRoundEdit(selectedRound)}
+                    disabled={savingRoundEdit}
+                    className="btn btn-primary flex-1 rounded-xl gap-2"
+                  >
+                    {savingRoundEdit ? (
+                      <span className="loading loading-spinner loading-xs" />
+                    ) : (
+                      <FaSave className="w-3 h-3" />
+                    )}
+                    {savingRoundEdit ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              ) : (
+                <button onClick={closeSelectedRound} className="btn btn-primary w-full rounded-xl">
+                  Close
+                </button>
+              )}
             </div>
           </div>
         </div>

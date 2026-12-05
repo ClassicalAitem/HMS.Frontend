@@ -127,19 +127,21 @@ const AdmissionModal = ({
         dependantId,
         reason: data.reason,
         admissions: data.admissions,
-        status: admission?.status || 'active',
       };
 
       let result;
 
       if (isEdit) {
-        result = await updateAdmission(admission._id, payload);
+        result = await updateAdmission(admission._id || admission.id, {
+          reason: payload.reason,
+          admissions: payload.admissions,
+        });
         toast.success('Admission updated successfully');
       } else if (antenatalId) {
-        result = await createAdmission(payload, antenatalId, 'antenatal');
+        result = await createAdmission({ ...payload, status: 'active' }, antenatalId, 'antenatal');
         toast.success('Patient admitted successfully');
       } else {
-        result = await createAdmission(payload, consultationId, 'consultation');
+        result = await createAdmission({ ...payload, status: 'active' }, consultationId, 'consultation');
         toast.success('Patient admitted successfully');
       }
 
@@ -198,6 +200,19 @@ const AdmissionModal = ({
         {/* FORM */}
         <div className="p-6 overflow-y-auto flex-1">
           <form id="admission-form" onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+            <div className="form-control">
+              <label className="label" htmlFor="admission-reason">
+                <span className="label-text font-medium">Admission reason / diagnosis</span>
+              </label>
+              <textarea
+                id="admission-reason"
+                {...register('reason')}
+                className="textarea textarea-bordered"
+                placeholder="Document the reason for admission and initial diagnosis"
+                rows={3}
+              />
+            </div>
+
             <div className="divider mt-0 mb-4">Admission Items / Charges</div>
 
             {/* ITEMS LIST */}
@@ -246,7 +261,10 @@ const AdmissionModal = ({
                             className="px-4 py-2 cursor-pointer flex justify-between hover:bg-gray-100"
                             onClick={() => {
                               setValue(`admissions.${index}.name`, chargeItem.service);
-                              setValue(`admissions.${index}.amount`, 0);
+                                              setValue(
+                                                `admissions.${index}.amount`,
+                                                Number(chargeItem.amount ?? chargeItem.price ?? 0)
+                                              );
                               setValue(`admissions.${index}.serviceChargeId`, chargeItem.id);
                               setItemDropdownIndex(null);
                               setItemSearch('');

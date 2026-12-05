@@ -68,16 +68,12 @@ const CashierAdmissionDetails = () => {
         const billsWithPayments = await Promise.all(allBillings.map(async (bill) => {
           const billId = bill.id || bill._id;
           if (!billId) return { ...bill, paidAmount: 0 };
-          try {
-            const receiptsRes = await getAllReceipts({ billingId: billId });
-            const billReceipts = receiptsRes.data?.data || receiptsRes.data || [];
-            const safeReceipts = Array.isArray(billReceipts) ? billReceipts : [];
-            admissionReceipts.push(...safeReceipts);
-            const paidAmount = safeReceipts.reduce((sum, r) => sum + Number(r.amountPaid || 0), 0);
-            return { ...bill, paidAmount };
-          } catch {
-            return { ...bill, paidAmount: 0 };
-          }
+          const receiptsRes = await getAllReceipts({ billingId: billId });
+          const billReceipts = receiptsRes.data?.data || receiptsRes.data || [];
+          const safeReceipts = Array.isArray(billReceipts) ? billReceipts : [];
+          admissionReceipts.push(...safeReceipts);
+          const paidAmount = safeReceipts.reduce((sum, r) => sum + Number(r.amountPaid || 0), 0);
+          return { ...bill, paidAmount };
         }));
         
         allBillings = billsWithPayments;
@@ -103,104 +99,97 @@ const CashierAdmissionDetails = () => {
         let unbilledIvs = [];
         let unbilledTreatments = [];
 
-        try {
-          const [labsResult, chargesResult] = await Promise.allSettled([
-            getInvestigationByPatientId(admData.patientId),
-            getServiceCharges(),
-          ]);
-          if (labsResult.status === 'rejected') throw labsResult.reason;
-          const labsRes = labsResult.value;
-          const chargesRes = chargesResult.status === 'fulfilled' ? chargesResult.value : [];
-          const rawLabs = Array.isArray(labsRes?.data ?? labsRes) ? (labsRes?.data ?? labsRes) : [];
-          const rawCharges = chargesRes?.data?.data ?? chargesRes?.data ?? chargesRes;
-          const serviceCharges = Array.isArray(rawCharges) ? rawCharges : rawCharges?.data || [];
-          const findCharge = (name, chargeId) => {
-            if (chargeId) {
-              const matchingCharge = serviceCharges.find(charge => String(charge.id || charge._id) === String(chargeId));
-              if (matchingCharge) return matchingCharge;
-            }
-            const normalizedName = String(name || '').trim().toLowerCase();
-            if (!normalizedName) return null;
-            return serviceCharges.find(charge => {
-              const chargeName = String(charge.service || charge.name || '').trim().toLowerCase();
-              return chargeName && (chargeName === normalizedName || chargeName.includes(normalizedName) || normalizedName.includes(chargeName));
-            });
-          };
+        const [labsResult, chargesResult] = await Promise.allSettled([
+          getInvestigationByPatientId(admData.patientId),
+          getServiceCharges(),
+        ]);
+        if (labsResult.status === 'rejected') throw labsResult.reason;
+        if (chargesResult.status === 'rejected') throw chargesResult.reason;
+        const labsRes = labsResult.value;
+        const chargesRes = chargesResult.value;
+        const rawLabs = Array.isArray(labsRes?.data ?? labsRes) ? (labsRes?.data ?? labsRes) : [];
+        const rawCharges = chargesRes?.data?.data ?? chargesRes?.data ?? chargesRes;
+        const serviceCharges = Array.isArray(rawCharges) ? rawCharges : rawCharges?.data || [];
+        const findCharge = (name, chargeId) => {
+          if (chargeId) {
+            const matchingCharge = serviceCharges.find(charge => String(charge.id || charge._id) === String(chargeId));
+            if (matchingCharge) return matchingCharge;
+          }
+          const normalizedName = String(name || '').trim().toLowerCase();
+          if (!normalizedName) return null;
+          return serviceCharges.find(charge => {
+            const chargeName = String(charge.service || charge.name || '').trim().toLowerCase();
+            return chargeName && (chargeName === normalizedName || chargeName.includes(normalizedName) || normalizedName.includes(chargeName));
+          });
+        };
 
-          rawLabs
-            .filter(l => !l.isBilled && String(l.admissionId || '') === String(admissionId))
-            .forEach(l => {
-              const tests = Array.isArray(l.tests) && l.tests.length > 0 ? l.tests : [{ name: l.testName || l.type || 'Investigation' }];
-              tests.forEach(test => {
-                const testName = typeof test === 'string' ? test : test?.name || test?.code || l.type || 'Investigation';
-                const charge = findCharge(testName, test?.serviceChargeId || l.serviceChargeId);
-                const configuredPrice = test?.price ?? l.price ?? charge?.amount ?? charge?.price;
-                const hasConfiguredPrice = configuredPrice !== undefined && configuredPrice !== null &&
-                  !(typeof configuredPrice === 'string' && !configuredPrice.trim()) &&
-                  Number.isFinite(Number(configuredPrice));
-                const price = hasConfiguredPrice ? Number(configuredPrice) : 0;
-                unbilledLabs.push({
-                  code: 'LAB',
-                  description: `${testName} (Lab Test)`,
-                  quantity: 1,
-                  unitPrice: price,
-                  price,
-                  total: price,
-                  isBilled: false,
-                  category: 'Investigation',
-                  serviceChargeId: test?.serviceChargeId || l.serviceChargeId || charge?.id || charge?._id || null,
-                  investigationId: l._id || l.id,
-                  hasConfiguredPrice,
-                });
+        rawLabs
+          .filter(l => !l.isBilled && String(l.admissionId || '') === String(admissionId))
+          .forEach(l => {
+            const tests = Array.isArray(l.tests) && l.tests.length > 0 ? l.tests : [{ name: l.testName || l.type || 'Investigation' }];
+            tests.forEach(test => {
+              const testName = typeof test === 'string' ? test : test?.name || test?.code || l.type || 'Investigation';
+              const charge = findCharge(testName, test?.serviceChargeId || l.serviceChargeId);
+              const configuredPrice = test?.price ?? l.price ?? charge?.amount ?? charge?.price;
+              const hasConfiguredPrice = configuredPrice !== undefined && configuredPrice !== null &&
+                !(typeof configuredPrice === 'string' && !configuredPrice.trim()) &&
+                Number.isFinite(Number(configuredPrice));
+              const price = hasConfiguredPrice ? Number(configuredPrice) : 0;
+              unbilledLabs.push({
+                code: 'LAB',
+                description: `${testName} (Lab Test)`,
+                quantity: 1,
+                unitPrice: price,
+                price,
+                total: price,
+                isBilled: false,
+                category: 'Investigation',
+                serviceChargeId: test?.serviceChargeId || l.serviceChargeId || charge?.id || charge?._id || null,
+                investigationId: l._id || l.id,
+                hasConfiguredPrice,
               });
-          });
-        } catch (err) {}
-
-        try {
-          const ivRes = await apiClient.get(`/iv-fluid/patient/${admData.patientId}`);
-          const ivs = Array.isArray(ivRes.data?.data || ivRes.data) ? (ivRes.data?.data || ivRes.data) : [];
-          ivs.filter(i => !i.isBilled && String(i.admissionId || '') === String(admissionId)).forEach(i => {
-            unbilledIvs.push({
-              description: `${i.fluidType} (IV Fluid)`,
-              quantity: i.volume || 1, unitPrice: i.price || 0, price: i.price || 0, total: (i.price || 0) * (i.volume || 1),
-              isBilled: false, category: 'IV Fluid', ivFluidOrderId: i._id || i.id
             });
           });
-        } catch (err) {}
 
-        try {
-          const tRes = await apiClient.get(`/dispense/treatment-bill/preview/${admissionId}`);
-          const treats = tRes.data?.data?.itemDetails || [];
-          treats.forEach(t => {
-            unbilledTreatments.push({
-              ...t,
-              isBilled: false,
-              isTreatment: true
-            });
+        const ivRes = await apiClient.get(`/iv-fluid/patient/${admData.patientId}`);
+        const ivs = Array.isArray(ivRes.data?.data || ivRes.data) ? (ivRes.data?.data || ivRes.data) : [];
+        ivs.filter(i => !i.isBilled && String(i.admissionId || '') === String(admissionId)).forEach(i => {
+          unbilledIvs.push({
+            description: `${i.fluidType} (IV Fluid)`,
+            quantity: i.volume || 1, unitPrice: i.price || 0, price: i.price || 0, total: (i.price || 0) * (i.volume || 1),
+            isBilled: false, category: 'IV Fluid', ivFluidOrderId: i._id || i.id
           });
-        } catch (err) {}
+        });
+
+        const tRes = await apiClient.get(`/dispense/treatment-bill/preview/${admissionId}`);
+        const treats = tRes.data?.data?.itemDetails || [];
+        treats.forEach(t => {
+          unbilledTreatments.push({
+            ...t,
+            isBilled: false,
+            isTreatment: true
+          });
+        });
 
         let unbilledBlood = [];
-        try {
-          const bRes = await apiClient.get(`/blood-transfusions/patient/${admData.patientId}`);
-          const bloodOrders = Array.isArray(bRes.data?.data || bRes.data) ? (bRes.data?.data || bRes.data) : [];
-          bloodOrders.filter(b => !b.isBilled && (!b.admissionId || String(b.admissionId) === String(admissionId))).forEach(b => {
-            const units = Number(b.units) || 1;
-            const price = Number(b.amount) ? Number(b.amount) / units : 0;
-            const total = Number(b.amount) || (price * units);
-            unbilledBlood.push({
-              code: 'BLOOD_TRANSFUSION',
-              description: `${units} unit(s) of ${b.bloodGroup || 'Blood'} (${b.serviceName || 'Blood Transfusion'}) - Billed Separately`,
-              quantity: units,
-              unitPrice: price,
-              price,
-              total,
-              isBilled: false,
-              category: 'Blood Bank',
-              bloodTransfusionOrderId: b._id || b.id,
-            });
+        const bRes = await apiClient.get(`/blood-transfusion/patient/${admData.patientId}`);
+        const bloodOrders = Array.isArray(bRes.data?.data || bRes.data) ? (bRes.data?.data || bRes.data) : [];
+        bloodOrders.filter(b => !b.isBilled && (!b.admissionId || String(b.admissionId) === String(admissionId))).forEach(b => {
+          const units = Number(b.units) || 1;
+          const price = Number(b.amount) ? Number(b.amount) / units : 0;
+          const total = Number(b.amount) || (price * units);
+          unbilledBlood.push({
+            code: 'BLOOD_TRANSFUSION',
+            description: `${units} unit(s) of ${b.bloodGroup || 'Blood'} (${b.serviceName || 'Blood Transfusion'}) - Billed Separately`,
+            quantity: units,
+            unitPrice: price,
+            price,
+            total,
+            isBilled: false,
+            category: 'Blood Bank',
+            bloodTransfusionOrderId: b._id || b.id,
           });
-        } catch (err) {}
+        });
 
         setLedgerItems([...masterBillItems]);
         setUnbilledGroups({
@@ -211,7 +200,13 @@ const CashierAdmissionDetails = () => {
         });
       }
     } catch (error) {
-      toast.error("Failed to load admission details.");
+      console.error("Failed to load admission details:", error);
+      toast.error(
+        error?.response?.data?.message ||
+          error?.response?.data?.error ||
+          error?.message ||
+          "Failed to load admission details."
+      );
     } finally {
       setLoading(false);
     }

@@ -9,6 +9,7 @@ import {
   FaBoxOpen,
   FaPlus,
   FaCheck,
+  FaUndoAlt,
   FaSearch,
   FaClock,
 } from 'react-icons/fa';
@@ -30,7 +31,7 @@ import ScheduleMedicationModal from './ScheduleMedicationModal';
 
 const TIME_SLOTS = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Night'];
 const SLOT_TIMINGS = { Morning: '08:00', Midday: '12:00', Afternoon: '16:00', Evening: '20:00', Night: '22:00' };
-const MAX_CHART_DAYS = 14;
+const REACTIVATION_WINDOW_MS = 4 * 60 * 60 * 1000;
 
 const getFrequencyCount = (frequency) => {
   const normalized = String(frequency || '').toLowerCase();
@@ -48,9 +49,10 @@ const parseDurationDays = (duration) => {
   if (!duration) return 3;
   const str = String(duration).toLowerCase();
   const num = parseInt(str.match(/\d+/)?.[0], 10);
-  if (!num) return 3;
-  if (str.includes('week')) return Math.min(num * 7, MAX_CHART_DAYS);
-  return Math.min(num, MAX_CHART_DAYS);
+  if (!Number.isSafeInteger(num) || num <= 0) return 3;
+  const multiplier = str.includes('year') ? 365 : str.includes('month') ? 30 : str.includes('week') ? 7 : 1;
+  const days = num * multiplier;
+  return Number.isSafeInteger(days) ? days : 3;
 };
 
 const isSameDay = (a, b) => {
@@ -79,6 +81,16 @@ const getId = (value) => {
   return '';
 };
 
+const isInfusionMedication = (medication) =>
+  String(medication?.medicationType || '').toLowerCase() === 'infusion' ||
+  String(medication?.form || '').toLowerCase().includes('infusion') ||
+  String(medication?.route || '').toLowerCase().includes('infusion');
+
+const getTreatmentMedications = (prescription) =>
+  (prescription?.medications || [])
+    .map((medication, index) => ({ medication, index }))
+    .filter(({ medication }) => !isInfusionMedication(medication));
+
 const getDose = (medication) => {
   const dose = medication.dosageAmount || medication.dosage || medication.dose;
   const parsed = Number.parseFloat(String(dose || ''));
@@ -88,6 +100,7 @@ const getDose = (medication) => {
 const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isDoctor = false }) => {
   const [prescriptions, setPrescriptions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(Date.now());
   const [activeSlot, setActiveSlot] = useState(null);
   const [doseGiven, setDoseGiven] = useState(1);
   const [notes, setNotes] = useState('');
@@ -119,25 +132,41 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
   // Billing and HMO status state
   const [billings, setBillings] = useState([]);
   const [patientHmo, setPatientHmo] = useState(null);
-  const [completingPrescriptionId, setCompletingPrescriptionId] = useState(null);
+  const [updatingPrescriptionId, setUpdatingPrescriptionId] = useState(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const activePrescriptions = useMemo(
-    () => prescriptions.filter((p) => String(p?.status || '').toLowerCase() !== 'completed'),
+    () => prescriptions.filter(
+      (prescription) =>
+        String(prescription?.status || '').toLowerCase() !== 'completed' &&
+        getTreatmentMedications(prescription).length > 0
+    ),
     [prescriptions]
   );
 
   const completedPrescriptions = useMemo(
-    () => prescriptions.filter((p) => String(p?.status || '').toLowerCase() === 'completed'),
+    () => prescriptions.filter(
+      (prescription) =>
+        String(prescription?.status || '').toLowerCase() === 'completed' &&
+        getTreatmentMedications(prescription).length > 0
+    ),
     [prescriptions]
   );
+  const firstActiveMedication = activePrescriptions.length
+    ? getTreatmentMedications(activePrescriptions[0])[0]
+    : null;
 
   const handleCompleteTreatmentPlan = async (e, prescriptionId) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!prescriptionId || completingPrescriptionId) return;
+    if (!prescriptionId || updatingPrescriptionId) return;
     if (!window.confirm('Mark this active treatment plan as completed?')) return;
     try {
-      setCompletingPrescriptionId(prescriptionId);
+      setUpdatingPrescriptionId(prescriptionId);
       const res = await updatePrescription(prescriptionId, { status: 'completed' });
       const updated = res?.data ?? res ?? {};
       setPrescriptions((prev) =>
@@ -162,7 +191,48 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
           'Failed to complete treatment plan'
       );
     } finally {
-      setCompletingPrescriptionId(null);
+      setUpdatingPrescriptionId(null);
+    }
+  };
+
+  const handleReactivateTreatmentPlan = async (e, prescription) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const prescriptionId = getId(prescription);
+    if (!prescriptionId || updatingPrescriptionId) return;
+    const completedAt = prescription.completedAt
+      ? new Date(prescription.completedAt).getTime()
+      : Number.NaN;
+    if (
+      !Number.isFinite(completedAt) ||
+      completedAt > now ||
+      now - completedAt >= REACTIVATION_WINDOW_MS
+    ) {
+      toast.error('Treatment plans can only be reactivated within 4 hours of completion');
+      return;
+    }
+    if (!window.confirm('Return this treatment plan to active status?')) return;
+
+    try {
+      setUpdatingPrescriptionId(prescriptionId);
+      await updatePrescription(prescriptionId, { status: 'pending' });
+      setPrescriptions((prev) =>
+        prev.map((prescription) =>
+          getId(prescription) === prescriptionId
+            ? { ...prescription, status: 'pending' }
+            : prescription
+        )
+      );
+      toast.success('Treatment plan returned to active plans');
+    } catch (error) {
+      console.error('Failed to reactivate treatment plan:', error);
+      toast.error(
+        error?.response?.data?.error ||
+          error?.response?.data?.message ||
+          'Failed to reactivate treatment plan'
+      );
+    } finally {
+      setUpdatingPrescriptionId(null);
     }
   };
 
@@ -475,15 +545,15 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
           </div>
 
           <div className="flex items-center gap-2">
-            {!isPharmacy && activePrescriptions.length > 0 && activePrescriptions[0]?.medications?.length > 0 && (
+            {!isPharmacy && firstActiveMedication && (
               <button
                 type="button"
                 onClick={() =>
                   setScheduleModalData({
                     isOpen: true,
                     prescription: activePrescriptions[0],
-                    medication: activePrescriptions[0].medications[0],
-                    medicationIndex: 0,
+                    medication: firstActiveMedication.medication,
+                    medicationIndex: firstActiveMedication.index,
                   })
                 }
                 className="btn btn-sm btn-outline btn-primary rounded-xl shadow-xs gap-2 font-semibold"
@@ -512,13 +582,13 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
               <FaNotesMedical className="w-10 h-10 text-base-300 mx-auto mb-2" />
               <h3 className="text-base font-semibold text-base-content/80">No Active Prescriptions Found</h3>
               <p className="text-xs text-base-content/60 mt-1 max-w-md mx-auto">
-                There are currently no active doctor medication prescriptions for this admission. You can still order treatment consumables below.
+                There are currently no active medication prescriptions for this admission. Infusion orders are managed in the IV Fluid tab to avoid duplicate charts.
               </p>
             </div>
           ) : (
             activePrescriptions.map((prescription, pIdx) => {
               const prescriptionId = getId(prescription) || `rx-${pIdx}`;
-              const isCompleting = completingPrescriptionId === prescriptionId;
+              const isCompleting = updatingPrescriptionId === prescriptionId;
               return (
                 <div
                   key={prescriptionId}
@@ -560,7 +630,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                   </div>
 
                   <div className="collapse-content p-0 m-0 divide-y divide-base-200">
-                    {(prescription.medications || []).map((med, mIdx) => {
+                    {getTreatmentMedications(prescription).map(({ medication: med, index: mIdx }) => {
                       const medicationId = getId(med);
                       const totalDays = parseDurationDays(med.duration);
                       const startDate = prescription.createdAt || new Date();
@@ -622,7 +692,6 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                               <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-base-content/70">
                                 <span>
                                   <strong className="text-base-content/90">Dose:</strong> {med.dosage || med.dosageAmount}{' '}
-                                  {med.dosageUnit || med.dose}
                                 </span>
                                 <span>
                                   <strong className="text-base-content/90">Freq:</strong> {med.frequency}
@@ -666,15 +735,15 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                           </div>
 
                           {/* Treatment chart */}
-                          <div className="overflow-x-auto rounded-xl border border-base-200 min-w-0 bg-base-100 shadow-sm">
+                          <div className="max-h-80 overflow-auto rounded-xl border border-base-200 min-w-0 bg-base-100 shadow-sm">
                             <table className="table table-xs sm:table-sm w-full">
                               <thead>
                                 <tr className="bg-base-200/60">
-                                  <th className="text-[10px] font-bold uppercase text-base-content/60 sticky left-0 bg-base-200/60 w-28">
+                                  <th className="text-[10px] font-bold uppercase text-base-content/60 sticky top-0 left-0 z-20 bg-base-200/60 w-28">
                                     <FaCalendarDay className="inline w-3 h-3 mr-1" /> Day
                                   </th>
                                   {TIME_SLOTS.map((slotName, i) => (
-                                    <th key={i} className="text-center text-[10px] font-bold text-base-content/60 w-16">
+                                    <th key={i} className="sticky top-0 z-10 text-center text-[10px] font-bold text-base-content/60 bg-base-200/60 w-16">
                                       {slotName}
                                     </th>
                                   ))}
@@ -737,7 +806,15 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                         if (isPharmacy) {
                                           if (isDispensed) {
                                             btnClass += 'bg-primary border-primary text-white cursor-default shadow-md';
-                                            title = `Dispensed at ${dispenseRecord?.dispensedAt ? new Date(dispenseRecord.dispensedAt).toLocaleTimeString() : 'Unknown'}`;
+                                            const recordedPharmacistName = String(dispenseRecord?.pharmacistName || '').trim();
+                                            const pharmacistName = recordedPharmacistName
+                                              ? (/^pharmacist\b/i.test(recordedPharmacistName) ? recordedPharmacistName : `Pharmacist ${recordedPharmacistName}`)
+                                              : 'Pharmacist (name unavailable)';
+                                            const dispensedAt = dispenseRecord?.dispensedAt || dispenseRecord?.createdAt;
+                                            const dispenseTime = dispensedAt
+                                              ? new Date(dispensedAt).toLocaleString()
+                                              : 'unknown time';
+                                            title = `Dispensed by ${pharmacistName} at ${dispenseTime}`;
                                             showCheck = true;
                                           } else if (pharmacyTappable) {
                                             btnClass += 'border-primary/40 hover:bg-primary/20 hover:border-primary cursor-pointer text-primary bg-base-100';
@@ -752,7 +829,15 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                         } else {
                                           if (isAdministered) {
                                             btnClass += 'bg-success border-success text-white cursor-default shadow-md';
-                                            title = `Administered at ${adminRecord?.administeredAt ? new Date(adminRecord.administeredAt).toLocaleTimeString() : 'Unknown'}`;
+                                            const recordedNurseName = String(adminRecord?.nurseName || '').trim();
+                                            const nurseName = recordedNurseName
+                                              ? (/^nurse\b/i.test(recordedNurseName) ? recordedNurseName : `Nurse ${recordedNurseName}`)
+                                              : 'Nurse (name unavailable)';
+                                            const administeredAt = adminRecord?.administeredAt || adminRecord?.createdAt;
+                                            const administeredTime = administeredAt
+                                              ? new Date(administeredAt).toLocaleString()
+                                              : 'unknown time';
+                                            title = `Administered by ${nurseName} at ${administeredTime}`;
                                             showCheck = true;
                                           } else if (isDispensed) {
                                             if (nurseTappable) {
@@ -834,6 +919,20 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
               <div className="space-y-3">
                 {completedPrescriptions.map((prescription, cIdx) => {
                   const prescriptionId = getId(prescription) || `completed-rx-${cIdx}`;
+                  const completedAtTime = prescription.completedAt
+                    ? new Date(prescription.completedAt).getTime()
+                    : Number.NaN;
+                  const hasCompletionTime = Number.isFinite(completedAtTime);
+                  const canReactivate =
+                    hasCompletionTime &&
+                    completedAtTime <= now &&
+                    now - completedAtTime < REACTIVATION_WINDOW_MS;
+                  const prescriptionAdministrations = administrations.filter(
+                    (administration) => administration.prescriptionId === getId(prescription)
+                  );
+                  const completedAt = prescription.completedAt
+                    ? new Date(prescription.completedAt).toLocaleString()
+                    : 'time unavailable';
                   return (
                     <div
                       key={prescriptionId}
@@ -856,47 +955,109 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                               minute: '2-digit',
                             })}
                           </p>
+                          <p className="text-xs text-base-content/70 mt-1">
+                            Completed by {prescription.completedByName || 'staff details unavailable'} • {completedAt}
+                            {' · '}
+                            {prescriptionAdministrations.length} administration record
+                            {prescriptionAdministrations.length === 1 ? '' : 's'}
+                          </p>
                         </div>
-                        <div
-                          className="tooltip tooltip-left z-10 mr-6"
-                          data-tip={
-                            prescription.completedByName
-                              ? `Completed by ${prescription.completedByName}${
-                                  prescription.completedAt
-                                    ? ` • ${new Date(prescription.completedAt).toLocaleString(undefined, {
-                                        month: 'short',
-                                        day: 'numeric',
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                      })}`
-                                    : ''
-                                }`
-                              : 'Completed'
-                          }
-                          title={
-                            prescription.completedByName
-                              ? `Completed by ${prescription.completedByName}`
-                              : 'Completed'
-                          }
-                        >
-                          <div className="badge badge-success badge-outline font-semibold cursor-help">
+                        <div className="flex items-center gap-2 z-10 mr-6">
+                          {!isPharmacy && canReactivate && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleReactivateTreatmentPlan(e, prescription)}
+                              disabled={updatingPrescriptionId !== null}
+                              className="btn btn-xs btn-outline btn-primary rounded-lg gap-1 font-semibold"
+                              title="Reactivate this treatment plan within 4 hours of completion"
+                            >
+                              <FaUndoAlt className="w-3 h-3" />
+                              {updatingPrescriptionId === prescriptionId ? 'Reactivating...' : 'Reactivate Plan'}
+                            </button>
+                          )}
+                          {!isPharmacy && !canReactivate && (
+                            <span
+                              className="text-[10px] text-base-content/50"
+                              title={hasCompletionTime
+                                ? 'Treatment plans cannot be reactivated more than 4 hours after completion'
+                                : 'Completion time is unavailable, so this plan cannot be reactivated'}
+                            >
+                              {hasCompletionTime ? 'Reactivation window expired' : 'Reactivation unavailable'}
+                            </span>
+                          )}
+                          <div className="badge badge-success badge-outline font-semibold">
                             Completed
                           </div>
                         </div>
                       </div>
                       <div className="collapse-content p-4 space-y-2">
-                        {(prescription.medications || []).map((med, mIdx) => (
-                          <div
-                            key={getId(med) || mIdx}
-                            className="flex flex-wrap items-center justify-between gap-2 text-sm bg-base-100 p-2.5 rounded-lg border border-base-200"
-                          >
-                            <span className="font-semibold text-base-content">{med.drugName}</span>
-                            <span className="text-xs text-base-content/70">
-                              {med.dosage || `${med.dosageAmount || ''} ${med.dosageUnit || ''}`.trim()} •{' '}
-                              {med.frequency} • {med.duration || '—'}
-                            </span>
-                          </div>
-                        ))}
+                        {getTreatmentMedications(prescription).map(({ medication: med, index: mIdx }) => {
+                          const medicationId = getId(med);
+                          const medicationAdministrations = administrations
+                            .filter(
+                              (administration) =>
+                                administration.prescriptionId === getId(prescription) &&
+                                (medicationId
+                                  ? administration.medicationId === medicationId
+                                  : administration.medicationIndex === mIdx)
+                            )
+                            .sort(
+                              (a, b) =>
+                                new Date(a.administeredAt || a.createdAt || 0) -
+                                new Date(b.administeredAt || b.createdAt || 0)
+                            );
+
+                          return (
+                            <div
+                              key={medicationId || mIdx}
+                              className="text-sm bg-base-100 p-2.5 rounded-lg border border-base-200"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-semibold text-base-content">{med.drugName}</span>
+                                <span className="text-xs text-base-content/70">
+                                  {med.dosage || `${med.dosageAmount || ''} ${med.dosageUnit || ''}`.trim()} •{' '}
+                                  {med.frequency} • {med.duration || '—'}
+                                </span>
+                              </div>
+                              <div className="mt-2 border-t border-base-200 pt-2">
+                                <p className="text-xs font-semibold text-base-content/70">
+                                  Administration history ({medicationAdministrations.length})
+                                </p>
+                                {medicationAdministrations.length > 0 ? (
+                                  <ul className="mt-1 space-y-1">
+                                    {medicationAdministrations.map((administration) => {
+                                      const recordedName = String(administration.nurseName || '').trim();
+                                      const nurseName = recordedName
+                                        ? (/^nurse\b/i.test(recordedName) ? recordedName : `Nurse ${recordedName}`)
+                                        : 'Nurse name unavailable';
+                                      const administeredAt =
+                                        administration.administeredAt || administration.createdAt;
+
+                                      return (
+                                        <li
+                                          key={getId(administration)}
+                                          className="text-xs text-base-content/70"
+                                        >
+                                          {nurseName} •{' '}
+                                          {administeredAt
+                                            ? new Date(administeredAt).toLocaleString()
+                                            : 'time unavailable'}
+                                          {administration.doseGiven
+                                            ? ` • Dose: ${administration.doseGiven}`
+                                            : ''}
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+                                ) : (
+                                  <p className="mt-1 text-xs text-base-content/50">
+                                    No administration records are available for this medication.
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );
@@ -1095,7 +1256,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
               <p className="text-sm mt-1.5 text-base-content/80">
                 Drug: <strong className="text-base-content font-bold">{activeSlot.drugName}</strong>
                 <span className="opacity-70">
-                  {' '}â€¢ Day {activeSlot.dayIdx + 1} ({activeSlot.slotName})
+                  {' '} Day {activeSlot.dayIdx + 1} ({activeSlot.slotName})
                 </span>
               </p>
             </div>
@@ -1371,7 +1532,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                             className="btn btn-ghost btn-xs btn-circle text-error"
                             title="Remove item"
                           >
-                            âœ•
+                           X
                           </button>
                         </div>
                       </div>

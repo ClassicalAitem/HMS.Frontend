@@ -20,6 +20,7 @@ import IvFluidTab from '@/components/admitted/IvFluidTab'
 import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab'
+import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import toast from 'react-hot-toast'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import {
@@ -48,6 +49,7 @@ const MDAdmittedPatient = () => {
   const [patient, setPatient] = useState(null)
   const [subject, setSubject] = useState(dependantSnapshot)
   const [admission, setAdmission] = useState(location?.state?.admission || null)
+  const wardName = useAdmissionWardName(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'vitals')
@@ -232,7 +234,7 @@ const MDAdmittedPatient = () => {
                     <span>Inpatient Clinical Record</span>
                   </h1>
                   <p className="text-xs text-base-content/60 truncate">
-                    Ward: {admission?.ward || admission?.wardId || 'General Ward'}{' '}
+                    Ward: {wardName}{' '}
                     {admission?.bedNumber ? `· Bed ${admission.bedNumber}` : ''}
                   </p>
                 </div>
@@ -407,7 +409,7 @@ const MDAdmittedPatient = () => {
                   }`}
                 >
                   <FaTint className="w-4 h-4" />
-                  IV Fluid Balance
+                  IV Fluid
                 </button>
 
                 <button
@@ -547,7 +549,7 @@ const MDAdmittedPatient = () => {
         patientId={patientId}
         dependantId={isViewingDependant ? dependantId : null}
         patientName={summarySubject.fullName}
-        wardName={admission?.ward || admission?.wardId || 'General Ward'}
+        wardName={wardName}
         bedNumber={admission?.bedNumber}
         onReportSaved={loadAdmission}
       />

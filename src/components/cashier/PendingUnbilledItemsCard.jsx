@@ -48,7 +48,7 @@ const PendingUnbilledItemsCard = ({
         if (it.prescriptionId) inc(`rx:${it.prescriptionId}:${desc}`);
         if (it.surgeryId) inc(`surg:${it.surgeryId}`);
         if (it.appointmentId) inc(`appt:${it.appointmentId}`);
-        if (it.admissionId) inc(`adm:${it.admissionId}:${desc}`);
+        if (it.admissionId && !it.timedServiceSessionId) inc(`adm:${it.admissionId}:${desc}`);
       });
     });
     return counts;
@@ -434,6 +434,21 @@ const PendingUnbilledItemsCard = ({
     if (selectedItems.length === 0) {
       toast.error('Select at least one item to generate a bill');
       return;
+    }
+
+    const admissionCounts = new Map();
+    const selectedAdmissionCounts = new Map();
+    items
+      .filter((item) => item.parentType === 'admission')
+      .forEach((item) => admissionCounts.set(item.parentId, (admissionCounts.get(item.parentId) || 0) + 1));
+    selectedItems
+      .filter((item) => item.parentType === 'admission')
+      .forEach((item) => selectedAdmissionCounts.set(item.parentId, (selectedAdmissionCounts.get(item.parentId) || 0) + 1));
+    for (const [admissionId, selectedCount] of selectedAdmissionCounts) {
+      if (selectedCount !== admissionCounts.get(admissionId)) {
+        toast.error('Select all admission charges for an admission together.');
+        return;
+      }
     }
 
     setGenerating(true);

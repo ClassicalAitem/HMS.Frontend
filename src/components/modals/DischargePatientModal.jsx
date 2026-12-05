@@ -27,7 +27,7 @@ const DischargePatientModal = ({
   if (!isOpen || !admission) return null
 
   const admissionId = admission._id || admission.id
-  const isDoctorCleared = Boolean(admission.dischargeReady || admission.dischargeOrderNote)
+  const isDoctorCleared = Boolean(admission.dischargeReady)
   const doctorNote = admission.dischargeOrderNote || ''
   const wardName = admission.ward || admission.wardId || 'General Ward'
   const bedNum = admission.bedNumber || 'Unassigned'
@@ -38,6 +38,10 @@ const DischargePatientModal = ({
   const handleDischarge = async (e) => {
     e.preventDefault()
     if (!admissionId) return
+    if (!isDoctorCleared) {
+      toast.error('A doctor must record discharge clearance in a ward round first.')
+      return
+    }
 
     setSubmitting(true)
     try {
@@ -119,10 +123,10 @@ const DischargePatientModal = ({
             <div className="bg-warning/10 border border-warning/30 rounded-2xl p-3.5 space-y-1 text-xs text-warning-content">
               <div className="flex items-center gap-2 font-bold text-warning">
                 <FaExclamationTriangle className="w-4 h-4 shrink-0" />
-                <span>No Doctor Discharge Order in Ward Round</span>
+                <span>Doctor Discharge Clearance Required</span>
               </div>
               <p className="text-base-content/70 text-[11px] pl-6">
-                The doctor has not formally marked discharge in the ward round note yet. If verbal or senior medical clearance was given, you may proceed.
+                Discharge is blocked until a doctor records clearance in the ward round.
               </p>
             </div>
           )}
@@ -165,7 +169,7 @@ const DischargePatientModal = ({
             <button
               type="button"
               onClick={onClose}
-              disabled={submitting}
+              disabled={submitting || !isDoctorCleared}
               className="btn btn-sm btn-ghost rounded-xl text-xs"
             >
               Cancel

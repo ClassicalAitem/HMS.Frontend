@@ -18,7 +18,6 @@ import { SERVICE_CHARGE_CATEGORY } from '@/constants/cardTypes';
 
 import { getInvestigationByPatientId } from '@/services/api/investigationRequestAPI';
 import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
-import { getAdmissionByPatientId } from '@/services/api/admissionApi';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { getSurgeryByPatientId } from '@/services/api/surgeryAPI';
 
@@ -249,10 +248,9 @@ const CreateBillModal = ({
       let isSubscribed = true;
       const loadUnbilledItems = async () => {
         try {
-          const [invRes, presRes, admRes, apptRes, scRes, pharmRes, surgRes] = await Promise.allSettled([
+          const [invRes, presRes, apptRes, scRes, pharmRes, surgRes] = await Promise.allSettled([
             getInvestigationByPatientId(patientId),
             getPrescriptionByPatientId(patientId),
-            getAdmissionByPatientId(patientId),
             getAllAppointments(),
             isClinicalSender ? Promise.resolve([]) : getServiceCharges(),
             isClinicalSender ? Promise.resolve([]) : getInventories(),
@@ -262,7 +260,6 @@ const CreateBillModal = ({
           if (!isSubscribed) return;
 
           const rawSc = scRes.status === 'fulfilled' ? (scRes.value?.data ?? scRes.value ?? []) : [];
-          const rawInvData = arguments.length > 5 && arguments[5] ? [] : (arguments ? [] : []);
           const scList = Array.isArray(rawSc) ? rawSc : (rawSc?.data ?? []);
           const rawPharm = pharmRes?.status === 'fulfilled' ? (pharmRes.value?.data ?? pharmRes.value ?? []) : [];
           const pharmacyInventories = Array.isArray(rawPharm) ? rawPharm : (rawPharm?.data ?? []);
@@ -371,7 +368,6 @@ const CreateBillModal = ({
               return true;
             });
 
-            const rawPharmacyInv = (arguments && false) ? [] : []; // handled below
             filteredPres.forEach(p => {
               const meds = Array.isArray(p.medications) ? p.medications : [];
               meds.forEach(m => {
@@ -422,62 +418,7 @@ const CreateBillModal = ({
             });
           }
 
-          // 3. Admissions
-          if (admRes.status === 'fulfilled') {
-            const rawAdm = admRes.value?.data ?? admRes.value ?? [];
-            const admList = Array.isArray(rawAdm) ? rawAdm : (rawAdm?.data ? (Array.isArray(rawAdm.data) ? rawAdm.data : [rawAdm.data]) : []);
-            const filteredAdm = admList.filter(a => {
-              if (dependantId) return String(a.dependantId || '') === String(dependantId);
-              return !a.dependantId;
-            }).filter(a => !a.isBilled && !a.billId && String(a.status || '').toLowerCase() !== 'cancelled')
-            .filter(a => {
-              if (admissionId) {
-                return String(a._id || a.id) === String(admissionId);
-              }
-              if (consultationId) {
-                const aCId = a.consultationId || a.consultation?._id || a.consultation?.id || a.consultation;
-                return String(aCId || '') === String(consultationId);
-              }
-              return true;
-            });
-
-            filteredAdm.forEach(a => {
-              const items = Array.isArray(a.admissions) ? a.admissions : [];
-              if (items.length === 0) {
-                autoItems.push({
-                  serviceChargeId: a.serviceChargeId || null,
-                  investigationId: null,
-                  prescriptionId: null,
-                  admissionId: a._id || a.id,
-                  appointmentId: null,
-                  procedureId: null,
-                  code: 'ADMISSION',
-                  description: a.ward || 'Admission',
-                  quantity: 1,
-                  price: 0,
-                  isAuto: true,
-                });
-              } else {
-                items.forEach(item => {
-                  autoItems.push({
-                    serviceChargeId: item.serviceChargeId || null,
-                    investigationId: null,
-                    prescriptionId: null,
-                    admissionId: a._id || a.id,
-                    appointmentId: null,
-                    procedureId: null,
-                    code: 'ADMISSION',
-                    description: item.name || a.ward || 'Admission Item',
-                    quantity: 1,
-                    price: Number(item.amount || 0),
-                    isAuto: true,
-                  });
-                });
-              }
-            });
-          }
-
-          // 4. Procedures / Surgeries (dedicated Surgery records + legacy surgical appointments)
+          // 3. Procedures / Surgeries (dedicated Surgery records + legacy surgical appointments)
           const billedApptIdsFromSurgeries = new Set();
           if (surgRes.status === 'fulfilled') {
             const rawSurgs = surgRes.value?.data?.data ?? surgRes.value?.data ?? surgRes.value ?? [];

@@ -82,7 +82,7 @@ export const NurseMedicationAlertManager = () => {
       const currentDismissed = { ...dismissedMap };
 
       const filtered = (alertsList || []).filter((alert) => {
-        if (alert.isAdministered) return false;
+        if (alert.isAdministered || alert.status === 'unscheduled') return false;
 
         // Dynamic in-memory clock check: alert is due if current time is within trigger window
         const schedTime = new Date(alert.scheduledDateTime).getTime();

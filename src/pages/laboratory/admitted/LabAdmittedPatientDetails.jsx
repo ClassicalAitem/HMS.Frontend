@@ -88,6 +88,7 @@ const LabAdmittedPatientDetails = () => {
   const dependantId = location.state?.dependantId;
   const admission = location.state?.admission;
   const admissionConsultationId = admission?.consultationId || admission?.consultation?.id || admission?.consultation;
+  const currentAdmissionId = getId(admission?._id || admission?.id || location.state?.admissionId);
   const [patient, setPatient] = useState(null);
   const [dependant, setDependant] = useState(null);
   const [investigations, setInvestigations] = useState([]);
@@ -145,7 +146,6 @@ const LabAdmittedPatientDetails = () => {
           dependantData = dependantRecord?.dependant || dependantRecord;
         }
 
-        const targetAdmissionId = getId(admission?._id || admission?.id || location.state?.admissionId);
         const labRequests = unwrapList(investigationResponse)
           .filter((request) => {
             const type = String(request.type || '').toLowerCase();
@@ -154,7 +154,7 @@ const LabAdmittedPatientDetails = () => {
             const reqConsultationId = getId(request.consultationId || request.consultation);
             const reqAdmissionId = getId(request.admissionId || request.admission);
 
-            if (targetAdmissionId && reqAdmissionId && reqAdmissionId === targetAdmissionId) {
+            if (currentAdmissionId && reqAdmissionId && reqAdmissionId === currentAdmissionId) {
               // Tied to this admission, keep it
             } else if (admissionConsultationId && reqConsultationId && reqConsultationId !== getId(admissionConsultationId)) {
               return false;
@@ -196,7 +196,7 @@ const LabAdmittedPatientDetails = () => {
     return () => {
       active = false;
     };
-  }, [admissionConsultationId, dependantId, patientId]);
+  }, [admissionConsultationId, currentAdmissionId, dependantId, patientId]);
 
   const subject = dependant || patient;
   const fullName = subject?.fullName || `${subject?.firstName || ''} ${subject?.lastName || ''}`.trim() || 'Patient';
@@ -234,16 +234,24 @@ const LabAdmittedPatientDetails = () => {
       return;
     }
     const existingResult = labResultsByInvestigationId[investigationId];
+    const resultPageState = {
+      from: 'admitted',
+      admission,
+      admissionId: currentAdmissionId,
+      dependantId,
+      dependantSnapshot: dependant,
+      patientSnapshot: patient,
+    };
     if (existingResult) {
       const labResultId = existingResult._id || existingResult.id;
       if (!labResultId) {
         toast.error('The existing lab result could not be opened.');
         return;
       }
-      navigate(`/dashboard/laboratory/results/edit/${labResultId}`);
+      navigate(`/dashboard/laboratory/results/edit/${labResultId}`, { state: resultPageState });
       return;
     }
-    navigate(`/dashboard/laboratory/results/add/${investigationId}`);
+    navigate(`/dashboard/laboratory/results/add/${investigationId}`, { state: resultPageState });
   };
 
   const handleStartProcessing = async (request) => {
@@ -332,7 +340,10 @@ const LabAdmittedPatientDetails = () => {
                         <td>
                           {Array.isArray(request.tests) && request.tests.length > 0 ? (
                             <div className="flex min-w-max items-start gap-2">
-                              {hasPaymentReadyTest(request) && (
+                              {(hasPaymentReadyTest(request) || (
+                                currentAdmissionId &&
+                                getId(request.admissionId || request.admission) === currentAdmissionId
+                              )) && (
                                 <div className="flex items-center gap-2">
                                   {!isInvestigationClosed(request.status) ? (
                                     <button

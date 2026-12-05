@@ -10,6 +10,17 @@ export const createWardRound = async (payload) => {
   }
 }
 
+export const updateWardRound = async (id, payload) => {
+  try {
+    if (!id) throw new Error('Ward round ID is required')
+    const res = await apiClient.patch(`/wardRound/${id}`, payload)
+    return res.data ?? res
+  } catch (err) {
+    console.error('wardRoundApi: updateWardRound error', err)
+    throw err
+  }
+}
+
 export const getWardRoundRelatedByConsultation = async (consultationId, params = {}) => {
   try {
     if (!consultationId) throw new Error('Consultation ID is required')
@@ -45,6 +56,7 @@ export const getWardRoundsByPatient = async (patientId) => {
 
 export default {
   createWardRound,
+  updateWardRound,
   getWardRoundRelatedByConsultation,
   getAllWardRounds,
   getWardRoundsByPatient,

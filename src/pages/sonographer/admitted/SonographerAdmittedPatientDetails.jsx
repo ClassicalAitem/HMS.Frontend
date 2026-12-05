@@ -1,13 +1,12 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { getDependantById, updateDependantStatus } from "@/services/api/dependantAPI";
+import { getDependantById } from "@/services/api/dependantAPI";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import SonographerLayout from "@/layouts/sonographer";
 import KolakLoader from "@/components/common/KolakLoader";
-import { getPatientById, updatePatientStatus } from "@/services/api/patientsAPI";
+import { getPatientById } from "@/services/api/patientsAPI";
 import { getInvestigations, updateInvestigation, getInvestigationRequestByOpdPatientId, getInvestigationByPatientId } from "@/services/api/investigationRequestAPI";
 import { createLabResult, getLabResults, updateLabResult } from "@/services/api/labResultsAPI";
 import { getOpdPatientById, updateOpdPatient } from "@/services/api/opdPatientAPI";
-import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { getAllBillings } from "@/services/api/billingAPI";
 import toast from "react-hot-toast";
 import { FaUpload, FaCheckCircle, FaArrowLeft, FaTimes, FaEye, FaXRay, FaHistory, FaTrash, FaDownload } from "react-icons/fa";
@@ -19,7 +18,7 @@ import mammoth from "mammoth";
 import DOMPurify from "dompurify";
 import { FaFileWord } from "react-icons/fa";
 import HmoStatusBadge from "@/components/common/HmoStatusBadge";
-import { filterVisibleInvestigation } from "@/utils/investigationVisibility";
+import { enrichInvestigationTestPayment } from "@/utils/investigationVisibility";
 
 const toDataUrl = (file) => {
   if (!file?.data) return null;
@@ -102,7 +101,8 @@ useEffect(() => {
         investigationsPromise,
         getAllBillings().catch(() => [])
       ]);
-      const allBillings = Array.isArray(billingsResponse) ? billingsResponse : (billingsResponse?.data?.data || billingsResponse?.data || []);
+      const billingData = billingsResponse?.data?.data || billingsResponse?.data || billingsResponse;
+      const allBillings = Array.isArray(billingData) ? billingData : [];
 
       const allInvestigations = Array.isArray(investigationsResponse)
         ? investigationsResponse
@@ -119,14 +119,19 @@ useEffect(() => {
 
       // Sonographer deals with radiology-type investigations
       // For admissions, we bypass the payment check and only filter by the admission's consultation ID
-      const radiologyInvestigations = allInvestigations.filter(
-        (inv) => {
+      const radiologyInvestigations = allInvestigations
+        .filter((inv) => {
           const type = String(inv.type || '').toLowerCase();
           const isRadiology = type === 'radiology' || type === 'imaging';
           const matchesConsultation = cleanAdmissionConsultId ? extractId(inv.consultationId || inv.consultation) === cleanAdmissionConsultId : false;
           return isRadiology && matchesConsultation;
-        }
-      );
+        })
+        .map((inv) => ({
+          ...inv,
+          tests: (Array.isArray(inv.tests) ? inv.tests : []).map((test) => (
+            enrichInvestigationTestPayment(inv, test, allBillings)
+          )),
+        }));
 
       const cleanPatientId = extractId(patientId);
       const cleanDependantId = extractId(passedDependantId);
@@ -374,6 +379,7 @@ useEffect(() => {
       setActionLoading(false);
     }
   };
+
     const isInvestigationCompleted = String(investigation?.status || '').toLowerCase() === 'completed';
 
 
@@ -516,7 +522,11 @@ useEffect(() => {
                               {(inv.tests || []).map((t, i) => {
                                 const testName = typeof t === 'object' ? (t.name || t.code) : t;
                                 const hmoStatus = typeof t === 'object' ? t.hmoStatus : null;
-                                const isPaid = typeof t === 'object' ? (t.isPaid || t.paymentStatus === 'paid' || t.isCleared) : false;
+                                const isPaid = typeof t === 'object' && (
+                                  t.isPaid === true ||
+                                  String(t.paymentStatus || '').toLowerCase() === 'paid' ||
+                                  t.isCleared === true
+                                );
                                 return (
                                   <div key={i} className="flex items-center justify-between bg-base-100 px-2 py-1 rounded border border-base-200">
                                     <span className="text-xs text-base-content/80 capitalize">{testName}</span>
@@ -525,7 +535,7 @@ useEffect(() => {
                                     ) : hmoStatus ? (
                                       <HmoStatusBadge hmoStatus={hmoStatus} size="xs" />
                                     ) : (
-                                      <span className="badge badge-success text-success-content badge-xs font-semibold px-1.5 py-0.5">✓ Paid</span>
+                                      <span className="badge badge-warning badge-xs font-semibold px-1.5 py-0.5">Unpaid</span>
                                     )}
                                   </div>
                                 );
@@ -557,8 +567,7 @@ useEffect(() => {
                       <div className="divider">Next Steps</div>
 
                       <div className="space-y-3">
-                        <p className="text-sm text-base-content/70">Choose an action:</p>
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="grid gap-3">
                           <button
                             type="button"
                             onClick={handleComplete}
@@ -567,15 +576,6 @@ useEffect(() => {
                           >
                             {actionLoading ? <span className="loading loading-spinner loading-sm"></span> : <>Complete This Order</>}
                           </button>
-                          {patientType !== 'opd' && (
-                            <button
-                              onClick={handleSendToDoctor}
-                              disabled={actionLoading}
-                              className="btn btn-info gap-2"
-                            >
-                              {actionLoading ? <span className="loading loading-spinner loading-sm"></span> : <>Send to Doctor</>}
-                            </button>
-                          )}
                         </div>
                       </div>
 

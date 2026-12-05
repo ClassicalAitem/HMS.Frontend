@@ -146,6 +146,7 @@ const AddLabResult = () => {
   const { investigationId, labResultId: paramLabResultId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const admissionContext = location.state?.from === "admitted" ? location.state : null;
 
 
   const [patient, setPatient] = useState(null);
@@ -881,6 +882,60 @@ const handleComplete = async () => {
                 button on the result detail page.
               </p>
             </div>
+
+            {admissionContext && (
+              <section className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                <h2 className="mb-3 text-sm font-bold text-emerald-900">Admitted Patient Details</h2>
+                <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-4">
+                  <div>
+                    <dt className="text-xs text-emerald-800/70">Patient</dt>
+                    <dd className="font-semibold text-emerald-950">
+                      {formData.patientNames || patient?.fullName || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-emerald-800/70">Hospital ID</dt>
+                    <dd className="font-semibold text-emerald-950">
+                      {patient?.hospitalId || admissionContext.patientSnapshot?.hospitalId || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-emerald-800/70">Age</dt>
+                    <dd className="font-semibold text-emerald-950">{formData.age || "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-emerald-800/70">Gender</dt>
+                    <dd className="font-semibold text-emerald-950">
+                      {patient?.gender || (formData.sex === "M" ? "Male" : formData.sex === "F" ? "Female" : "—")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-emerald-800/70">Phone</dt>
+                    <dd className="font-semibold text-emerald-950">
+                      {patient?.phone || patient?.phoneNumber || admissionContext.patientSnapshot?.phone || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-emerald-800/70">Ward</dt>
+                    <dd className="font-semibold text-emerald-950">
+                      {admissionContext.admission?.ward || admissionContext.admission?.wardId || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-emerald-800/70">Bed</dt>
+                    <dd className="font-semibold text-emerald-950">
+                      {admissionContext.admission?.bedNumber || "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-emerald-800/70">Admission Status</dt>
+                    <dd className="font-semibold capitalize text-emerald-950">
+                      {admissionContext.admission?.status || "Admitted"}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+            )}
 
             <div className="space-y-4">
               {/* PATIENT INFORMATION SECTION */}
