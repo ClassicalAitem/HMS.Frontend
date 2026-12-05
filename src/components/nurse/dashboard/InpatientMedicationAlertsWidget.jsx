@@ -118,7 +118,7 @@ const InpatientMedicationAlertsWidget = () => {
               )}
             </h2>
             <p className="text-xs text-base-content/60">
-              Today's scheduled medication rounds for admitted patients in wards
+              Medication schedule for admitted patients in wards
             </p>
           </div>
         </div>
@@ -144,7 +144,7 @@ const InpatientMedicationAlertsWidget = () => {
                   : 'btn-ghost text-base-content/70'
               }`}
             >
-              All Today ({alerts.length})
+              All Medications ({alerts.length})
             </button>
             <button
               onClick={() => setFilter('administered')}
@@ -282,7 +282,7 @@ const InpatientMedicationAlertsWidget = () => {
                   </span>
                 ) : (
                   <span className="badge badge-ghost badge-sm text-base-content/70 gap-1 py-2 font-medium">
-                    <FaClock className="w-3 h-3" />
+                    {alert.status !== 'unscheduled' && <FaClock className="w-3 h-3" />}
                     {alert.scheduledTime}
                   </span>
                 )}

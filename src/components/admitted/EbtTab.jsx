@@ -271,9 +271,9 @@ const EbtTab = ({
           </div>
         </div>
 
-        {/* Doctor-Only Record Button */}
+        {/* Record Procedure */}
         <div className="flex gap-2">
-          {isDoctor && (
+          {(isDoctor || isNurse) && (
             <button
               onClick={() => setShowAddModal(true)}
               className="btn btn-sm btn-secondary rounded-xl gap-2 font-semibold shadow-sm"
@@ -284,11 +284,11 @@ const EbtTab = ({
         </div>
       </div>
 
-      {!isDoctor && (
+      {!isDoctor && !isNurse && (
         <div className="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-sm flex items-center gap-3 text-xs text-base-content/70">
           <FaUserMd className="text-primary w-4 h-4 shrink-0" />
           <span>
-            Exchange Blood Transfusion procedures are documented exclusively by attending physicians and surgeons. Nurses have read-only access to procedural records.
+            You have read-only access to these exchange blood transfusion records.
           </span>
         </div>
       )}
@@ -380,7 +380,7 @@ const EbtTab = ({
 
                   {item.doctorNote && (
                     <div className="text-xs text-base-content/80 bg-base-100 p-2.5 rounded-lg border border-base-200">
-                      <span className="font-semibold text-base-content block mb-0.5">Physician Notes:</span>
+                      <span className="font-semibold text-base-content block mb-0.5">Procedure Notes:</span>
                       {item.doctorNote}
                     </div>
                   )}
@@ -442,7 +442,11 @@ const EbtTab = ({
                   <div className="text-[11px] text-base-content/50 flex flex-col gap-1 pt-1">
                     <div className="flex items-center gap-1.5">
                       <FaUserMd className="text-primary w-3 h-3" />
-                      <span>Prescribed by {item.doctorName || 'Doctor'}</span>
+                      <span>
+                        {item.doctorName
+                          ? `Prescribed by ${item.doctorName}`
+                          : `Recorded by ${item.recordedByName || 'Clinical staff'}`}
+                      </span>
                     </div>
                     {item.inProgressByName && (
                       <div className="flex items-center gap-1.5 text-warning-content">

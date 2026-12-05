@@ -269,12 +269,12 @@ const GlobalShortcutManager = () => {
       }
 
       // =========================================================================
-      // 7. Alt + 1..7 (Switch Admission Clinical Tabs / On-page Tabs)
+      // 7. Alt + 1..8 (Switch Admission Clinical Tabs / On-page Tabs)
       // =========================================================================
       const isAltDigit = e.altKey && !isCtrlOrCmd && (
-        ['1', '2', '3', '4', '5', '6', '7'].includes(key) ||
-        ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7',
-         'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7'].includes(code)
+        ['1', '2', '3', '4', '5', '6', '7', '8'].includes(key) ||
+        ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8',
+         'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7', 'Numpad8'].includes(code)
       );
       if (isAltDigit) {
         e.preventDefault();
@@ -282,7 +282,7 @@ const GlobalShortcutManager = () => {
         if (!tabIndex || isNaN(tabIndex)) {
           tabIndex = parseInt(code.replace(/\D/g, ''), 10);
         }
-        if (!tabIndex || tabIndex < 1 || tabIndex > 7) return;
+        if (!tabIndex || tabIndex < 1 || tabIndex > 8) return;
 
         // A. If on Admission / Inpatient Clinical Record page (Doctor, Nurse, Pharmacist)
         const isAdmissionPage = 
@@ -291,9 +291,15 @@ const GlobalShortcutManager = () => {
 
         if (isAdmissionPage) {
           window.dispatchEvent(new CustomEvent('switch-admission-tab', { detail: { tabNum: tabIndex } }));
-          const doctorNurseTabs = ['Vitals Chart', 'Ward Rounds', 'Treatment Plan', 'Blood Transfusion', 'IV Fluid Balance', 'Exchange Transfusion', 'Neonatal Care'];
-          const tabLabel = doctorNurseTabs[tabIndex - 1] || `Tab ${tabIndex}`;
-          toast.success(`Switched to: ${tabLabel}`, { id: 'alt-tab', duration: 1200 });
+          const pharmacistTabs = ['Treatment Plan', 'Prescriptions', 'Blood Transfusion', 'IV Fluid', 'Exchange Transfusion (EBT)'];
+          const clinicalTabs = ['Vitals Chart', 'Ward Rounds', 'Treatment Plan', 'Blood Transfusion', 'IV Fluid', 'Exchange Transfusion (EBT)', 'Oxygen & Therapies', 'Neonatal Care (SCBU)'];
+          const tabLabels = location.pathname.includes('/pharmacist/admissions')
+            ? pharmacistTabs
+            : clinicalTabs;
+          const tabLabel = tabLabels[tabIndex - 1];
+          if (tabLabel) {
+            toast.success(`Switched to: ${tabLabel}`, { id: 'alt-tab', duration: 1200 });
+          }
           return;
         }
 

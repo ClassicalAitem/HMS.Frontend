@@ -13,6 +13,8 @@ import {
   FaCalendarCheck,
   FaHistory,
   FaUserInjured,
+  FaChevronDown,
+  FaChevronRight,
 } from 'react-icons/fa';
 import { getAdmissionMedicationAlerts, administerMedication } from '@/services/api/nurseAPI';
 import { getSocket } from '@/services/socket';
@@ -24,6 +26,7 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'due' | 'upcoming' | 'injections' | 'administered'
+  const [expandedPatientGroups, setExpandedPatientGroups] = useState(() => new Set());
   const [administeringId, setAdministeringId] = useState(null);
   const [quickAdminModalAlert, setQuickAdminModalAlert] = useState(null);
   const [quickNotes, setQuickNotes] = useState('');
@@ -164,6 +167,32 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
       return true;
     });
   }, [alerts, search, activeFilter]);
+
+  const patientGroups = useMemo(() => {
+    const groups = new Map();
+
+    filteredList.forEach((item) => {
+      const key = String(item.admissionId || item.patientId || item.hospitalId || item.alertId);
+      if (!groups.has(key)) {
+        groups.set(key, { key, patient: item, doses: [] });
+      }
+      groups.get(key).doses.push(item);
+    });
+
+    return Array.from(groups.values());
+  }, [filteredList]);
+
+  const togglePatientGroup = (groupKey) => {
+    setExpandedPatientGroups((current) => {
+      const next = new Set(current);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return next;
+    });
+  };
 
   const dueCount = alerts.filter((a) => a.isDue && !a.isAdministered).length;
   const overdueCount = alerts.filter((a) => a.isOverdue && !a.isAdministered).length;
@@ -329,7 +358,66 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
                 </tr>
               </thead>
               <tbody className="divide-y divide-base-200 text-sm">
-                {filteredList.map((item) => {
+                {patientGroups.map((group) => {
+                  const { patient, doses, key } = group;
+                  const isExpanded = expandedPatientGroups.has(key);
+                  const groupDueCount = doses.filter((item) => item.isDue && !item.isAdministered).length;
+                  const groupOverdueCount = doses.filter((item) => item.isOverdue && !item.isAdministered).length;
+
+                  return (
+                    <React.Fragment key={key}>
+                      <tr className="bg-base-200/30 hover:bg-base-200/60">
+                        <td colSpan={6} className="p-0">
+                          <button
+                            type="button"
+                            onClick={() => togglePatientGroup(key)}
+                            aria-expanded={isExpanded}
+                            className="flex w-full items-center gap-3 px-4 py-3 text-left"
+                          >
+                            {isExpanded ? (
+                              <FaChevronDown className="w-3 h-3 shrink-0 text-base-content/60" />
+                            ) : (
+                              <FaChevronRight className="w-3 h-3 shrink-0 text-base-content/60" />
+                            )}
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-bold text-base-content">
+                                {patient.patientName || 'Unknown patient'}
+                              </span>
+                              <span className="flex flex-wrap items-center gap-x-2 text-xs text-base-content/60">
+                                <span>{patient.ward || 'Ward unassigned'}</span>
+                                <span>•</span>
+                                <span>Bed {patient.bedNumber || 'Unassigned'}</span>
+                                {patient.hospitalId && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="font-mono">ID: {patient.hospitalId}</span>
+                                  </>
+                                )}
+                              </span>
+                            </span>
+                            <span className="whitespace-nowrap text-xs font-medium text-base-content/70">
+                              {doses.length} {doses.length === 1 ? 'dose' : 'doses'}
+                            </span>
+                            {groupDueCount > 0 && (
+                              <span className="badge badge-error badge-sm text-white">
+                                {groupDueCount} due
+                              </span>
+                            )}
+                            {groupOverdueCount > 0 && (
+                              <span className="badge badge-warning badge-sm">
+                                {groupOverdueCount} overdue
+                              </span>
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr>
+                          <td colSpan={6} className="p-0">
+                            <div className="overflow-x-auto">
+                              <table className="table w-full">
+                                <tbody className="divide-y divide-base-200 text-sm">
+                                  {doses.map((item) => {
                   const isInjection = String(item.medicationType || '').toLowerCase() === 'injection';
                   return (
                     <tr
@@ -338,31 +426,9 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
                         item.isDue ? 'bg-error/5' : item.isOverdue ? 'bg-warning/5' : ''
                       }`}
                     >
-                      {/* Patient & Location */}
-                      <td className="py-3.5 px-4 font-medium">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
-                            {item.patientName?.charAt(0)?.toUpperCase() || 'P'}
-                          </div>
-                          <div>
-                            <span className="font-bold text-base-content block hover:text-primary cursor-pointer" onClick={() => handleOpenPatientAdmission(item)}>
-                              {item.patientName}
-                            </span>
-                            <div className="flex items-center gap-2 text-xs text-base-content/60 flex-wrap">
-                              <span className="flex items-center gap-1 font-semibold text-base-content/80">
-                                <FaBed className="w-3 h-3 text-primary" /> {item.ward}
-                              </span>
-                              <span>•</span>
-                              <span>Bed {item.bedNumber || 'Unassigned'}</span>
-                              {item.hospitalId && (
-                                <>
-                                  <span>•</span>
-                                  <span className="font-mono text-[10px] text-base-content/50">ID: {item.hospitalId}</span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
+                      {/* Patient details are displayed in the expandable patient group header. */}
+                      <td className="py-3.5 px-4 text-xs text-base-content/60">
+                        {item.patientName}
                       </td>
 
                       {/* Medication & Regimen */}
@@ -415,10 +481,14 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
                       {/* Next Due Dose Time */}
                       <td className="py-3.5 px-4">
                         <div className="space-y-0.5">
-                          <div className="flex items-center gap-1.5 font-extrabold text-sm text-base-content">
-                            <FaClock className={`w-3.5 h-3.5 ${item.isDue ? 'text-error animate-pulse' : 'text-primary'}`} />
-                            <span>{item.scheduledTime}</span>
-                          </div>
+                          {item.status === 'unscheduled' ? (
+                            <span className="text-sm font-bold text-base-content/60">No time set</span>
+                          ) : (
+                            <div className="flex items-center gap-1.5 font-extrabold text-sm text-base-content">
+                              <FaClock className={`w-3.5 h-3.5 ${item.isDue ? 'text-error animate-pulse' : 'text-primary'}`} />
+                              <span>{item.scheduledTime}</span>
+                            </div>
+                          )}
                           <span className="text-[11px] text-base-content/60 block leading-tight">
                             {item.reminderBasis || (item.intervalHours ? `Every ${item.intervalHours} hours` : 'Scheduled slot')}
                           </span>
@@ -439,6 +509,8 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
                           <span className="badge badge-warning text-xs font-bold gap-1 shadow-2xs">
                             <FaExclamationTriangle className="w-2.5 h-2.5" /> Overdue
                           </span>
+                        ) : item.status === 'unscheduled' ? (
+                          <span className="badge badge-ghost badge-sm font-bold">Awaiting first dose</span>
                         ) : (
                           <span className="badge badge-primary badge-outline badge-sm font-bold shadow-2xs">
                             Upcoming {item.minutesUntilDue > 0 ? `(in ${Math.round(item.minutesUntilDue / 60)}h)` : ''}
@@ -479,6 +551,15 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
                         </div>
                       </td>
                     </tr>
+                  );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>

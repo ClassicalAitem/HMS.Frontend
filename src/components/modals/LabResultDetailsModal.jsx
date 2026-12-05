@@ -13,9 +13,43 @@ const LabResultDetailsModal = ({ isOpen, onClose, labResultId, labResult: initia
   const [previewFile, setPreviewFile] = useState(null);
   const [loadingFileIndex, setLoadingFileIndex] = useState(null);
 
+  const hasMeaningfulValue = (value) => {
+    if (value === undefined || value === null) return false;
+    if (typeof value === 'string') return value.trim() !== '';
+    if (Array.isArray(value)) return value.some(hasMeaningfulValue);
+    if (typeof value === 'object') return Object.values(value).some(hasMeaningfulValue);
+    return true;
+  };
+
+  const formatFieldLabel = (label) => label.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').trim();
+
+  const renderFields = (data) => {
+    const entries = Array.isArray(data)
+      ? data.map((value, index) => [String(index + 1), value])
+      : Object.entries(data || {});
+    const visibleEntries = entries.filter(([, value]) => hasMeaningfulValue(value));
+
+    return (
+      <div className="space-y-1">
+        {visibleEntries.map(([key, value]) => (
+          <div key={key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3 py-1 text-xs">
+            <span className="text-base-content/60 capitalize">{formatFieldLabel(key)}:</span>
+            {typeof value === 'object' && value !== null ? (
+              <div className="border-l-2 border-primary/30 pl-3">
+                {renderFields(value)}
+              </div>
+            ) : (
+              <span className="font-medium text-base-content break-words">{String(value)}</span>
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
   const displaySection = (title, data) => {
     if (!data || typeof data !== 'object') return null;
-    const entries = Object.entries(data).filter(([_, v]) => v !== undefined && v !== null && v !== '');
+    const entries = Object.entries(data).filter(([, value]) => hasMeaningfulValue(value));
     if (entries.length === 0) return null;
 
     return (
@@ -27,33 +61,7 @@ const LabResultDetailsModal = ({ isOpen, onClose, labResultId, labResult: initia
           </h4>
         </div>
         <div className="p-3 divide-y divide-base-200/60">
-          {entries.map(([key, value]) => {
-            if (typeof value === 'object' && value !== null) {
-              return (
-                <div key={key} className="py-2 text-xs">
-                  <span className="font-semibold text-base-content/70 block mb-1 capitalize">
-                    {key.replace(/([A-Z])/g, ' $1')}
-                  </span>
-                  <div className="pl-3 border-l-2 border-primary/30 space-y-1">
-                    {Object.entries(value).map(([subK, subV]) => (
-                      <div key={subK} className="flex justify-between py-0.5">
-                        <span className="text-base-content/60 capitalize">{subK.replace(/([A-Z])/g, ' $1')}:</span>
-                        <span className="font-medium text-base-content">{String(subV)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            }
-            return (
-              <div key={key} className="flex items-center justify-between py-1.5 text-xs">
-                <span className="font-medium text-base-content/70 capitalize">
-                  {key.replace(/([A-Z])/g, ' $1')}
-                </span>
-                <span className="font-semibold text-base-content text-right">{String(value)}</span>
-              </div>
-            );
-          })}
+          {renderFields(Object.fromEntries(entries))}
         </div>
       </div>
     );
@@ -197,6 +205,12 @@ const LabResultDetailsModal = ({ isOpen, onClose, labResultId, labResult: initia
     'microbiology',
     'wetPreparation',
     'others',
+    'ptTest',
+    'hormoneProfile',
+    'oestrogen',
+    'widalReport',
+    'semiFluidAnalysis',
+    'sensitiveProfile',
   ];
   const formMetadataKeys = new Set([
     ...formSectionKeys,
@@ -210,9 +224,7 @@ const LabResultDetailsModal = ({ isOpen, onClose, labResultId, labResult: initia
   const additionalFormData = Object.fromEntries(
     Object.entries(form).filter(([key, value]) =>
       !formMetadataKeys.has(key) &&
-      value !== undefined &&
-      value !== null &&
-      value !== ''
+      hasMeaningfulValue(value)
     )
   );
   const investigationName =
@@ -231,12 +243,7 @@ const LabResultDetailsModal = ({ isOpen, onClose, labResultId, labResult: initia
     [lab?.technician?.firstName, lab?.technician?.lastName].filter(Boolean).join(' ') ||
     form.labTechnicianName ||
     '—';
-  const hasFormData = formSectionKeys.some((key) => {
-    const value = form[key];
-    return value && typeof value === 'object'
-      ? Object.values(value).some((entry) => entry !== undefined && entry !== null && entry !== '')
-      : value !== undefined && value !== null && value !== '';
-  });
+  const hasFormData = formSectionKeys.some((key) => hasMeaningfulValue(form[key]));
   const isSonography = Boolean(
     lab?.sonographerName ||
     lab?.sonographerId ||

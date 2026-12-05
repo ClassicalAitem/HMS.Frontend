@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { FaFileInvoice, FaTimes } from 'react-icons/fa'
-import toast from 'react-hot-toast'
 import apiClient from '@/services/api/apiClient'
-import { createBilling, getAllReceipts, getBillingsByAdmissionId } from '@/services/api/billingAPI'
+import { getAllReceipts, getBillingsByAdmissionId } from '@/services/api/billingAPI'
 import { getInvestigationByPatientId } from '@/services/api/investigationRequestAPI'
 import { getServiceCharges } from '@/services/api/serviceChargesAPI'
 import { getAdmissionById } from '@/services/api/admissionApi'
@@ -25,9 +24,6 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [openBillId, setOpenBillId] = useState(null)
-  const [billDraft, setBillDraft] = useState(null)
-  const [generating, setGenerating] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     if (!isOpen || !admissionId || !patientId) return undefined
@@ -43,7 +39,7 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
         apiClient.get(`/iv-fluid/patient/${patientId}`),
         apiClient.get(`/dispense/treatment-bill/preview/${admissionId}`),
         getAdmissionById(admissionId),
-        apiClient.get(`/blood-transfusions/patient/${patientId}`),
+        apiClient.get(`/blood-transfusion/patient/${patientId}`),
       ])
 
       if (!active) return
@@ -161,12 +157,11 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
       }
     })
     return () => { active = false }
-  }, [isOpen, admissionId, patientId, dependantId, reloadKey])
+  }, [isOpen, admissionId, patientId, dependantId])
 
   useEffect(() => {
     if (!isOpen) {
       setOpenBillId(null)
-      setBillDraft(null)
     }
   }, [isOpen])
 
@@ -175,61 +170,6 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
     paid: sum.paid + (Number(bill.paidAmount) || 0),
     outstanding: sum.outstanding + (Number(bill.outstandingAmount) || 0),
   }), { billed: 0, paid: 0, outstanding: 0 }), [billings])
-
-  const openGenerateBill = (group) => setBillDraft({ ...group, discountAmount: '', discountReason: '' })
-
-  const generateBill = async (event) => {
-    event.preventDefault()
-    if (!billDraft?.items?.length) return
-
-    const subtotal = billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0)
-    const discount = Number(billDraft.discountAmount) || 0
-    if (discount < 0 || discount > subtotal) return toast.error('Discount cannot exceed the bill subtotal.')
-    if (discount > 0 && !billDraft.discountReason.trim()) return toast.error('Enter a reason for the admission discount.')
-    if (billDraft.key === 'labs') {
-      const unpriced = billDraft.items.find((item) => !item.hasConfiguredPrice)
-      if (unpriced) return toast.error(`No service charge price is configured for ${unpriced.description}.`)
-    }
-
-    setGenerating(true)
-    const toastId = toast.loading('Generating bill...')
-    try {
-      if (billDraft.key === 'treatments') {
-        await apiClient.post(`/dispense/treatment-bill/${admissionId}`, {
-          discountAmount: discount,
-          ...(discount > 0 ? { discountReason: billDraft.discountReason.trim() } : {}),
-        })
-      } else {
-        await createBilling(patientId, {
-          ...(dependantId ? { dependantId } : {}),
-          itemDetail: billDraft.items.map((item) => ({
-            code: item.code || item.category || 'MISC',
-            description: item.description,
-            quantity: Number(item.quantity) || 1,
-            price: Number(item.price ?? item.unitPrice) || 0,
-            total: Number(item.total) || 0,
-            category: item.category,
-            serviceChargeId: item.serviceChargeId || undefined,
-            investigationId: item.investigationId || undefined,
-            admissionId,
-            ivFluidOrderId: item.ivFluidOrderId || undefined,
-            bloodTransfusionOrderId: item.bloodTransfusionOrderId || undefined,
-            paymentStatus: 'pending',
-          })),
-          discountAmount: discount,
-          ...(discount > 0 ? { discountReason: billDraft.discountReason.trim() } : {}),
-        })
-      }
-
-      toast.success('Admission bill generated successfully.', { id: toastId })
-      setBillDraft(null)
-      setReloadKey((current) => current + 1)
-    } catch (generationError) {
-      toast.error(generationError?.response?.data?.message || 'Failed to generate admission bill.', { id: toastId })
-    } finally {
-      setGenerating(false)
-    }
-  }
 
   if (!isOpen) return null
 
@@ -293,10 +233,8 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
               {groups.length === 0 ? <p className="rounded-lg border border-dashed border-base-300 p-5 text-center text-sm text-base-content/60">No unbilled admission items.</p> : <div className="space-y-4">
                 {groups.map((group) => {
                   const subtotal = group.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0)
-                  const hasMissingLabPrice = group.key === 'labs' && group.items.some((item) => !item.hasConfiguredPrice)
                   return <article key={group.key} className="overflow-hidden rounded-lg border border-base-300">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 bg-base-200/30 p-3"><div><h4 className="font-semibold">{group.title}</h4><p className="text-xs text-base-content/60">{group.items.length} item{group.items.length === 1 ? '' : 's'} · {currency(subtotal)}</p></div><button type="button" className="btn btn-primary btn-sm" disabled={generating || hasMissingLabPrice || subtotal <= 0} onClick={() => openGenerateBill(group)}>Generate Bill</button></div>
-                    {hasMissingLabPrice && <p className="px-3 pt-3 text-xs text-error">A service-charge price is missing for one or more tests; configure the price before generating this bill.</p>}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-base-200 bg-base-200/30 p-3"><div><h4 className="font-semibold">{group.title}</h4><p className="text-xs text-base-content/60">{group.items.length} item{group.items.length === 1 ? '' : 's'} · {currency(subtotal)}</p></div></div>
                     <div className="overflow-x-auto"><table className="table table-sm w-full"><thead><tr><th>Description</th><th>Category</th><th>Qty</th><th className="text-right">Unit price</th><th className="text-right">Total</th></tr></thead><tbody>{group.items.map((item, index) => <tr key={`${item.description}-${index}`}><td>{item.description}</td><td>{item.category || item.code || '—'}</td><td>{item.quantity || 1}</td><td className="text-right">{currency(item.price ?? item.unitPrice)}</td><td className="text-right">{currency(item.total)}</td></tr>)}</tbody></table></div>
                   </article>
                 })}
@@ -307,13 +245,6 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
         <footer className="flex shrink-0 justify-end border-t border-base-200 p-4"><button type="button" className="btn btn-ghost" onClick={onClose}>Close</button></footer>
       </section>
 
-      {billDraft && <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}><form className="w-full max-w-md space-y-4 rounded-lg bg-base-100 p-5 shadow-xl" onSubmit={generateBill}>
-        <div><h3 className="text-lg font-semibold">Generate {billDraft.title} Bill</h3><p className="text-sm text-base-content/60">Subtotal: {currency(billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0))}</p></div>
-        <label className="form-control"><span className="label-text">Fixed discount amount</span><input type="number" min="0" max={billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0)} step="1" value={billDraft.discountAmount} onChange={(event) => setBillDraft((current) => ({ ...current, discountAmount: event.target.value }))} className="input input-bordered" placeholder="₦0" /></label>
-        {Number(billDraft.discountAmount) > 0 && <label className="form-control"><span className="label-text">Reason for discount *</span><input required value={billDraft.discountReason} onChange={(event) => setBillDraft((current) => ({ ...current, discountReason: event.target.value }))} className="input input-bordered" /></label>}
-        <p className="text-sm font-semibold">Amount due: {currency(Math.max(0, billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0) - (Number(billDraft.discountAmount) || 0)))}</p>
-        <div className="flex justify-end gap-2"><button type="button" className="btn btn-ghost" onClick={() => setBillDraft(null)} disabled={generating}>Cancel</button><button type="submit" className="btn btn-primary" disabled={generating || Number(billDraft.discountAmount) < 0 || Number(billDraft.discountAmount) > billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0) || (Number(billDraft.discountAmount) > 0 && !billDraft.discountReason.trim())}>{generating ? 'Generating...' : 'Generate Bill'}</button></div>
-      </form></div>}
     </div>
   )
 }

@@ -16,6 +16,7 @@ import IvFluidTab from '@/components/admitted/IvFluidTab'
 import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
+import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
 import NurseReportModal from '@/components/modals/NurseReportModal'
 import DischargePatientModal from '@/components/modals/DischargePatientModal'
@@ -51,6 +52,7 @@ const AdmittedPatient = () => {
   const [patient, setPatient] = useState(null)
   const [subject, setSubject] = useState(dependantSnapshot)
   const [admission, setAdmission] = useState(location?.state?.admission || null)
+  const wardName = useAdmissionWardName(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'vitals')
@@ -107,10 +109,16 @@ const AdmittedPatient = () => {
       setLoading(true)
       const res = await getAdmissionByPatientId(patientId, {
         ...(dependantId ? { dependantId } : {}),
+        subjectOnly: true,
       })
       const adm = res?.data ?? res
       if (Array.isArray(adm)) {
-        const active = adm.find(a => a.status !== 'discharged') || adm[0];
+        const subjectAdmissions = adm.filter((item) =>
+          dependantId
+            ? String(item?.dependantId || '') === String(dependantId)
+            : !item?.dependantId
+        )
+        const active = subjectAdmissions.find(a => a.status === 'active') || subjectAdmissions[0];
         if (active) setAdmission(active);
       } else if (adm) {
         setAdmission(adm);
@@ -175,7 +183,7 @@ const AdmittedPatient = () => {
     return ageInDays >= 0 && ageInDays <= 28
   }, [summarySubject])
 
-  // Listen to keyboard shortcut to switch admission tabs (Alt+1 to Alt+7)
+  // Listen to keyboard shortcut to switch admission tabs (Alt+1 to Alt+8)
   useEffect(() => {
     const handleSwitchAdmissionTab = (e) => {
       const num = e?.detail?.tabNum
@@ -186,7 +194,8 @@ const AdmittedPatient = () => {
         4: 'blood',
         5: 'ivfluid',
         6: 'ebt',
-        7: 'neonatal',
+        7: 'timedTherapies',
+        8: 'neonatal',
       }
       if (num && tabMap[num]) {
         if (tabMap[num] === 'neonatal' && !isNeonatal) return
@@ -218,9 +227,14 @@ const AdmittedPatient = () => {
                     <span>Inpatient Nursing Care Record</span>
                   </h1>
                   <p className="text-xs text-base-content/60 truncate">
-                    Ward: {admission?.ward || admission?.wardId || 'General Ward'}{' '}
+                    Ward: {wardName}{' '}
                     {admission?.bedNumber ? `· Bed ${admission.bedNumber}` : ''}
                   </p>
+                  {admission?.reason && (
+                    <p className="mt-1 text-xs text-base-content/70">
+                      Admission reason: {admission.reason}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -436,7 +450,7 @@ const AdmittedPatient = () => {
                   }`}
                 >
                   <FaTint className="w-4 h-4" />
-                  IV Fluid Balance
+                  IV Fluid
                 </button>
 
                 <button
@@ -548,6 +562,7 @@ const AdmittedPatient = () => {
                 dependantId={dependantId}
                 consultationId={consultationId}
                 isDoctor={false}
+                isNurse={true}
               />
             )}
 
@@ -586,7 +601,7 @@ const AdmittedPatient = () => {
         patientId={patientId}
         dependantId={isViewingDependant ? dependantId : null}
         patientName={summarySubject.fullName}
-        wardName={admission?.ward || admission?.wardId || 'General Ward'}
+        wardName={wardName}
         bedNumber={admission?.bedNumber}
         onReportSaved={loadAdmission}
       />

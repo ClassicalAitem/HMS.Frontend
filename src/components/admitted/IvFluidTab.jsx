@@ -48,6 +48,9 @@ const IvFluidTab = ({
   const [confirmLogInfusionModal, setConfirmLogInfusionModal] = useState(null)
   const [confirmCompleteModal, setConfirmCompleteModal] = useState(null)
   const [historyModalOrder, setHistoryModalOrder] = useState(null)
+  const [historyEntries, setHistoryEntries] = useState([])
+  const [loadingHistoryEntries, setLoadingHistoryEntries] = useState(false)
+  const [historyEntriesError, setHistoryEntriesError] = useState(false)
   const [saving, setSaving] = useState(false)
   const [updatingOrderId, setUpdatingOrderId] = useState(null)
   const [dispensingId, setDispensingId] = useState(null)
@@ -147,6 +150,27 @@ const IvFluidTab = ({
       toast.error('Failed to load fluid balance records')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const openRegimenHistory = async (order) => {
+    setHistoryModalOrder(order)
+    setHistoryEntries([])
+    setHistoryEntriesError(false)
+    setLoadingHistoryEntries(true)
+
+    try {
+      const res = await ivFluidApi.getIvFluidByPatient(patientId, {
+        ...(dependantId ? { dependantId } : {}),
+      })
+      const payload = res?.data ?? res ?? {}
+      setHistoryEntries(Array.isArray(payload.entries) ? payload.entries : [])
+    } catch (error) {
+      console.error('Failed to load IV fluid history:', error)
+      setHistoryEntriesError(true)
+      toast.error('Failed to load infusion history')
+    } finally {
+      setLoadingHistoryEntries(false)
     }
   }
 
@@ -825,7 +849,7 @@ const IvFluidTab = ({
                   <tr 
                     key={ord._id || ord.id} 
                     className="hover:bg-base-200/40 cursor-pointer transition-colors"
-                    onClick={() => setHistoryModalOrder(ord)}
+                    onClick={() => openRegimenHistory(ord)}
                   >
                     <td className="py-3 px-4 font-medium text-base-content whitespace-nowrap">
                       {formatNigeriaDateTimeShort(ord.orderedAt || ord.createdAt)}
@@ -1497,12 +1521,43 @@ const IvFluidTab = ({
 
             <div className="flex-1 overflow-y-auto p-0">
               {(() => {
-                const associatedLogs = data.entries.filter((e) => e.inputFluid === historyModalOrder.fluidName)
+                const associatedLogs = historyEntries
+                  .filter(
+                    (entry) =>
+                      String(entry.inputFluid || '').trim().toLowerCase() ===
+                      String(historyModalOrder.fluidName || '').trim().toLowerCase()
+                  )
+                  .sort((a, b) => {
+                    const timestamp = (entry) => {
+                      const dateTime = entry.date && entry.time
+                        ? `${entry.date}T${entry.time}:00`
+                        : entry.createdAt
+                      return new Date(dateTime || 0).getTime()
+                    }
+                    return timestamp(b) - timestamp(a)
+                  })
+
+                if (loadingHistoryEntries) {
+                  return (
+                    <div className="p-8 text-center">
+                      <span className="loading loading-spinner loading-md text-primary" />
+                      <p className="text-xs text-base-content/60 mt-2">Loading all infusion logs...</p>
+                    </div>
+                  )
+                }
+
+                if (historyEntriesError) {
+                  return (
+                    <div className="text-center py-8 text-xs text-error m-4 border border-dashed border-error/30 rounded-xl">
+                      Could not load infusion history. Close this panel and try again.
+                    </div>
+                  )
+                }
                 
                 if (associatedLogs.length === 0) {
                   return (
                     <div className="text-center py-8 text-xs text-base-content/50 m-4 border border-dashed border-base-300 rounded-xl">
-                      No matching logs found in today's active entries.
+                      No infusion logs found for this fluid.
                     </div>
                   )
                 }
@@ -1511,6 +1566,7 @@ const IvFluidTab = ({
                   <table className="table table-sm w-full text-xs">
                     <thead className="bg-base-200/60 uppercase tracking-wider text-base-content/70 sticky top-0 z-10">
                       <tr>
+                        <th className="py-3 px-4">Date</th>
                         <th className="py-3 px-4">Time</th>
                         <th className="py-3 px-4">Fluid Intake (Infusion)</th>
                         <th className="py-3 px-4 text-info">Input (ml)</th>
@@ -1522,6 +1578,16 @@ const IvFluidTab = ({
                     <tbody className="divide-y divide-base-200">
                       {associatedLogs.map((log) => (
                         <tr key={log._id || log.id} className="hover:bg-base-200/40">
+                          <td className="py-3 px-4 font-medium text-base-content whitespace-nowrap">
+                            {log.date
+                              ? (() => {
+                                  const [year, month, day] = log.date.split('-')
+                                  return `${day}/${month}/${year}`
+                                })()
+                              : log.createdAt
+                                ? formatNigeriaDateTimeShort(log.createdAt)
+                                : '—'}
+                          </td>
                           <td className="py-3 px-4 font-bold text-base-content">{log.time}</td>
                           <td className="py-3 px-4 font-medium text-base-content">
                             {log.inputFluid || '—'}
