@@ -5,6 +5,7 @@ import { MdEditNote, MdDeleteOutline } from 'react-icons/md';
 import { RiUserAddLine } from 'react-icons/ri';
 import { CiEdit } from 'react-icons/ci';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
+import { normalizeCardTypes } from '@/constants/cardTypes';
 
 const initials = (firstName, lastName) =>
   `${(firstName || '').charAt(0)}${(lastName || '').charAt(0)}`.toUpperCase() || '—';
@@ -59,6 +60,10 @@ const HmoDependantsSection = ({
   }
 
   const allHmos = patient.hmos || [];
+  const canAddDependant = normalizeCardTypes(
+    patient.cardTypes,
+    patient.cardType,
+  ).some((type) => type === 'family' || type === 'company');
   const patientHmos = allHmos.filter((h) => !h.dependantId);
   const hmosByDependantId = allHmos.reduce((acc, h) => {
     if (h.dependantId) {
@@ -85,7 +90,19 @@ const HmoDependantsSection = ({
                 </div>
                 <label className="text-sm label text-base-content">: | :</label>
                 <div className="tooltip tooltip-primary tooltip-bottom" data-tip="Add Dependant">
-                  <RiUserAddLine className="text-xl font-bold transition-colors duration-300 cursor-pointer hover:text-primary" onClick={onAddDependant} />
+                  <button
+                    type="button"
+                    disabled={!canAddDependant}
+                    title={
+                      canAddDependant
+                        ? 'Add Dependant'
+                        : 'Add a family or company card before adding dependants'
+                    }
+                    className="disabled:cursor-not-allowed disabled:opacity-40"
+                    onClick={onAddDependant}
+                  >
+                    <RiUserAddLine className="text-xl font-bold transition-colors duration-300 cursor-pointer hover:text-primary" />
+                  </button>
                 </div>
                 <div className="tooltip tooltip-primary tooltip-bottom" data-tip="Edit Dependant">
                   <CiEdit className="text-xl font-bold transition-colors duration-300 cursor-pointer hover:text-primary" onClick={onEditDependant} />

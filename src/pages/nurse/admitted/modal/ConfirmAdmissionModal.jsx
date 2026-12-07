@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaTimes, FaHospital, FaBed, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import { confirmAdmission, getAdmissions } from '@/services/api/admissionApi';
+import { cancelAdmission, confirmAdmission, getAdmissions } from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
 
 // Module-level cache so wards and active admissions persist across opens and do not re-block UI
@@ -34,6 +34,7 @@ const ConfirmAdmissionModal = ({
   const [isCustomBed, setIsCustomBed] = useState(false);
   const [customBedInput, setCustomBedInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
 
   // Sync props whenever availableWards or existingAdmissions change
   useEffect(() => {
@@ -161,7 +162,7 @@ const ConfirmAdmissionModal = ({
     const activeInWard = allAdmissions.filter((a) => {
       const aId = String(a._id || a.id || '');
       if (aId === currentAdmId) return false;
-      if (a.status === 'discharged' || a.dischargedAt) return false;
+      if (['discharged', 'cancelled'].includes(String(a.status || '').toLowerCase()) || a.dischargedAt) return false;
       if (!a.confirmedAt) return false;
 
       const matchesWardId =
@@ -304,6 +305,36 @@ const ConfirmAdmissionModal = ({
       );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleCancelAdmission = async () => {
+    if (!admissionId) {
+      toast.error('No admission record found for this patient');
+      return;
+    }
+    if (
+      !window.confirm(
+        `Cancel ${item.name}'s pending admission? The patient will be removed from the pending admission list.`
+      )
+    ) {
+      return;
+    }
+
+    setIsCancelling(true);
+    try {
+      await cancelAdmission(admissionId);
+      toast.success('Pending admission cancelled');
+      onConfirmed?.();
+      onClose();
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.error ||
+          err?.response?.data?.message ||
+          'Failed to cancel pending admission'
+      );
+    } finally {
+      setIsCancelling(false);
     }
   };
 
@@ -577,28 +608,44 @@ const ConfirmAdmissionModal = ({
           )}
 
           {/* FOOTER ACTIONS */}
-          <div className="flex justify-end gap-3 pt-3 border-t border-base-200">
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-3 border-t border-base-200">
             <button
               type="button"
-              className="btn btn-ghost"
-              onClick={onClose}
-              disabled={isSubmitting}
+              className="btn btn-outline btn-error"
+              onClick={handleCancelAdmission}
+              disabled={isSubmitting || isCancelling}
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={isSubmitting || loadingData || (isFull && !isCustomBed && !customBedInput)}
-            >
-              {isSubmitting ? (
+              {isCancelling ? (
                 <>
-                  <span className="loading loading-spinner loading-xs" /> Admitting...
+                  <span className="loading loading-spinner loading-xs" /> Cancelling...
                 </>
               ) : (
-                'Confirm Admission'
+                'Cancel Admission'
               )}
             </button>
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={onClose}
+                disabled={isSubmitting || isCancelling}
+              >
+                Close
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={isSubmitting || isCancelling || loadingData || (isFull && !isCustomBed && !customBedInput)}
+              >
+                {isSubmitting ? (
+                  <>
+                    <span className="loading loading-spinner loading-xs" /> Admitting...
+                  </>
+                ) : (
+                  'Confirm Admission'
+                )}
+              </button>
+            </div>
           </div>
         </form>
       </div>

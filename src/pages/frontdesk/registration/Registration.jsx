@@ -275,6 +275,10 @@ const Registration = () => {
         dependant.phone;
 
       if (dependantTouched) {
+        if (!['family', 'company'].includes(formData.cardType)) {
+          toast.error('Dependants can only be added to a family or company card.');
+          return false;
+        }
         if (!dependant.firstName.trim()) {
           toast.error('Dependant first name is required if adding a dependant.');
           return false;
@@ -1004,6 +1008,7 @@ const Registration = () => {
                   </button>
                   <button
                     type="button"
+                    disabled={!['family', 'company'].includes(formData.cardType)}
                     onClick={() => {
                       setDependentExpanded(true);
                       setFormData(prev => ({
@@ -1017,10 +1022,20 @@ const Registration = () => {
                         ]
                       }));
                     }}
-                    className="btn btn-sm btn-primary btn-outline"
+                    className="btn btn-sm btn-primary btn-outline disabled:cursor-not-allowed disabled:opacity-50"
+                    title={
+                      ['family', 'company'].includes(formData.cardType)
+                        ? ''
+                        : 'Select a family or company card before adding dependants'
+                    }
                   >
                     Add Dependant
                   </button>
+                  {!['family', 'company'].includes(formData.cardType) && (
+                    <span className="text-xs text-base-content/60">
+                      Dependants require a family or company card.
+                    </span>
+                  )}
                 </div>
                 
                 {dependentExpanded && formData.dependants.length > 0 && (

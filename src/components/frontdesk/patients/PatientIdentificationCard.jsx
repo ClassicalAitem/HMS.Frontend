@@ -1,6 +1,6 @@
 import React from 'react';
 import PatientCardTypeInfo from '@/components/common/PatientCardTypeInfo';
-import { CARD_TYPE_LABELS } from '@/constants/cardTypes';
+import { normalizeCardTypes } from '@/constants/cardTypes';
 
 // Using DaisyUI/Tailwind skeleton classes to mirror nurse pages
 
@@ -82,21 +82,14 @@ const PatientIdentificationCard = ({ patient, isTransitionLoading, isViewingDepe
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <PatientCardTypeInfo
-                cardType={patient.cardType}
-                familyName={patient.familyName}
-                companyName={patient.companyName}
-              />
-              {Array.isArray(patient.cardTypes) && patient.cardTypes.length > 1 && (
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-xs text-base-content/60">Other cards:</span>
-                  {patient.cardTypes.filter((t) => t !== patient.cardType).map((t) => (
-                    <span key={t} className="badge badge-outline badge-xs capitalize">
-                      {CARD_TYPE_LABELS[t] || t}
-                    </span>
-                  ))}
-                </div>
-              )}
+              {normalizeCardTypes(patient.cardTypes, patient.cardType).map((cardType) => (
+                <PatientCardTypeInfo
+                  key={cardType}
+                  cardType={cardType}
+                  familyName={patient.familyName}
+                  companyName={patient.companyName}
+                />
+              ))}
             </div>
             {isViewingDependant && patient.individualCardType && (
               <p className="mt-2 text-xs text-base-content/60">
