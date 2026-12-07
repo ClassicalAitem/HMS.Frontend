@@ -1,4 +1,3 @@
-/* eslint-disable no-unused-vars */
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FrontdeskLayout } from '@/layouts/frontdesk';
 import KolakLoader from '@/components/common/KolakLoader';
@@ -23,52 +22,18 @@ import { getDependantById } from '@/services/api/dependantAPI';
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
 
-const isDateInPeriod = (dateVal, period, customStart, customEnd) => {
-  if (period === 'all') return true;
+const isPaymentFromToday = (dateVal) => {
   if (!dateVal) return false;
 
   const d = new Date(dateVal);
   if (isNaN(d.getTime())) return false;
 
   const now = new Date();
-
-  if (period === 'today') {
-    return (
-      d.getDate() === now.getDate() &&
-      d.getMonth() === now.getMonth() &&
-      d.getFullYear() === now.getFullYear()
-    );
-  }
-
-  if (period === 'week') {
-    const startOfWeek = new Date(now);
-    const day = startOfWeek.getDay();
-    const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1);
-    startOfWeek.setDate(diff);
-    startOfWeek.setHours(0, 0, 0, 0);
-
-    const endOfWeek = new Date(startOfWeek);
-    endOfWeek.setDate(startOfWeek.getDate() + 6);
-    endOfWeek.setHours(23, 59, 59, 999);
-
-    return d >= startOfWeek && d <= endOfWeek;
-  }
-
-  if (period === 'month') {
-    return (
-      d.getMonth() === now.getMonth() &&
-      d.getFullYear() === now.getFullYear()
-    );
-  }
-
-  if (period === 'custom') {
-    if (!customStart && !customEnd) return true;
-    const start = customStart ? new Date(`${customStart}T00:00:00`) : new Date(0);
-    const end = customEnd ? new Date(`${customEnd}T23:59:59.999`) : new Date(8640000000000000);
-    return d >= start && d <= end;
-  }
-
-  return true;
+  return (
+    d.getDate() === now.getDate() &&
+    d.getMonth() === now.getMonth() &&
+    d.getFullYear() === now.getFullYear()
+  );
 };
 
 const exportToCsv = (filename, headers, rows) => {
@@ -102,9 +67,6 @@ const FrontDeskPaymentRecords = () => {
   const [refreshing, setRefreshing] = useState(false);
 
   // Filter States
-  const [periodFilter, setPeriodFilter] = useState('all');
-  const [customStartDate, setCustomStartDate] = useState('');
-  const [customEndDate, setCustomEndDate] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [methodFilter, setMethodFilter] = useState('all');
   const [destinationFilter, setDestinationFilter] = useState('all');
@@ -229,7 +191,7 @@ const FrontDeskPaymentRecords = () => {
   const filteredRecords = useMemo(() => {
     return paymentRecords.filter((item) => {
       // Period filter
-      if (!isDateInPeriod(item.rawDate, periodFilter, customStartDate, customEndDate)) {
+      if (!isPaymentFromToday(item.rawDate)) {
         return false;
       }
       // Status filter
@@ -258,16 +220,21 @@ const FrontDeskPaymentRecords = () => {
 
       return true;
     });
-  }, [paymentRecords, periodFilter, customStartDate, customEndDate, statusFilter, methodFilter, destinationFilter, search]);
+  }, [paymentRecords, statusFilter, methodFilter, destinationFilter, search]);
 
-  // 4 Top KPI Metrics
+  const todaysRecords = useMemo(
+    () => paymentRecords.filter((record) => isPaymentFromToday(record.rawDate)),
+    [paymentRecords]
+  );
+
+  // Today's payment metrics
   const summaryMetrics = useMemo(() => {
-    const totalReceipts = paymentRecords.length;
+    const totalReceipts = todaysRecords.length;
     let totalCollected = 0;
     let paidCount = 0;
     let pendingCount = 0;
 
-    paymentRecords.forEach((r) => {
+    todaysRecords.forEach((r) => {
       if (r.statusLower === 'paid' || r.statusLower === 'completed') {
         totalCollected += r.amountNum || 0;
         paidCount += 1;
@@ -277,12 +244,9 @@ const FrontDeskPaymentRecords = () => {
     });
 
     return { totalReceipts, totalCollected, paidCount, pendingCount };
-  }, [paymentRecords]);
+  }, [todaysRecords]);
 
   const handleResetFilters = () => {
-    setPeriodFilter('all');
-    setCustomStartDate('');
-    setCustomEndDate('');
     setStatusFilter('all');
     setMethodFilter('all');
     setDestinationFilter('all');
@@ -291,12 +255,9 @@ const FrontDeskPaymentRecords = () => {
   };
 
   const isFilterActive =
-    periodFilter !== 'all' ||
     statusFilter !== 'all' ||
     methodFilter !== 'all' ||
     destinationFilter !== 'all' ||
-    customStartDate ||
-    customEndDate ||
     search;
 
   // CSV Export
@@ -457,7 +418,7 @@ p.sub {
                 Payment Receipt Records
               </h1>
               <p className="text-xs sm:text-sm text-base-content/60 mt-0.5">
-                View, filter, track, and print patient payment receipt transactions
+                View, filter, track, and print today's patient payment receipts
               </p>
             </div>
           </div>
@@ -482,7 +443,7 @@ p.sub {
           </div>
         </div>
 
-        {/* 4 Top KPI Stat Metric Cards */}
+        {/* Today's KPI Stat Metric Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Total Receipts */}
           <div className="bg-base-100 rounded-2xl p-5 border border-base-200 shadow-xs flex items-center justify-between">
@@ -493,7 +454,7 @@ p.sub {
               <h3 className="text-2xl font-black text-base-content mt-1">
                 {summaryMetrics.totalReceipts.toLocaleString()}
               </h3>
-              <p className="text-xs text-base-content/60 mt-0.5">All transactions</p>
+              <p className="text-xs text-base-content/60 mt-0.5">Today's transactions</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <FaReceipt className="w-6 h-6" />
@@ -551,35 +512,11 @@ p.sub {
 
         {/* Filter Toolbar Card */}
         <div className="card bg-base-100 border border-base-300 shadow-sm p-4 sm:p-5 space-y-4">
-          {/* Top Filter Controls: Period pills & Search */}
+          {/* Today's scope and search */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            {/* Period Pills */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-base-content/60 uppercase tracking-wider mr-1 flex items-center gap-1">
-                <FaCalendarAlt className="w-3 h-3 text-primary" /> Period:
-              </span>
-              {[
-                { id: 'all', label: 'All Time' },
-                { id: 'today', label: 'Today' },
-                { id: 'week', label: 'This Week' },
-                { id: 'month', label: 'This Month' },
-                { id: 'custom', label: 'Custom Range' },
-              ].map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => {
-                    setPeriodFilter(p.id);
-                    setCurrentPage(1);
-                  }}
-                  className={`btn btn-xs rounded-full px-3 transition-all ${
-                    periodFilter === p.id
-                      ? 'btn-primary font-bold shadow-xs'
-                      : 'btn-ghost text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
+            <div className="badge badge-primary badge-outline gap-2 py-3 px-3">
+              <FaCalendarAlt className="w-3 h-3" />
+              Today's payments
             </div>
 
             {/* Search Input */}
@@ -682,46 +619,6 @@ p.sub {
             </div>
           </div>
 
-          {/* Custom Date Pickers */}
-          {periodFilter === 'custom' && (
-            <div className="pt-3 border-t border-base-200 flex flex-wrap items-center gap-3 text-xs">
-              <div className="flex items-center gap-1.5">
-                <span className="text-base-content/60 font-semibold">From:</span>
-                <input
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => {
-                    setCustomStartDate(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="input input-bordered input-xs rounded-lg"
-                />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-base-content/60 font-semibold">To:</span>
-                <input
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => {
-                    setCustomEndDate(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="input input-bordered input-xs rounded-lg"
-                />
-              </div>
-              {(customStartDate || customEndDate) && (
-                <button
-                  onClick={() => {
-                    setCustomStartDate('');
-                    setCustomEndDate('');
-                  }}
-                  className="btn btn-ghost btn-xs text-error"
-                >
-                  Clear Dates
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Table Card */}
