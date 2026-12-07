@@ -14,14 +14,11 @@ import {
   FaUserCheck,
   FaIdBadge,
   FaCalendarCheck,
-  FaArrowRight,
   FaSync,
-  FaHospitalUser,
-  FaClock,
 } from "react-icons/fa";
 import { MdOutlineAdminPanelSettings } from "react-icons/md";
 import { PiUsersThreeDuotone } from "react-icons/pi";
-import { FiActivity, FiArrowUpRight, FiUsers, FiClock } from "react-icons/fi";
+import { FiArrowUpRight } from "react-icons/fi";
 
 const HrDashboard = () => {
   const dispatch = useAppDispatch();
@@ -302,92 +299,21 @@ const HrDashboard = () => {
           </Link>
         </div>
 
-        {/* Quick Navigation Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Link
-            to="/dashboard/hr/doctor-queue"
-            className="p-5 rounded-2xl border border-base-200 bg-base-100 hover:border-primary/40 hover:shadow-md transition-all group flex flex-col justify-between"
-          >
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-500 flex items-center justify-center mb-3">
-                <FaUserMd className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-base text-base-content group-hover:text-primary transition-colors">
-                Doctor Queue Monitor
-              </h3>
-              <p className="text-xs text-base-content/65 mt-1">
-                View all patients currently queued with <span className="font-semibold text-blue-500">awaiting_consultation</span> status.
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-base-200 flex items-center justify-between text-xs font-semibold text-primary">
-              <span>View Doctor Queue</span>
-              <FaArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-            </div>
+        {/* Shortcuts stay compact because the main metrics above link to both live queues. */}
+        <nav className="flex flex-wrap items-center gap-2 rounded-2xl border border-base-200 bg-base-100 px-4 py-3 shadow-sm">
+          <span className="mr-1 text-xs font-bold uppercase tracking-wide text-base-content/50">
+            Quick access
+          </span>
+          <Link to="/dashboard/hr/staff" className="btn btn-sm btn-ghost text-primary">
+            <FaUsers className="w-3.5 h-3.5" /> Staff directory
           </Link>
-
-          <Link
-            to="/dashboard/hr/nurse-queue"
-            className="p-5 rounded-2xl border border-base-200 bg-base-100 hover:border-primary/40 hover:shadow-md transition-all group flex flex-col justify-between"
-          >
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-pink-500/10 text-pink-500 flex items-center justify-center mb-3">
-                <FaUserNurse className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-base text-base-content group-hover:text-primary transition-colors">
-                Nurse & Vitals Queue
-              </h3>
-              <p className="text-xs text-base-content/65 mt-1">
-                Monitor triage vitals, injection queues, and nursing attention statuses in real time.
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-base-200 flex items-center justify-between text-xs font-semibold text-primary">
-              <span>View Nurse Queue</span>
-              <FaArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-            </div>
+          <Link to="/dashboard/hr/attendance" className="btn btn-sm btn-ghost text-primary">
+            <FaCalendarCheck className="w-3.5 h-3.5" /> Attendance
           </Link>
-
-          <Link
-            to="/dashboard/hr/staff"
-            className="p-5 rounded-2xl border border-base-200 bg-base-100 hover:border-primary/40 hover:shadow-md transition-all group flex flex-col justify-between"
-          >
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mb-3">
-                <FaUsers className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-base text-base-content group-hover:text-primary transition-colors">
-                Staff & Leave Management
-              </h3>
-              <p className="text-xs text-base-content/65 mt-1">
-                Manage staff personnel, view profiles, and update on-leave status to lock/unlock login access.
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-base-200 flex items-center justify-between text-xs font-semibold text-primary">
-              <span>Manage Staff</span>
-              <FaArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-            </div>
+          <Link to="/dashboard/hr/patients" className="btn btn-sm btn-ghost text-primary">
+            <PiUsersThreeDuotone className="w-4 h-4" /> Patient directory
           </Link>
-
-          <Link
-            to="/dashboard/hr/attendance"
-            className="p-5 rounded-2xl border border-base-200 bg-base-100 hover:border-primary/40 hover:shadow-md transition-all group flex flex-col justify-between"
-          >
-            <div>
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center mb-3">
-                <FaCalendarCheck className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-base text-base-content group-hover:text-primary transition-colors">
-                Staff Attendance Logs
-              </h3>
-              <p className="text-xs text-base-content/65 mt-1">
-                Daily clock-in/clock-out attendance records, filter by department date, and export to CSV.
-              </p>
-            </div>
-            <div className="mt-4 pt-3 border-t border-base-200 flex items-center justify-between text-xs font-semibold text-primary">
-              <span>View Attendance Logs</span>
-              <FaArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-            </div>
-          </Link>
-        </div>
+        </nav>
 
         {/* Workforce Role Breakdown */}
         <div className="p-6 rounded-2xl border border-base-200 bg-base-100 shadow-sm">
@@ -409,25 +335,21 @@ const HrDashboard = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6">
             {staffRoleBreakdown.map((item, idx) => {
               const Icon = item.icon;
               return (
                 <div
                   key={idx}
-                  className="p-3.5 rounded-xl border border-base-200/80 bg-base-200/30 flex items-center gap-3"
+                  className="flex items-center justify-between gap-3 border-b border-base-200 py-3"
                 >
-                  <div
-                    className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${item.color}`}
-                  >
-                    <Icon className="w-4 h-4" />
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${item.color}`}>
+                      <Icon className="w-4 h-4" />
+                    </span>
+                    <p className="truncate text-xs text-base-content/70">{item.role}</p>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-lg font-bold text-base-content leading-tight">
-                      {item.count}
-                    </p>
-                    <p className="text-xs text-base-content/65 truncate">{item.role}</p>
-                  </div>
+                  <p className="text-sm font-bold text-base-content">{item.count}</p>
                 </div>
               );
             })}
@@ -453,36 +375,25 @@ const HrDashboard = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
-            <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
-              <span className="text-xs font-semibold text-primary">Principal Patients (Minus Dependants)</span>
-              <p className="text-2xl font-black text-primary mt-1">
-                {primaryPatientsCount.toLocaleString()}
-              </p>
-              <p className="text-[11px] text-base-content/60 mt-1">
-                Direct hospital registrants holding unique medical records.
-              </p>
+          <div className="mt-5 grid grid-cols-2 divide-x divide-base-200 sm:grid-cols-4">
+            <div className="px-3 py-2 first:pl-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-base-content/50">Principals</p>
+              <p className="mt-1 text-xl font-bold text-primary">{primaryPatientsCount.toLocaleString()}</p>
             </div>
-
-            <div className="p-4 rounded-xl bg-secondary/5 border border-secondary/20">
-              <span className="text-xs font-semibold text-secondary">Family Dependants</span>
-              <p className="text-2xl font-black text-secondary mt-1">
-                {dependantsCount.toLocaleString()}
-              </p>
-              <p className="text-[11px] text-base-content/60 mt-1">
-                Children, spouses, and relatives tied to principal files.
-              </p>
+            <div className="px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-base-content/50">Dependants</p>
+              <p className="mt-1 text-xl font-bold text-secondary">{dependantsCount.toLocaleString()}</p>
             </div>
-
-            <div className="p-4 rounded-xl bg-info/5 border border-info/20">
-              <span className="text-xs font-semibold text-info">Dependant-to-Principal Ratio</span>
-              <p className="text-2xl font-black text-info mt-1">
+            <div className="px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-base-content/50">Individuals</p>
+              <p className="mt-1 text-xl font-bold text-info">{(primaryPatientsCount + dependantsCount).toLocaleString()}</p>
+            </div>
+            <div className="px-3 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-base-content/50">Dependant ratio</p>
+              <p className="mt-1 text-xl font-bold text-base-content">
                 {primaryPatientsCount > 0
                   ? (dependantsCount / primaryPatientsCount).toFixed(2)
                   : "0.00"}
-              </p>
-              <p className="text-[11px] text-base-content/60 mt-1">
-                Average dependants registered per principal patient.
               </p>
             </div>
           </div>

@@ -8,6 +8,7 @@ import KolakLoader from "@/components/common/KolakLoader";
 import PatientCardTypeInfo from "@/components/common/PatientCardTypeInfo";
 import ViewDependantsModal from "@/components/superadmin/patients/ViewDependantsModal";
 import { EmptyState } from "@/components/common";
+import { CARD_TYPE_LABELS, normalizeCardTypes } from "@/constants/cardTypes";
 import toast from "react-hot-toast";
 import {
   FaUsers,
@@ -66,6 +67,7 @@ const HrPatients = () => {
       const fullName = [firstName, middleName, lastName].filter(Boolean).join(" ");
       const displayName = fullName || "Unknown Patient";
       const patientId = patient.id || patient._id;
+      const cardTypes = normalizeCardTypes(patient.cardTypes, patient.cardType);
 
       return {
         ...patient,
@@ -83,7 +85,8 @@ const HrPatients = () => {
         age: calculateAge(patient.dob || patient.dateOfBirth),
         dependantsCount: (patient.dependants || []).length,
         dependantsList: patient.dependants || [],
-        cardType: patient.cardType || "personal",
+        cardType: patient.cardType || cardTypes[0],
+        cardTypes,
         status: patient.status || "Active",
         patientSnapshot: patient,
       };
@@ -108,6 +111,13 @@ const HrPatients = () => {
         const depFullName = [depFirstName, depLastName].filter(Boolean).join(" ");
         const depDisplayName = depFullName || "Unknown Dependant";
         const depId = dep.id || dep._id;
+        const hasDependantCards =
+          (Array.isArray(dep.cardTypes) && dep.cardTypes.length > 0) ||
+          (typeof dep.cardTypes === "string" && dep.cardTypes.trim().length > 0) ||
+          Boolean(dep.cardType);
+        const cardTypes = hasDependantCards
+          ? normalizeCardTypes(dep.cardTypes, dep.cardType)
+          : normalizeCardTypes(patient.cardTypes, patient.cardType);
 
         return {
           ...dep,
@@ -125,7 +135,10 @@ const HrPatients = () => {
           age: calculateAge(dep.dob || dep.dateOfBirth),
           gender: dep.gender || "—",
           phoneNumber: dep.phoneNumber || patient.phoneNumber || "—",
-          cardType: patient.cardType || "personal",
+          cardType: dep.cardType || cardTypes[0],
+          cardTypes,
+          familyName: dep.familyName || patient.familyName,
+          companyName: dep.companyName || patient.companyName,
           status: dep.status || patient.status || "Active",
           patientSnapshot: patient,
           dependantSnapshot: dep,
@@ -160,7 +173,9 @@ const HrPatients = () => {
 
       const matchesCard =
         selectedCardType === "all" ||
-        String(item.cardType || "").toLowerCase() === selectedCardType.toLowerCase();
+        (item.cardTypes || normalizeCardTypes(undefined, item.cardType)).some(
+          (cardType) => String(cardType).toLowerCase() === selectedCardType.toLowerCase()
+        );
 
       return matchesSearch && matchesGender && matchesCard;
     });
@@ -290,7 +305,18 @@ const HrPatients = () => {
       {
         key: "cardType",
         title: "Card Plan",
-        render: (value, row) => <PatientCardTypeInfo patient={row} />,
+        render: (_, row) => (
+          <div className="flex flex-wrap gap-1">
+            {(row.cardTypes || normalizeCardTypes(undefined, row.cardType)).map((cardType) => (
+              <PatientCardTypeInfo
+                key={cardType}
+                cardType={cardType}
+                familyName={row.familyName}
+                companyName={row.companyName}
+              />
+            ))}
+          </div>
+        ),
       },
       {
         key: "dependantsCount",
@@ -498,10 +524,9 @@ const HrPatients = () => {
               className="select select-sm select-bordered h-10 rounded-xl text-xs"
             >
               <option value="all">All Card Types</option>
-              <option value="personal">Personal Plan</option>
-              <option value="family">Family Plan</option>
-              <option value="corporate">Corporate Plan</option>
-              <option value="hmo">HMO Insured</option>
+              {Object.entries(CARD_TYPE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>{label} Card</option>
+              ))}
             </select>
           </div>
         </div>

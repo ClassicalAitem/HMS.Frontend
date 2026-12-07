@@ -78,7 +78,9 @@ const AdmittedList = () => {
         : []
 
       if (admissionsRes.status === 'rejected') console.error('AdmittedList: getAdmissions failed', admissionsRes.reason)
-      const activeAdmissions = allAdmissions.filter(a => a.status !== 'discharged')
+      const activeAdmissions = allAdmissions.filter(
+        (a) => !['discharged', 'cancelled'].includes(String(a.status || '').toLowerCase())
+      )
 
       // Resolve missing parent patients for dependants so their Patient ID is always available
       const missingPatientIds = Array.from(new Set(

@@ -14,6 +14,7 @@ import { getAllDependantsForPatient } from "@/services/api/dependantAPI";
 import { getVitalsByPatient, normalizeVitalsResponse, getLatestVital } from "@/services/api/vitalsAPI";
 import KolakLoader from "@/components/common/KolakLoader";
 import { IoIosCloseCircleOutline } from "react-icons/io";
+import { formatAntenatalUrine, parseAntenatalUrine } from "@/utils/antenatalUrine";
 
 const emptyForm = (nurseName = "") => ({
   previousMedicalHistory: {
@@ -156,13 +157,6 @@ const NurseAntenatalForm = () => {
     return () => { mounted = false; };
   }, [patientId, location?.state?.patientSnapshot]);
 
-  const parseUrine = (urineStr = '') => {
-    const match = String(urineStr || '').match(/^(Protein|Sugar)\s*-\s*(.*)$/i);
-    if (!match) return { urineType: '', urineValue: '' };
-    const type = match[1].charAt(0).toUpperCase() + match[1].slice(1).toLowerCase();
-    return { urineType: type, urineValue: match[2].trim() };
-  };
-
   const transformBackendToFrontend = (backendData, docName = "") => {
     if (!backendData) return emptyForm(docName);
 
@@ -228,7 +222,7 @@ const NurseAntenatalForm = () => {
         relationsOfPpToBirth: item.relationOfPPToBrim || '',
         foetalHeart: item.foetalHeart || '',
         urine: item.urine || '',
-        ...parseUrine(item.urine),
+        ...parseAntenatalUrine(item.urine),
         weight: item.weight || '',
         bp: item.bloodPressure || '',
         nextVisit: item.nextVisit || '',
@@ -390,7 +384,7 @@ const NurseAntenatalForm = () => {
     if (Object.keys(routine).length > 0) out.routineTest = [routine];
 
     const exams = fd.antenatalExaminations
-      .filter(i => i.date?.trim() || i.heightOfFundus?.trim() || i.bp?.trim() || (i.weight != null && String(i.weight).trim()) || (i.nextVisit != null && String(i.nextVisit).trim()))
+      .filter(i => i.date?.trim() || i.heightOfFundus?.trim() || i.bp?.trim() || i.urine?.trim() || (i.weight != null && String(i.weight).trim()) || (i.nextVisit != null && String(i.nextVisit).trim()))
       .map(i => ({
         ...(i.date?.trim() && !isNaN(new Date(i.date).getTime()) && { Date: new Date(i.date) }),
         ...(i.heightOfFundus?.trim() && { heightOfFundus: i.heightOfFundus.trim() }),
@@ -454,8 +448,9 @@ const NurseAntenatalForm = () => {
     relationsOfPpToBirth: '',
     foetalHeart: '',
     urine: '',
-    urineType: '',
-    urineValue: '',
+    urineProtein: '',
+    urineSugar: '',
+    urineOther: '',
     weight: latestVital?.weight || '',
     bp: latestVital?.bp || latestVital?.bloodPressure || '',
     nextVisit: '',
@@ -467,10 +462,8 @@ const NurseAntenatalForm = () => {
     antenatalExaminations: p.antenatalExaminations.map((item, i) => {
       if (i !== idx) return item;
       const updated = { ...item, [field]: value };
-      if (field === 'urineType' || field === 'urineValue') {
-        const type = field === 'urineType' ? value : item.urineType;
-        const val = field === 'urineValue' ? value : item.urineValue;
-        updated.urine = type && val ? `${type} - ${val}` : (type || val || '');
+      if (field === 'urineProtein' || field === 'urineSugar') {
+        updated.urine = formatAntenatalUrine(updated);
       }
       return updated;
     })
@@ -853,22 +846,27 @@ const NurseAntenatalForm = () => {
                             </td>
                             <td className="py-2">
                               <div className="flex flex-col gap-1 min-w-[130px]">
-                                <select
-                                  className="select select-bordered select-sm w-full"
-                                  value={item.urineType}
-                                  onChange={(e) => updateExamination(idx, 'urineType', e.target.value)}
-                                >
-                                  <option value="">Type</option>
-                                  <option value="Protein">Protein</option>
-                                  <option value="Sugar">Sugar</option>
-                                </select>
+                                <label className="text-[10px] text-base-content/60">Protein</label>
                                 <input
                                   type="text"
                                   className="input input-bordered input-sm w-full"
                                   placeholder="e.g. +++"
-                                  value={item.urineValue}
-                                  onChange={(e) => updateExamination(idx, 'urineValue', e.target.value)}
+                                  value={item.urineProtein || ''}
+                                  onChange={(e) => updateExamination(idx, 'urineProtein', e.target.value)}
                                 />
+                                <label className="text-[10px] text-base-content/60">Sugar</label>
+                                <input
+                                  type="text"
+                                  className="input input-bordered input-sm w-full"
+                                  placeholder="e.g. +++"
+                                  value={item.urineSugar || ''}
+                                  onChange={(e) => updateExamination(idx, 'urineSugar', e.target.value)}
+                                />
+                                {item.urineOther && (
+                                  <span className="text-[10px] text-base-content/60">
+                                    Existing result: {item.urineOther}
+                                  </span>
+                                )}
                               </div>
                             </td>
                             <td className="py-2">

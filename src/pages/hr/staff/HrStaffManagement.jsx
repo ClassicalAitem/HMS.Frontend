@@ -117,6 +117,7 @@ const getRoleIcon = (accountType) => {
 const HrStaffManagement = () => {
   const dispatch = useAppDispatch();
   const { users, isLoading, error } = useAppSelector((state) => state.users);
+  const currentUser = useAppSelector((state) => state.auth.user);
 
   // Search & Filters
   const [searchTerm, setSearchTerm] = useState("");
@@ -135,6 +136,7 @@ const HrStaffManagement = () => {
   });
 
   const [togglingLeaveId, setTogglingLeaveId] = useState(null);
+  const [togglingAccountId, setTogglingAccountId] = useState(null);
 
   useEffect(() => {
     dispatch(fetchUsers());
@@ -240,6 +242,51 @@ const HrStaffManagement = () => {
       toast.error("Failed to update leave status");
     } finally {
       setTogglingLeaveId(null);
+    }
+  };
+
+  const handleAccountStatusToggle = async (user) => {
+    const userId = user.id || user._id;
+    if (!userId) {
+      toast.error("Cannot update an account without a user ID");
+      return;
+    }
+
+    if (
+      user.accountType === "super-admin" ||
+      String(userId) === String(currentUser?.id || currentUser?._id)
+    ) {
+      return;
+    }
+
+    const isDisabled = !user.isDisabled;
+    const action = isDisabled ? "disable" : "enable";
+    if (
+      !window.confirm(
+        `Are you sure you want to ${action} ${user.firstName} ${user.lastName}'s account?`
+      )
+    ) {
+      return;
+    }
+
+    setTogglingAccountId(userId);
+    try {
+      const result = await dispatch(toggleUserStatus({ userId, isDisabled }));
+      if (toggleUserStatus.fulfilled.match(result)) {
+        toast.success(
+          `${user.firstName} ${user.lastName}'s account ${isDisabled ? "disabled" : "enabled"} successfully`
+        );
+      } else {
+        toast.error(
+          typeof result.payload === "string"
+            ? result.payload
+            : "Failed to update account status"
+        );
+      }
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to update account status"));
+    } finally {
+      setTogglingAccountId(null);
     }
   };
 
@@ -535,6 +582,39 @@ const HrStaffManagement = () => {
                         {/* Actions */}
                         <td className="text-right pr-4">
                           <div className="flex items-center justify-end">
+                            <button
+                              type="button"
+                              onClick={() => handleAccountStatusToggle(user)}
+                              disabled={
+                                togglingAccountId === (user.id || user._id) ||
+                                user.accountType === "super-admin" ||
+                                String(user.id || user._id) ===
+                                  String(currentUser?.id || currentUser?._id)
+                              }
+                              title={
+                                user.accountType === "super-admin"
+                                  ? "Super admin accounts cannot be disabled"
+                                  : String(user.id || user._id) ===
+                                    String(currentUser?.id || currentUser?._id)
+                                  ? "You cannot disable your own account"
+                                  : user.isDisabled
+                                  ? "Enable account"
+                                  : "Disable account"
+                              }
+                              className={`btn btn-xs btn-ghost btn-square ${
+                                user.isDisabled
+                                  ? "text-success hover:bg-success/10"
+                                  : "text-error hover:bg-error/10"
+                              }`}
+                            >
+                              {togglingAccountId === (user.id || user._id) ? (
+                                <span className="loading loading-spinner loading-xs" />
+                              ) : user.isDisabled ? (
+                                <FaCheckCircle className="w-3.5 h-3.5" />
+                              ) : (
+                                <FaBan className="w-3.5 h-3.5" />
+                              )}
+                            </button>
                             <button
                               onClick={() => setDetailsUser(user)}
                               title="View Staff Profile Details"
