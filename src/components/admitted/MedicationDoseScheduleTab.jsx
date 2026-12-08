@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FaPills,
@@ -20,7 +20,7 @@ import { getAdmissionMedicationAlerts, administerMedication } from '@/services/a
 import { getSocket } from '@/services/socket';
 import toast from 'react-hot-toast';
 
-const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }) => {
+const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission, wardIds = [] }) => {
   const navigate = useNavigate();
   const [alerts, setAlerts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,10 +31,10 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
   const [quickAdminModalAlert, setQuickAdminModalAlert] = useState(null);
   const [quickNotes, setQuickNotes] = useState('');
 
-  const loadData = async (silent = false) => {
+  const loadData = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      const res = await getAdmissionMedicationAlerts();
+      const res = await getAdmissionMedicationAlerts(wardIds);
       const list = res?.alerts || [];
       setAlerts(Array.isArray(list) ? list : []);
     } catch (err) {
@@ -43,7 +43,7 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
     } finally {
       if (!silent) setLoading(false);
     }
-  };
+  }, [wardIds]);
 
   useEffect(() => {
     loadData();
@@ -75,7 +75,7 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission }
       window.removeEventListener('hms:medication-administered', handleMedUpdate);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, []);
+  }, [loadData]);
 
   const handleOpenPatientAdmission = (item) => {
     if (onNavigateToAdmission) {

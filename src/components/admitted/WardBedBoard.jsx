@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppSelector } from '@/store/hooks';
 import { getAllWards } from '@/services/api/wardAPI';
@@ -6,7 +6,7 @@ import { getAdmissions } from '@/services/api/admissionApi';
 import { PacStatusBadge } from '@/components/common';
 import { FaBed, FaUserInjured, FaCheckCircle, FaUserMd, FaSearch, FaSync, FaShieldAlt } from 'react-icons/fa';
 
-const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse' }) => {
+const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = [] }) => {
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
   const normalizedRole = userRole || (user?.role || '').toLowerCase().trim().replace(/_/g, '-');
@@ -16,8 +16,12 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse' }) => {
   const [loading, setLoading] = useState(true);
   const [selectedWardId, setSelectedWardId] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const floorWardIdSet = useMemo(
+    () => new Set(floorWardIds.map(String)),
+    [floorWardIds]
+  );
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const [wardsRes, admissionsRes] = await Promise.allSettled([
@@ -29,10 +33,18 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse' }) => {
       const admRaw = admissionsRes.status === 'fulfilled' ? (admissionsRes.value?.data || admissionsRes.value || []) : [];
       const admList = Array.isArray(admRaw) ? admRaw : [];
 
-      setWards(Array.isArray(wardsList) ? wardsList : []);
+      setWards(
+        (Array.isArray(wardsList) ? wardsList : []).filter((ward) =>
+          floorWardIdSet.has(String(ward.id || ward._id))
+        )
+      );
       // Filter for active (not discharged) admissions with a confirmed bed
       const activeConfirmed = admList.filter(
-        (a) => a.status !== 'discharged' && !a.dischargedAt && (a.confirmedAt || a.bedNumber)
+        (a) =>
+          !['discharged', 'cancelled'].includes(String(a.status || '').toLowerCase()) &&
+          !a.dischargedAt &&
+          (a.confirmedAt || a.bedNumber) &&
+          floorWardIdSet.has(String(a.wardId || a.ward?.id || ''))
       );
       setAdmissions(activeConfirmed);
     } catch (err) {
@@ -40,14 +52,18 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse' }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [floorWardIdSet]);
 
   useEffect(() => {
     loadData();
     const handleRefresh = () => loadData();
     window.addEventListener('fast-refresh-table', handleRefresh);
     return () => window.removeEventListener('fast-refresh-table', handleRefresh);
-  }, []);
+  }, [loadData]);
+
+  useEffect(() => {
+    setSelectedWardId('all');
+  }, [floorWardIdSet]);
 
   const openPatientChart = (admission) => {
     if (onSelectAdmission) {

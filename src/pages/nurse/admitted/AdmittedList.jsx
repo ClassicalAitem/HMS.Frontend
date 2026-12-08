@@ -14,6 +14,8 @@ import KolakLoader from '@/components/common/KolakLoader'
 import toast from 'react-hot-toast'
 import { FaBed, FaSearch, FaNotesMedical, FaHeartbeat, FaCheckCircle, FaExclamationTriangle, FaCoins, FaClock, FaTh, FaPills } from 'react-icons/fa'
 
+const normalizeFloor = (floor) => String(floor || 'Main Wing').trim().toLowerCase()
+
 const AdmittedList = () => {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -28,6 +30,29 @@ const AdmittedList = () => {
   const [confirmTarget, setConfirmTarget] = useState(null)
   const [availableWards, setAvailableWards] = useState([])
   const [allAdmissionsList, setAllAdmissionsList] = useState([])
+  const [selectedFloor, setSelectedFloor] = useState('')
+
+  const floorOptions = useMemo(() => {
+    const floors = new Map()
+    availableWards.forEach((ward) => {
+      const label = String(ward.floorLocation || '').trim() || 'Main Wing'
+      const key = normalizeFloor(label)
+      if (!floors.has(key)) floors.set(key, label)
+    })
+    return Array.from(floors, ([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  }, [availableWards])
+
+  const selectedFloorWards = useMemo(
+    () => availableWards.filter((ward) => normalizeFloor(ward.floorLocation) === selectedFloor),
+    [availableWards, selectedFloor]
+  )
+
+  useEffect(() => {
+    if (selectedFloor && !floorOptions.some((floor) => floor.key === selectedFloor)) {
+      setSelectedFloor('')
+    }
+  }, [floorOptions, selectedFloor])
 
   const loadData = async () => {
     try {
@@ -45,6 +70,12 @@ const AdmittedList = () => {
       const rawWards = wardsRes.status === 'fulfilled' ? (wardsRes.value?.data ?? wardsRes.value ?? []) : []
       const wardList = Array.isArray(rawWards) ? rawWards : (rawWards?.wards ?? [])
       const wardMap = new Map(wardList.map(w => [String(w._id || w.id), w.name]))
+      const wardFloorMap = new Map()
+      wardList.forEach((ward) => {
+        const floorKey = normalizeFloor(ward.floorLocation)
+        const keys = [ward._id, ward.id, ward.name]
+        keys.filter(Boolean).forEach((key) => wardFloorMap.set(String(key).trim().toLowerCase(), floorKey))
+      })
 
       const allAdmissions = admissionsRes.status === 'fulfilled'
         ? (() => {
@@ -135,6 +166,10 @@ const AdmittedList = () => {
         const resolvedWard = isConfirmedByNurse
           ? (wardMap.get(rawWardKey) || admission.wardName || (rawWardKey && !rawWardKey.includes('-') ? rawWardKey : null) || '')
           : ''
+        const floorKey =
+          wardFloorMap.get(String(admission.wardId || '').trim().toLowerCase()) ||
+          wardFloorMap.get(String(admission.wardName || admission.ward || '').trim().toLowerCase()) ||
+          ''
         const finalBed = isConfirmedByNurse ? cleanBed : ''
 
         // Resolve linked billing & payment info for admission
@@ -256,6 +291,7 @@ const AdmittedList = () => {
           displayId,
           name: `${source?.firstName || ''} ${source?.lastName || ''}`.trim() || 'Unknown',
           ward: resolvedWard,
+          floorKey,
           bedNumber: finalBed,
           isConfirmed: isConfirmedByNurse,
           admittedAt: admission.confirmedAt || admission.admittedAt || admission.createdAt,
@@ -292,7 +328,11 @@ const AdmittedList = () => {
 
   useEffect(() => { loadData() }, [])
 
-  const list = activeTab === 'pending' ? pending : admitted
+  const floorAdmitted = useMemo(
+    () => admitted.filter((item) => item.floorKey === selectedFloor),
+    [admitted, selectedFloor]
+  )
+  const list = activeTab === 'pending' ? pending : floorAdmitted
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -311,7 +351,7 @@ const AdmittedList = () => {
     return filtered.slice(start, start + itemsPerPage)
   }, [filtered, currentPage])
 
-  useEffect(() => { setCurrentPage(1) }, [activeTab, search])
+  useEffect(() => { setCurrentPage(1) }, [activeTab, search, selectedFloor])
 
   const openAdmission = (item, targetTab) => {
     navigate(`/dashboard/nurse/admitted/${item.patientId}`, {
@@ -374,10 +414,35 @@ const AdmittedList = () => {
                   </div>
                 </div>
               </div>
-
-            
             </div>
 
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-base-100 p-4 rounded-2xl border border-base-200 shadow-sm">
+              <div>
+                <label htmlFor="nurse-floor-filter" className="text-sm font-bold text-base-content">
+                  Select floor
+                </label>
+                <p className="text-xs text-base-content/60">
+                  Patient lists and medication doses are limited to the selected floor.
+                </p>
+              </div>
+              <select
+                id="nurse-floor-filter"
+                value={selectedFloor}
+                onChange={(event) => {
+                  setSelectedFloor(event.target.value)
+                  setSearch('')
+                }}
+                className="select select-bordered w-full sm:max-w-xs sm:ml-auto"
+              >
+                <option value="">Choose a floor to continue</option>
+                {floorOptions.map((floor) => (
+                  <option key={floor.key} value={floor.key}>{floor.label}</option>
+                ))}
+              </select>
+            </div>
+
+            {selectedFloor ? (
+            <>
             {/* Segmented Filter Pills & Search */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-base-100 p-2.5 sm:p-3 rounded-2xl border border-base-200 shadow-sm">
               <div className="inline-flex p-1 bg-base-200 rounded-xl gap-1 w-full sm:w-auto overflow-x-auto">
@@ -390,7 +455,7 @@ const AdmittedList = () => {
                   }`}
                 >
                   <FaBed className="w-3.5 h-3.5" />
-                  Currently Admitted ({admitted.length})
+                  Currently Admitted ({floorAdmitted.length})
                 </button>
                 <button
                   onClick={() => setActiveTab('pending')}
@@ -439,10 +504,14 @@ const AdmittedList = () => {
             </div>
 
             {activeTab === 'bed-board' ? (
-              <WardBedBoard userRole="nurse" />
+              <WardBedBoard
+                userRole="nurse"
+                floorWardIds={selectedFloorWards.map((ward) => ward.id || ward._id).filter(Boolean)}
+              />
             ) : activeTab === 'medication-schedule' ? (
               <MedicationDoseScheduleTab
                 userRole="nurse"
+                wardIds={selectedFloorWards.map((ward) => ward.id || ward._id).filter(Boolean)}
                 onNavigateToAdmission={(item) => openAdmission(item)}
               />
             ) : (
@@ -674,6 +743,16 @@ const AdmittedList = () => {
               </div>
             )}
             </>
+            )}
+            </>
+            ) : (
+              <div className="rounded-2xl border border-dashed border-base-300 bg-base-100 p-10 text-center">
+                <FaBed className="w-10 h-10 mx-auto text-base-content/20 mb-3" />
+                <h2 className="font-bold text-base-content">Choose a floor to view ward activity</h2>
+                <p className="text-sm text-base-content/60 mt-1">
+                  Pending admissions will remain available across all floors after you select one.
+                </p>
+              </div>
             )}
           </section>
 
