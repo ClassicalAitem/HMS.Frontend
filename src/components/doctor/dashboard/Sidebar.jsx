@@ -68,15 +68,6 @@ const Sidebar = ({ onCloseSidebar }) => {
       active: isAdmittedActive,
     },
     {
-      icon: FaUsers,
-      label: "Patients",
-      path: "/dashboard/doctor/patientshistory",
-      active:
-        (!fromIncoming && location.pathname.startsWith("/dashboard/doctor/antenatal-records")) ||
-        location.pathname === "/dashboard/doctor/patientshistory" ||
-        location.pathname.startsWith("/dashboard/doctor/patient"),
-    },
-    {
       icon: FaVials,
       label: "Lab results",
       path: "/dashboard/doctor/lab-results",

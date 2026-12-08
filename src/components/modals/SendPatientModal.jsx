@@ -75,6 +75,7 @@ const SendPatientModal = ({
   patient = null,
   currentStatus = '',
   onUpdated,
+  buttonLabel = null,
   allowedRoles = ['nurse', 'doctor', 'medical-director', 'pharmacist', 'medical-laboratory', 'labtechnician', 'cashier', 'hmo' , 'sonographer', 'radiologist'],
   containerClass = 'flex gap-2 flex-nowrap overflow-x-auto',
   buttonClassName = 'btn btn-primary m-3 flex items-center gap-2',
@@ -423,7 +424,7 @@ const lockedSubject = useMemo(() => {
       <div className={containerClass}>
         <button className={buttonClassName} onClick={open} disabled={isSending}>
           {isSending && !isOpen && <span className="loading loading-spinner loading-sm" />}
-          {lockedSubject ? `Send ${lockedSubject.label}` : 'Send Patient'}
+          {buttonLabel || (lockedSubject ? `Send ${lockedSubject.label}` : 'Send Patient')}
         </button>
       </div>
 
