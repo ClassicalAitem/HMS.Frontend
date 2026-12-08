@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAppSelector } from "@/store/hooks";
 import chatAPI from "@/services/api/chatAPI";
 import { getSocket } from "@/services/socket";
@@ -153,6 +154,8 @@ const getConvInitial = (conv) => {
 };
 
 export const MessagesPage = () => {
+  const [searchParams] = useSearchParams();
+  const requestedConversationId = searchParams.get("conversationId");
   const { user } = useAppSelector((state) => state.auth);
   const currentUserId = user?.id || user?._id;
   const rawUserRole = String(user?.role || user?.accountType || "").toLowerCase().trim();
@@ -200,9 +203,6 @@ export const MessagesPage = () => {
       const list = res?.data || [];
       const sanitized = isManagementRole ? list.filter((c) => c.type !== "direct") : list;
       setConversations(sanitized);
-      if (!selectedConv && sanitized.length > 0) {
-        handleSelectConversation(sanitized[0]);
-      }
     } catch (err) {
       console.error("Failed to load conversations:", err);
     } finally {
@@ -214,7 +214,7 @@ export const MessagesPage = () => {
     loadConversations();
   }, []);
 
-  const loadMessages = async (convId) => {
+  const loadMessages = useCallback(async (convId) => {
     setLoadingMessages(true);
     try {
       const res = await chatAPI.getMessages(convId);
@@ -231,9 +231,9 @@ export const MessagesPage = () => {
     } finally {
       setLoadingMessages(false);
     }
-  };
+  }, []);
 
-  const handleSelectConversation = (conv) => {
+  const handleSelectConversation = useCallback((conv) => {
     setSelectedConv(conv);
     setReplyingTo(null);
     setEditingMessage(null);
@@ -241,7 +241,15 @@ export const MessagesPage = () => {
     setShowSearchChat(false);
     setChatSearchQuery("");
     loadMessages(conv.id);
-  };
+  }, [loadMessages]);
+
+  useEffect(() => {
+    if (selectedConv || conversations.length === 0) return;
+    const requestedConversation = conversations.find(
+      (conversation) => conversation.id === requestedConversationId
+    );
+    handleSelectConversation(requestedConversation || conversations[0]);
+  }, [conversations, selectedConv, requestedConversationId, handleSelectConversation]);
 
   useEffect(() => {
     if (selectedConv) {

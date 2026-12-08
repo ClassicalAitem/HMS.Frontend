@@ -12,6 +12,7 @@ import GlobalShortcutManager from './components/common/GlobalShortcutManager';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { NurseMedicationAlertManager } from './components/nurse';
 import { ProfileCompletionModal } from './components/modals';
+import SupportFloatingButton from './components/ticket/SupportFloatingButton';
 import { initDiagnosticsCollector } from './utils/diagnostics';
 
 function App() {
@@ -33,6 +34,7 @@ function App() {
                 <ErrorBoundary>
                   <AppRoutes />
                 </ErrorBoundary>
+                <SupportFloatingButton />
                 <Toaster
                   position="top-right"
                   gutter={8}

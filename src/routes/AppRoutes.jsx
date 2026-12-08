@@ -11,6 +11,8 @@ import ErrorBoundary from "@/components/common/ErrorBoundary";
 
 const UserProfile = lazy(() => import("@/pages/profile/UserProfile"));
 const MessagesPage = lazy(() => import("@/pages/messages/MessagesPage"));
+const TicketListPage = lazy(() => import("@/pages/tickets/TicketListPage"));
+const TicketDetailPage = lazy(() => import("@/pages/tickets/TicketDetailPage"));
 
 const SystemLogsPage = lazy(() => import("@/pages/developer/SystemLogsPage"));
 const SystemHealthPage = lazy(() => import("@/pages/developer/SystemHealthPage"));
@@ -299,6 +301,16 @@ const AppRoutes = () => {
               <MessagesPage />
             </ErrorBoundary>
           </RoleBasedLayout>
+        </ProtectedRoute>
+      } />
+      <Route path="/tickets" element={
+        <ProtectedRoute>
+          <TicketListPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/tickets/:id" element={
+        <ProtectedRoute>
+          <TicketDetailPage />
         </ProtectedRoute>
       } />
 

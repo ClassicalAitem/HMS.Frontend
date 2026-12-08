@@ -1,49 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAppSelector } from '@/store/hooks';
 import {
   FaLifeRing,
-  FaTicketAlt,
   FaPlus,
   FaListUl,
   FaTimes,
+  FaComments,
+  FaSpinner,
 } from 'react-icons/fa';
 import QuickReportModal from './QuickReportModal';
-import { getTicketStats } from '@/services/api/ticketAPI';
+import chatAPI from '@/services/api/chatAPI';
+import toast from 'react-hot-toast';
 
 const SupportFloatingButton = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isAuthenticated, user } = useAppSelector((state) => state.auth);
+  const { isAuthenticated } = useAppSelector((state) => state.auth);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [openCount, setOpenCount] = useState(0);
-
-  // Fetch quick ticket stats
-  useEffect(() => {
-    if (!isAuthenticated) return;
-
-    let isMounted = true;
-    const fetchStats = async () => {
-      try {
-        const res = await getTicketStats();
-        if (res?.data && isMounted) {
-          setOpenCount(res.data.open || 0);
-        }
-      } catch (err) {
-        // Silently catch stats error
-      }
-    };
-
-    fetchStats();
-    const interval = setInterval(fetchStats, 60000); // refresh every minute
-
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, [isAuthenticated]);
+  const [isOpeningSupportChat, setIsOpeningSupportChat] = useState(false);
 
   // Don't display on auth pages (login, forgot-password)
   const isAuthPage =
@@ -55,13 +32,38 @@ const SupportFloatingButton = () => {
     return null;
   }
 
+  const handleOpenSupportChat = async () => {
+    setIsOpeningSupportChat(true);
+    try {
+      const response = await chatAPI.getOrCreateSupportConversation();
+      const conversation = response?.data;
+      if (!conversation?.id) {
+        throw new Error('Could not open developer support chat');
+      }
+      setIsMenuOpen(false);
+      if (conversation.supportRoute === 'administrators') {
+        toast('Developer Support is not configured; your chat is routed to hospital administrators.');
+      }
+      navigate(`/messages?conversationId=${encodeURIComponent(conversation.id)}`);
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message ||
+          error?.response?.data?.error ||
+          error?.message ||
+          'Could not open developer support chat'
+      );
+    } finally {
+      setIsOpeningSupportChat(false);
+    }
+  };
+
   return (
     <>
-      <div className="fixed bottom-5 right-5 z-[80] flex flex-col items-end gap-2 group">
+      <div className="fixed bottom-5 right-5 z-[80] flex flex-col items-end gap-2 group pointer-events-none">
         
         {/* Expanded mini-menu */}
         {isMenuOpen && (
-          <div className="flex flex-col items-end gap-2 mb-1 animate-fadeIn">
+          <div className="flex flex-col items-end gap-2 mb-1 animate-fadeIn pointer-events-auto">
             <button
               onClick={() => {
                 setIsMenuOpen(false);
@@ -71,11 +73,19 @@ const SupportFloatingButton = () => {
             >
               <FaListUl className="w-3.5 h-3.5 text-primary" />
               <span>Support & Tickets Hub</span>
-              {openCount > 0 && (
-                <span className="badge badge-warning badge-xs px-1.5 py-0.5 text-[10px] font-bold">
-                  {openCount} open
-                </span>
+            </button>
+
+            <button
+              onClick={handleOpenSupportChat}
+              disabled={isOpeningSupportChat}
+              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-base-100 text-base-content border border-base-200 shadow-lg hover:bg-base-200 transition-all text-xs font-semibold disabled:opacity-60"
+            >
+              {isOpeningSupportChat ? (
+                <FaSpinner className="w-3.5 h-3.5 animate-spin text-primary" />
+              ) : (
+                <FaComments className="w-3.5 h-3.5 text-primary" />
               )}
+              <span>{isOpeningSupportChat ? 'Opening support chat...' : 'Chat with Developer Support'}</span>
             </button>
 
             <button
@@ -92,7 +102,7 @@ const SupportFloatingButton = () => {
         )}
 
         {/* Floating Trigger Button */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 pointer-events-auto">
           {/* Quick hover pill */}
           <span className="hidden sm:inline-block px-2.5 py-1 rounded-lg bg-base-100 border border-base-200 text-xs font-medium text-base-content shadow-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
             Report Issue / Tickets
@@ -110,12 +120,6 @@ const SupportFloatingButton = () => {
               <FaLifeRing className="w-5 h-5 animate-pulse" />
             )}
 
-            {/* Notification Badge if open tickets */}
-            {openCount > 0 && !isMenuOpen && (
-              <span className="absolute -top-1 -right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-error text-[10px] font-black text-white shadow-xs">
-                {openCount > 9 ? '9+' : openCount}
-              </span>
-            )}
           </button>
         </div>
 
@@ -125,12 +129,6 @@ const SupportFloatingButton = () => {
       <QuickReportModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
-        onSuccess={() => {
-          // Refresh stats
-          getTicketStats().then((res) => {
-            if (res?.data) setOpenCount(res.data.open || 0);
-          }).catch(() => {});
-        }}
       />
     </>
   );
