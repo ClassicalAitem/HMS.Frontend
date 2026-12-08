@@ -1302,12 +1302,12 @@ const dependant = isDependant
             </div>
           )}
 
-          {!hasAntenatalCard && (
           <div id="chart-tab-consultations" className="scroll-mt-36">
             <MedicalHistoryTable
               rows={consultationRows}
               loading={loading}
               addDisabled={antenatalLoading || !!activePostnatalRecord}
+              hideAdd={hasAntenatalCard}
             onAdd={() => navigate(
               `/dashboard/doctor/medical-history/${patientId}/add`,
               {
@@ -1346,7 +1346,6 @@ const dependant = isDependant
             )}
             />
           </div>
-          )}
 
           <VitalsHistoryTable 
             sortedVitals={enrichedVitals} 
