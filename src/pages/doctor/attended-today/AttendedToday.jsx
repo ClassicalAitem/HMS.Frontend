@@ -24,6 +24,14 @@ const isToday = (dateValue) => {
   );
 };
 
+const getTodayRange = () => {
+  const now = new Date();
+  return {
+    startAt: new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString(),
+    endAt: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString(),
+  };
+};
+
 // Works for both consultation and antenatal record shapes
 const getRecordDoctorId = (r) => {
   const lastEdit = Array.isArray(r?.editHistory)
@@ -125,25 +133,44 @@ const AttendedToday = () => {
       try {
         setLoading(true);
 
+        const { startAt, endAt } = getTodayRange();
         const [consultRes, antenatalRes] = await Promise.allSettled([
-          getConsultations(),
-          getAllAnteNatalRecords(),
+          getConsultations({ createdAtFrom: startAt, createdAtTo: endAt }),
+          getAllAnteNatalRecords({
+            recordCreatedAtFrom: startAt,
+            recordCreatedAtTo: endAt,
+          }),
         ]);
 
         const consultations = consultRes.status === "fulfilled"
           ? (() => {
               const raw = consultRes.value?.data ?? consultRes.value ?? [];
-              return Array.isArray(raw) ? raw : raw?.data ?? [];
+              const records = Array.isArray(raw) ? raw : raw?.data ?? [];
+              return records.filter((record) => isToday(record?.createdAt));
             })()
           : [];
 
         const antenatalRecords = antenatalRes.status === "fulfilled"
           ? (() => {
               const raw = antenatalRes.value?.data ?? antenatalRes.value ?? [];
-              if (Array.isArray(raw)) return raw;
-              if (Array.isArray(raw?.anteNatalRecords)) return raw.anteNatalRecords;
-              if (Array.isArray(raw?.data)) return raw.data;
-              return [];
+              const wrappers = Array.isArray(raw)
+                ? raw
+                : Array.isArray(raw?.data)
+                  ? raw.data
+                  : raw?.anteNatalRecords
+                    ? [raw]
+                    : [];
+              return wrappers
+                .flatMap((wrapper) =>
+                  Array.isArray(wrapper?.anteNatalRecords)
+                    ? wrapper.anteNatalRecords.map((record) => ({
+                        ...record,
+                        patientId: record.patientId || wrapper.patientId,
+                        patient: record.patient || wrapper.patient,
+                      }))
+                    : [wrapper]
+                )
+                .filter((record) => isToday(record?.createdAt));
             })()
           : [];
 
@@ -171,7 +198,6 @@ const AttendedToday = () => {
 
         // Normalize both into a common event shape
         const consultEvents = consultations
-          .filter((c) => isToday(c?.createdAt))
           .map((c) => ({
             source: "Consultation",
             patientId: typeof c.patientId === 'object' ? (c.patientId?.id || c.patientId?._id) : c.patientId,
@@ -184,7 +210,6 @@ const AttendedToday = () => {
           }));
 
         const antenatalEvents = antenatalRecords
-          .filter((r) => isToday(r?.createdAt))
           .map((r) => ({
             source: "Antenatal",
             patientId: typeof r.patientId === 'object' ? (r.patientId?.id || r.patientId?._id) : r.patientId,

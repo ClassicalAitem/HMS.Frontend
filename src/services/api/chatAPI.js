@@ -1,6 +1,11 @@
 import apiClient from "./apiClient";
 
 export const chatAPI = {
+  getOrCreateSupportConversation: async () => {
+    const res = await apiClient.post("/chat/support/conversation");
+    return res.data;
+  },
+
   getConversations: async () => {
     const res = await apiClient.get("/chat/conversations");
     return res.data;

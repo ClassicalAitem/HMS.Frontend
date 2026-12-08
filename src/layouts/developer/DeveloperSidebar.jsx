@@ -7,6 +7,7 @@ import {
   FaCode,
   FaShieldAlt,
   FaExternalLinkAlt,
+  FaTicketAlt,
 } from 'react-icons/fa';
 import { LogoutModal } from '@/components/modals';
 import { useAppSelector } from '@/store/hooks';
@@ -34,6 +35,12 @@ const DeveloperSidebar = ({ onCloseSidebar }) => {
       label: 'System & API Health',
       path: '/developer/health',
       active: location.pathname === '/developer/health',
+    },
+    {
+      icon: FaTicketAlt,
+      label: 'Support Tickets',
+      path: '/tickets',
+      active: location.pathname.startsWith('/tickets'),
     },
     {
       icon: FaShieldAlt,
