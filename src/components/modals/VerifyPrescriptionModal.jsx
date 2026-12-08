@@ -140,7 +140,7 @@ const VerifyPrescriptionModal = ({
           <div>
             <h3 className="text-lg font-bold text-base-content">Verify & Edit Prescription</h3>
             <p className="text-xs text-base-content/60">
-              Confirm medication availability, dosage, dispense quantity, and inventory-aligned price before sending to cashier.
+              Confirm medication availability and dispense price before sending to cashier. Prescribed dosage, frequency, and duration cannot be changed.
             </p>
           </div>
           <button
@@ -206,27 +206,27 @@ const VerifyPrescriptionModal = ({
                     <label className="text-xs text-base-content/70 block mb-1">Dosage</label>
                     <input
                       type="text"
-                      className="input input-bordered input-sm w-full"
+                      className="input input-bordered input-sm w-full bg-base-200"
                       value={r.dosage}
-                      onChange={(e) => updateRow(idx, { dosage: e.target.value })}
+                      readOnly
                     />
                   </div>
                   <div>
                     <label className="text-xs text-base-content/70 block mb-1">Frequency</label>
                     <input
                       type="text"
-                      className="input input-bordered input-sm w-full"
+                      className="input input-bordered input-sm w-full bg-base-200"
                       value={r.frequency}
-                      onChange={(e) => updateRow(idx, { frequency: e.target.value })}
+                      readOnly
                     />
                   </div>
                   <div>
                     <label className="text-xs text-base-content/70 block mb-1">Duration</label>
                     <input
                       type="text"
-                      className="input input-bordered input-sm w-full"
+                      className="input input-bordered input-sm w-full bg-base-200"
                       value={r.duration}
-                      onChange={(e) => updateRow(idx, { duration: e.target.value })}
+                      readOnly
                     />
                   </div>
                   <div>

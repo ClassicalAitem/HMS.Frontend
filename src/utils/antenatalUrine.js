@@ -36,8 +36,8 @@ export const formatAntenatalUrine = ({
 
   return [
     other,
-    protein && `Protein - ${protein}`,
-    sugar && `Sugar - ${sugar}`,
+    protein && `Protein : ${protein}`,
+    sugar && `Sugar : ${sugar}`,
   ]
     .filter(Boolean)
     .join('; ');
