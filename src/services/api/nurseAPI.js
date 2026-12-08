@@ -4,8 +4,12 @@ import {
   getTreatmentConsumables,
 } from './dispensesAPI'
 
-export const getAdmissionMedicationAlerts = async () => {
-  const response = await apiClient.get('/nurse/admission-medication-alerts', { skipErrorToast: true })
+export const getAdmissionMedicationAlerts = async (wardIds = []) => {
+  const params = wardIds.length ? { wardIds: wardIds.join(',') } : {}
+  const response = await apiClient.get('/nurse/admission-medication-alerts', {
+    params,
+    skipErrorToast: true,
+  })
   return response.data?.data ?? response.data ?? response
 }
 
