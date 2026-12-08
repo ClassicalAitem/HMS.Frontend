@@ -8,6 +8,7 @@ import { getConsultations } from "@/services/api/consultationAPI";
 import { getAllAnteNatalRecords } from "@/services/api/anteNatalAPI";
 import { getPatientById } from "@/services/api/patientsAPI";
 import { getDependantById } from "@/services/api/dependantAPI";
+import { usersAPI } from "@/services/api/usersAPI";
 import { useAppSelector } from "@/store/hooks";
 import { formatNigeriaTime } from "@/utils/formatDateTimeUtils";
 import { DoctorLayout } from "@/components/doctor/doctor";
@@ -24,10 +25,30 @@ const isToday = (dateValue) => {
 };
 
 // Works for both consultation and antenatal record shapes
-const getRecordDoctorId = (r) =>
-  r?.doctorId && typeof r.doctorId === "object"
-    ? r.doctorId.id || r.doctorId._id
-    : r?.doctorId || r?.doctor?.id || r?.doctor?._id || r?.createdBy?.id || r?.createdBy?._id;
+const getRecordDoctorId = (r) => {
+  const lastEdit = Array.isArray(r?.editHistory)
+    ? r.editHistory[r.editHistory.length - 1]
+    : null;
+  const candidates = [
+    r?.updatedById,
+    lastEdit?.editedById,
+    r?.createdById,
+    r?.doctorId,
+    r?.doctor,
+    r?.creator,
+    r?.createdBy,
+  ];
+
+  for (const candidate of candidates) {
+    const id =
+      typeof candidate === "string"
+        ? candidate
+        : candidate?.id || candidate?._id;
+    if (typeof id === "string" && id.trim()) return id;
+  }
+
+  return null;
+};
 
 const getPersonDisplayName = (person) => {
   if (!person) return "";
@@ -51,17 +72,24 @@ const getPersonDisplayName = (person) => {
 };
 
 const getRecordDoctorName = (r) => {
-  if (!r) return "Unknown";
+  if (!r) return "";
 
   const candidates = [
+    r.updatedByName,
+    r.editHistory?.[r.editHistory.length - 1]?.editedByName,
+    r.createdByName,
     r.doctorName,
-    r.doctor,
-    r.doctorId,
-    r.createdBy,
-    r.createdByUser,
-    r.user,
-    r.provider,
-    r.attendingDoctor,
+    ...[
+      r.updater,
+      r.creator,
+      r.doctor,
+      r.createdBy,
+      r.createdByUser,
+      r.user,
+      r.provider,
+      r.attendingDoctor,
+      r.doctorId,
+    ].filter((candidate) => candidate && typeof candidate === "object"),
   ];
 
   for (const candidate of candidates) {
@@ -69,7 +97,7 @@ const getRecordDoctorName = (r) => {
     if (name) return name;
   }
 
-  return "Unknown";
+  return "";
 };
 
 const AttendedToday = () => {
@@ -119,6 +147,28 @@ const AttendedToday = () => {
             })()
           : [];
 
+        const records = [...consultations, ...antenatalRecords];
+        const doctorIds = [
+          ...new Set(
+            records
+              .filter((record) => !getRecordDoctorName(record))
+              .map(getRecordDoctorId)
+              .filter(Boolean)
+          ),
+        ];
+        const doctorLookups = await Promise.allSettled(
+          doctorIds.map((id) => usersAPI.getUserById(id))
+        );
+        const doctorNamesById = {};
+        doctorLookups.forEach((result, index) => {
+          if (result.status !== "fulfilled") return;
+          const response = result.value;
+          const doctor =
+            response?.data?.data ?? response?.data ?? response;
+          const name = getPersonDisplayName(doctor);
+          if (name) doctorNamesById[doctorIds[index]] = name;
+        });
+
         // Normalize both into a common event shape
         const consultEvents = consultations
           .filter((c) => isToday(c?.createdAt))
@@ -130,7 +180,7 @@ const AttendedToday = () => {
             dependant: c.dependant || (typeof c.dependantId === 'object' ? c.dependantId : null),
             createdAt: c.createdAt,
             diagnosis: c?.diagnosis || "—",
-            doctorName: getRecordDoctorName(c)
+            doctorName: getRecordDoctorName(c) || doctorNamesById[getRecordDoctorId(c)] || "Unknown Doctor"
           }));
 
         const antenatalEvents = antenatalRecords
@@ -143,7 +193,7 @@ const AttendedToday = () => {
             dependant: r.dependant || (typeof r.dependantId === 'object' ? r.dependantId : null),
             createdAt: r.createdAt,
             diagnosis: "Antenatal visit",
-            doctorName: getRecordDoctorName(r)
+            doctorName: getRecordDoctorName(r) || doctorNamesById[getRecordDoctorId(r)] || "Unknown Doctor"
           }));
 
         const allEvents = [...consultEvents, ...antenatalEvents];
