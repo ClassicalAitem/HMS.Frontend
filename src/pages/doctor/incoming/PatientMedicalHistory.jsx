@@ -1137,11 +1137,12 @@ const dependant = isDependant
                 defaultDependantId={dependantId}
                 defaultDependantLabel={summarySubject?.fullName}
                 lockSubject
+                buttonLabel="Send Patient"
                  onUpdated={() => {
                   refreshQueueCount();
                   navigate('/dashboard/doctor');
                 }}
-                allowedRoles={['nurse', 'medical-director', 'cashier', 'hmo']}
+                allowedRoles={['nurse', 'pharmacist', 'cashier', 'hmo']}
               />
              
             </div>

@@ -68,21 +68,8 @@ const Sidebar = ({ onCloseSidebar }) => {
       path: "/dashboard/nurse/admitted",
       active: isAdmittedActive,
     },
-    {
-      icon: FiUser,
-      label: "Patients",
-      path: "/dashboard/nurse/patient",
-      active: !fromIncoming && (
-        location.pathname.startsWith("/dashboard/nurse/patient") ||
-        location.pathname.startsWith("/dashboard/nurse/antenatal-records")
-      ),
-    },
-    {
-      icon: IoReceiptOutline,
-      label: "Payment Records",
-      path: "/dashboard/nurse/payment-records",
-      active: location.pathname.startsWith("/dashboard/nurse/payment-records"),
-    },
+   
+   
     {
       icon: FaVials,
       label: "Lab Results",

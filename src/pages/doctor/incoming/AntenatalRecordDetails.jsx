@@ -13,12 +13,7 @@ import { deleteInvestigation, updateInvestigation } from "@/services/api/investi
 import toast from "react-hot-toast";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
 import OrderInvestigationModalAntenatal from "./modals/OrderInvestigationModalAntenatal";
-import CreateBillModal from "@/components/modals/CreateBillModal";
-import { SendToHmoModal } from "@/components/modals";
-import { getInventories } from "@/services/api/inventoryAPI";
-import { getServiceCharges } from "@/services/api/serviceChargesAPI";
-import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
-import { calculateDispenseQuantity, calculatePrescriptionLine } from "@/utils/prescriptionsCalculator";
+import SendPatientModal from "@/components/modals/SendPatientModal";
 import { getLabResults } from "@/services/api/labResultsAPI";
 import { LabResultDetailsModal } from "@/components/modals";
 import { DoctorLayout } from "@/components/doctor/doctor";
@@ -54,11 +49,6 @@ const AntenatalRecordDetails = () => {
   const [editingLab, setEditingLab] = useState(null);
   const [fullDependantRecord, setFullDependantRecord] = useState(null);
   const [selectedDependantId, setSelectedDependantId] = useState(incomingDependantId || "");
-  const [inventoryData, setInventoryData] = useState([]);
-  const [serviceCharges, setServiceCharges] = useState([]);
-  const [billDefaults, setBillDefaults] = useState([]);
-  const [isBillModalOpen, setIsBillModalOpen] = useState(false);
-  const [isSendToHmoModalOpen, setIsSendToHmoModalOpen] = useState(false);
   const [labResults, setLabResults] = useState([]);
   const [selectedLabResultForModal, setSelectedLabResultForModal] = useState(null);
   const [isLabResultModalOpen, setIsLabResultModalOpen] = useState(false);
@@ -235,17 +225,6 @@ const AntenatalRecordDetails = () => {
     const role = record.updatedByRole || record.updater?.accountType || record.createdByRole || 'doctor';
     const name = record.updatedByName || (record.updater ? getDoctorDisplayName(record.updater) : null) || 'Staff';
     return { name, role, date: record.updatedAt };
-  };
-
-  const getRecordDoctorName = (record) => {
-    if (!record) return "Unknown Staff";
-    if (record.createdByName) return record.createdByName;
-    if (record.doctorName) return record.doctorName;
-    const resolvedName = getDoctorDisplayName(record.doctor || record.createdBy);
-    if (resolvedName) return resolvedName;
-    const doctorId = getDoctorId(record);
-    if (doctorId) return doctorNameById[doctorId] || "Unknown Staff";
-    return "Unknown Staff";
   };
 
   const loadDoctorNames = useCallback(async (doctorIds = []) => {
@@ -554,105 +533,6 @@ const handleOrderCreated = () => {
   }
 };
 
-  useEffect(() => {
-    let mounted = true;
-    const loadBillingData = async () => {
-      const [inventoryResult, chargesResult] = await Promise.allSettled([
-        getInventories(),
-        getServiceCharges(),
-      ]);
-      if (!mounted) return;
-      if (inventoryResult.status === 'fulfilled') {
-        const raw = inventoryResult.value?.data ?? inventoryResult.value ?? [];
-        setInventoryData(Array.isArray(raw) ? raw : raw?.data ?? []);
-      }
-      if (chargesResult.status === 'fulfilled') {
-        const raw = chargesResult.value?.data ?? chargesResult.value ?? [];
-        setServiceCharges(Array.isArray(raw) ? raw : raw?.data ?? []);
-      }
-    };
-    loadBillingData();
-    return () => { mounted = false; };
-  }, []);
-
-  const getInventoryMatch = (medication) => {
-    if (medication?.inventoryId) {
-      const match = inventoryData.find((item) => (item._id || item.id) === medication.inventoryId);
-      if (match) return match;
-    }
-    const name = String(medication?.drugName || '').toLowerCase();
-    return name
-      ? inventoryData.find((item) => String(item?.name || '').toLowerCase().includes(name))
-      : null;
-  };
-
-  const getBillItems = () => {
-    const labItems = labRequests
-      .filter((lab) => !lab.isBilled && !lab.billId && String(lab.status || '').toLowerCase() !== 'cancelled')
-      .flatMap((lab) => (Array.isArray(lab.tests) ? lab.tests : []).map((test) => {
-        const name = typeof test === 'string' ? test : test?.name || test?.code || 'Lab Test';
-        const isRadiology = String(lab.type || '').toLowerCase() === 'radiology';
-        const resolved = resolveServiceCharge(serviceCharges, {
-          name,
-          id: test?.serviceChargeId || lab.serviceChargeId,
-          category: lab.type,
-          price: test?.price,
-          isCustom: Boolean(test?.isCustom),
-        });
-        return {
-          serviceChargeId: test?.serviceChargeId || lab.serviceChargeId || resolved.serviceChargeId || '',
-          code: isRadiology ? 'RAD' : 'LAB',
-          description: name,
-          quantity: 1,
-          price: resolved.price,
-          investigationId: lab._id || lab.id,
-          isCustom: Boolean(test?.isCustom),
-        };
-      }));
-    const prescriptionItems = prescriptions
-      .filter((prescription) => !prescription.isBilled && !prescription.billId)
-      .flatMap((prescription) => (Array.isArray(prescription.medications) ? prescription.medications : []).map((medication) => {
-        const inventory = getInventoryMatch(medication);
-        const unavailable = medication.availability === 'unavailable';
-
-        const line = !unavailable && inventory
-          ? calculatePrescriptionLine({
-              medicationType: medication.medicationType,
-              dosageAmount: medication.dosageAmount,
-              dosageUnit: medication.dosageUnit,
-              frequency: medication.frequency,
-              duration: medication.duration,
-              inventory,
-            })
-          : null;
-
-        const billedQuantity = line?.billedQuantity ?? medication.billedQuantity ?? medication.prescribedQuantity ?? 1;
-        const unitPrice = line?.unitPrice ?? medication.unitPrice ?? 0;
-        const lineTotal = line?.lineTotal ?? medication.lineTotal ?? (Number(billedQuantity) * Number(unitPrice));
-
-        return {
-          serviceChargeId: medication.serviceChargeId || prescription.serviceChargeId || '',
-          code: 'PRESCRIPTION',
-          description: `${medication.drugName || 'Medication'} (${medication.dosage || ''})`,
-          quantity: unavailable ? 1 : Number(billedQuantity) || 1,
-          price: unavailable ? 0 : Number(unitPrice) || 0,
-          lineTotal: unavailable ? 0 : Number(lineTotal) || 0,
-          prescriptionId: prescription._id || prescription.id,
-        };
-      }));
-    return [...labItems, ...prescriptionItems];
-  };
-
-  const openBillModal = () => {
-    setBillDefaults(getBillItems());
-    setIsBillModalOpen(true);
-  };
-
-  const openHmoModal = () => {
-    setBillDefaults(getBillItems());
-    setIsSendToHmoModalOpen(true);
-  };
-
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
   const closeSidebar = () => setIsSidebarOpen(false);
 
@@ -730,24 +610,18 @@ const handleOrderCreated = () => {
                 <div className="card-body p-4 sm:p-6">
                   <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
                     <h3 className="card-title text-base sm:text-lg font-semibold text-base-content">Antenatal Records</h3>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        disabled={!selectedRecord}
-                        onClick={openBillModal}
-                      >
-                        Send to cashier
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        disabled={!selectedRecord}
-                        onClick={openHmoModal}
-                      >
-                        Send to HMO
-                      </button>
-                    </div>
+                    <SendPatientModal
+                      patientId={patientId}
+                      patient={patient}
+                      defaultDependantId={selectedRecord?.dependantId || dependantId}
+                      defaultDependantLabel={getDependantName(selectedRecord?.dependantId) || summarySubjectName}
+                      lockSubject
+                      buttonLabel="Send Patient"
+                      onUpdated={() => navigate('/dashboard/doctor')}
+                      allowedRoles={['nurse', 'pharmacist', 'cashier', 'hmo']}
+                      containerClass="flex justify-end"
+                      buttonClassName="btn btn-primary btn-sm"
+                    />
                   </div>
                   <div className="space-y-4">
                     {antenatalRecords.map((record, index) => {
@@ -1702,31 +1576,6 @@ const handleOrderCreated = () => {
         dependantId={selectedRecord?.dependantId || selectedRecord?.dependant?._id || selectedRecord?.dependant?.id}
         investigation={editingLab}
         onOrderCreated={handleOrderCreated}
-      />
-      <CreateBillModal
-        isOpen={isBillModalOpen}
-        onClose={() => setIsBillModalOpen(false)}
-        patientId={patientId}
-        dependantId={selectedRecord?.dependantId || dependantId}
-        defaultItems={billDefaults}
-        onSuccess={() => {
-          setIsBillModalOpen(false);
-          setBillDefaults([]);
-          setSelectedRecord((prev) => (prev ? { ...prev } : prev));
-        }}
-      />
-      <SendToHmoModal
-        isOpen={isSendToHmoModalOpen}
-        onClose={() => setIsSendToHmoModalOpen(false)}
-        patientId={patientId}
-        patientName={summarySubjectName}
-        dependantId={selectedRecord?.dependantId || dependantId}
-        doctorName={getRecordDoctorName(selectedRecord)}
-        consultationDate={selectedRecord?.createdAt ? formatNigeriaDate(selectedRecord.createdAt) : ''}
-        visitReason="Antenatal care"
-        diagnosis="Antenatal care"
-        defaultItems={billDefaults}
-        onSentSuccessfully={() => setIsSendToHmoModalOpen(false)}
       />
       <LabResultDetailsModal
         isOpen={isLabResultModalOpen}
