@@ -10,6 +10,7 @@ const MedicalHistoryTable = ({
   scopedToSingleSubject = false,
   loading = false,
   addDisabled = false,
+  hideAdd = false,
 }) => {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 2;
@@ -32,14 +33,16 @@ const MedicalHistoryTable = ({
         <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:justify-between sm:items-center">
           <h2 className="text-lg font-semibold text-base-content">Medical History</h2>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <button
-              className="btn btn-success btn-sm w-full sm:w-auto"
-              onClick={onAdd}
-              disabled={addDisabled}
-              title={addDisabled ? 'Use Add Post Natal during the active 41-day postnatal period' : undefined}
-            >
-              + Add New Consultation
-            </button>
+            {!hideAdd && (
+              <button
+                className="btn btn-success btn-sm w-full sm:w-auto"
+                onClick={onAdd}
+                disabled={addDisabled}
+                title={addDisabled ? 'Use Add Post Natal during the active 41-day postnatal period' : undefined}
+              >
+                + Add New Consultation
+              </button>
+            )}
             <button
               className="btn btn-outline btn-sm w-full sm:w-auto"
               onClick={typeof onViewAll === "function" ? onViewAll : undefined}
