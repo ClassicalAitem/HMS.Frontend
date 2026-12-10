@@ -15,8 +15,15 @@ import { getVitalsByPatient, normalizeVitalsResponse, getLatestVital } from "@/s
 import KolakLoader from "@/components/common/KolakLoader";
 import { IoIosCloseCircleOutline } from "react-icons/io";
 import { formatAntenatalUrine, parseAntenatalUrine } from "@/utils/antenatalUrine";
+import {
+  createAntenatalComplaint,
+  normalizeAntenatalComplaints,
+  serializeAntenatalComplaints,
+} from "@/utils/antenatalComplaints";
+import AntenatalComplaintsSection from "@/components/antenatal/AntenatalComplaintsSection";
 
 const emptyForm = (nurseName = "") => ({
+  complaints: [createAntenatalComplaint()],
   previousMedicalHistory: {
     heartDisease: '', yawsOrSyphilis: '', previousOperation: '',
     kidney: '', hypertension: '', others: ''
@@ -85,7 +92,7 @@ const NurseAntenatalForm = () => {
 
   const SectionHeader = ({ title, sectionKey }) => (
     <div
-      className="card-title text-base sm:text-lg font-semibold mb-4 flex items-center justify-between cursor-pointer select-none"
+      className="card-title text-lg sm:text-xl font-bold mb-4 pb-3 border-b border-base-200 flex items-center justify-between cursor-pointer select-none"
       onClick={() => toggleSection(sectionKey)}
     >
       <span>{title}</span>
@@ -167,6 +174,7 @@ const NurseAntenatalForm = () => {
     })();
 
     return {
+      complaints: normalizeAntenatalComplaints(backendData),
       previousMedicalHistory: {
         heartDisease: backendData.medicalHistories?.[0]?.heartDisease || '',
         yawsOrSyphilis: backendData.medicalHistories?.[0]?.yawnOrSyphilis || '',
@@ -325,6 +333,7 @@ const NurseAntenatalForm = () => {
       updatedById: authorId,
       updatedByName: authorName,
       updatedByRole: authorRole,
+      complaints: serializeAntenatalComplaints(fd.complaints),
       ...(selectedDependantId && { dependantId: selectedDependantId }),
       ...(selectedDependantId && selectedDependant && { dependant: selectedDependant }),
     };
@@ -436,6 +445,12 @@ const NurseAntenatalForm = () => {
   const updateMedical = (field, value) => setFormData(p => ({ ...p, previousMedicalHistory: { ...p.previousMedicalHistory, [field]: value } }));
   const updateFamily = (field, value) => setFormData(p => ({ ...p, familyHistory: { ...p.familyHistory, [field]: value } }));
   const updatePregnancy = (field, value) => { if (field === 'takenBy') return; setFormData(p => ({ ...p, presentPregnancy: { ...p.presentPregnancy, [field]: value } })); };
+  const updateComplaint = (idx, field, value) => setFormData(p => ({
+    ...p,
+    complaints: p.complaints.map((item, i) => i === idx ? { ...item, [field]: value } : item),
+  }));
+  const addComplaint = () => setFormData(p => ({ ...p, complaints: [...p.complaints, createAntenatalComplaint()] }));
+  const removeComplaint = (idx) => setFormData(p => ({ ...p, complaints: p.complaints.filter((_, i) => i !== idx) }));
   const updateRoutineTest = (field, value) => setFormData(p => ({ ...p, routineTest: { ...p.routineTest, [field]: value } }));
   const addObstetric = () => setFormData(p => ({ ...p, previousObstetricHistory: [...p.previousObstetricHistory, { date: '', durationOfPregnancy: '', birthWeight: '', complication: '', aliveOrDead: '', ageOfDeath: '', causeOfDeath: '' }] }));
   const updateObstetric = (idx, field, value) => setFormData(p => ({ ...p, previousObstetricHistory: p.previousObstetricHistory.map((item, i) => i === idx ? { ...item, [field]: value } : item) }));
@@ -502,13 +517,13 @@ const NurseAntenatalForm = () => {
     <NurseLayout>
       {loadingData && <KolakLoader fullscreen />}
 
-      <div className="space-y-4 sm:space-y-6">
+      <div className="space-y-5 sm:space-y-7">
         {/* Header */}
           <div className="flex items-start sm:items-center justify-between mb-2 gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full justify-between min-w-0">
               <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                 <div>
-                  <h1 className="text-lg sm:text-xl lg:text-2xl font-semibold text-base-content break-words">
+                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-base-content break-words">
                     {isEditing ? "Edit Ante-Natal Record" : "New Ante-Natal Record"}
                   </h1>
                   <p className="text-xs text-base-content/60">
@@ -565,6 +580,13 @@ const NurseAntenatalForm = () => {
               </select>
             </div>
           )}
+
+          <AntenatalComplaintsSection
+            complaints={formData.complaints}
+            onUpdate={updateComplaint}
+            onAdd={addComplaint}
+            onRemove={removeComplaint}
+          />
 
           {/* Previous Medical History */}
           <div className="card bg-base-100 shadow-sm">

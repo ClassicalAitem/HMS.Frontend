@@ -11,6 +11,7 @@ import { LabResultDetailsModal } from "@/components/modals";
 import PostnatalWorkflowPanel from "@/components/antenatal/PostnatalWorkflowPanel";
 import { usersAPI } from "@/services/api/usersAPI";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
+import { normalizeAntenatalComplaints } from "@/utils/antenatalComplaints";
 import { FaFlask, FaEye, FaUserMd, FaUserNurse, FaHistory, FaClock, FaEdit, FaCheckCircle } from "react-icons/fa";
 import KolakLoader from "@/components/common/KolakLoader";
 
@@ -762,6 +763,41 @@ const NurseAntenatalRecords = () => {
                                   </div>
                                 );
                               })()}
+
+                              {normalizeAntenatalComplaints(record)
+                                .filter(item => item.complaint || item.complaintHistory || item.diagnosis)
+                                .map((item, complaintIndex) => (
+                                  <div key={`${item.date || "complaint"}-${complaintIndex}`} className="card bg-base-100 border border-base-200">
+                                    <div className="card-body p-4">
+                                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                        <h5 className="font-bold text-sm sm:text-base text-base-content">
+                                          General Complaint #{complaintIndex + 1}
+                                        </h5>
+                                        {item.date && <span className="text-xs text-base-content/60">{formatNigeriaDate(item.date)}</span>}
+                                      </div>
+                                      <div className="space-y-3 text-sm">
+                                        {item.complaint && (
+                                          <div>
+                                            <span className="text-xs text-base-content/60 block">Complaint</span>
+                                            <p className="font-semibold text-base-content whitespace-pre-wrap">{item.complaint}</p>
+                                          </div>
+                                        )}
+                                        {item.complaintHistory && (
+                                          <div>
+                                            <span className="text-xs text-base-content/60 block">History of Complaint</span>
+                                            <p className="font-medium text-base-content whitespace-pre-wrap">{item.complaintHistory}</p>
+                                          </div>
+                                        )}
+                                        {item.diagnosis && (
+                                          <div>
+                                            <span className="text-xs text-base-content/60 block">Diagnosis</span>
+                                            <p className="font-semibold text-base-content whitespace-pre-wrap">{item.diagnosis}</p>
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                ))}
 
                               {/* Present Pregnancy Section */}
                               <div className="card bg-base-100 border border-base-200">

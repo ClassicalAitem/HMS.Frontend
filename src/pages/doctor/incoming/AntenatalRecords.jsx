@@ -18,11 +18,15 @@ import KolakLoader from "@/components/common/KolakLoader";
 import { IoIosCloseCircleOutline } from "react-icons/io";
 import { DoctorLayout} from "@/components/doctor/doctor";
 import { formatAntenatalUrine, parseAntenatalUrine } from "@/utils/antenatalUrine";
-
-
-
+import AntenatalComplaintsSection from "@/components/antenatal/AntenatalComplaintsSection";
+import {
+  createAntenatalComplaint,
+  normalizeAntenatalComplaints,
+  serializeAntenatalComplaints,
+} from "@/utils/antenatalComplaints";
 
 const emptyForm = (doctorName = "") => ({
+  complaints: [createAntenatalComplaint()],
   previousMedicalHistory: {
     heartDisease: '', yawsOrSyphilis: '', previousOperation: '',
     kidney: '', hypertension: '', others: ''
@@ -78,12 +82,12 @@ const selectedDependant = useMemo(() => {
 }, [selectedDependantId, dependants]);
 
 const [openSections, setOpenSections] = useState({
-  medical: false,
-  family: false,
-  obstetric: false,
-  pregnancy: false,
-  routine: false,
-  examinations: false,
+  medical: true,
+  family: true,
+  obstetric: true,
+  pregnancy: true,
+  routine: true,
+  examinations: true,
 });
 
 const toggleSection = (key) =>
@@ -92,7 +96,7 @@ const toggleSection = (key) =>
 
 const SectionHeader = ({ title, sectionKey }) => (
   <div
-    className="card-title text-lg font-semibold mb-4 flex items-center justify-between cursor-pointer select-none"
+    className="card-title text-lg sm:text-xl font-bold mb-4 pb-3 border-b border-base-200 flex items-center justify-between cursor-pointer select-none"
     onClick={() => toggleSection(sectionKey)}
   >
     <span>{title}</span>
@@ -243,6 +247,7 @@ useEffect(() => {
     if (!backendData) return emptyForm(docName);
 
     return {
+      complaints: normalizeAntenatalComplaints(backendData),
       previousMedicalHistory: {
         heartDisease: backendData.medicalHistories?.[0]?.heartDisease || '',
         yawsOrSyphilis: backendData.medicalHistories?.[0]?.yawnOrSyphilis || '',
@@ -314,6 +319,7 @@ useEffect(() => {
       updatedById: authorId,
       updatedByName: authorName,
       updatedByRole: authorRole,
+      complaints: serializeAntenatalComplaints(fd.complaints),
       // ✅ Include dependant if selected
       ...(selectedDependantId && { dependantId: selectedDependantId }),
       ...(selectedDependantId && selectedDependant && { dependant: selectedDependant }),
@@ -416,6 +422,12 @@ useEffect(() => {
   const updateMedical = (field, value) => setFormData(p => ({ ...p, previousMedicalHistory: { ...p.previousMedicalHistory, [field]: value } }));
   const updateFamily = (field, value) => setFormData(p => ({ ...p, familyHistory: { ...p.familyHistory, [field]: value } }));
   const updatePregnancy = (field, value) => { if (field === 'takenBy') return; setFormData(p => ({ ...p, presentPregnancy: { ...p.presentPregnancy, [field]: value } })); };
+  const updateComplaint = (idx, field, value) => setFormData(p => ({
+    ...p,
+    complaints: p.complaints.map((item, i) => i === idx ? { ...item, [field]: value } : item),
+  }));
+  const addComplaint = () => setFormData(p => ({ ...p, complaints: [...p.complaints, createAntenatalComplaint()] }));
+  const removeComplaint = (idx) => setFormData(p => ({ ...p, complaints: p.complaints.filter((_, i) => i !== idx) }));
   const addObstetric = () => setFormData(p => ({ ...p, previousObstetricHistory: [...p.previousObstetricHistory, { date: '', durationOfPregnancy: '', birthWeight: '', complication: '', aliveOrDead: '', ageOfDeath: '', causeOfDeath: '' }] }));
   const updateObstetric = (idx, field, value) => setFormData(p => ({ ...p, previousObstetricHistory: p.previousObstetricHistory.map((item, i) => i === idx ? { ...item, [field]: value } : item) }));
   const removeObstetric = (idx) => setFormData(p => ({ ...p, previousObstetricHistory: p.previousObstetricHistory.filter((_, i) => i !== idx) }));
@@ -466,19 +478,19 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
     <DoctorLayout>
       {loadingData && <KolakLoader fullscreen />}
 
-      <div className="space-y-4 sm:space-y-6">
+      <div className="space-y-5 sm:space-y-7">
           {/* Header */}
           <div className="flex items-start sm:items-center justify-between mb-4 gap-3">
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full justify-between min-w-0">
               <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                 <div>
-                  <h1 className="text-lg sm:text-xl lg:text-2xl font-semibold text-base-content break-words">
+                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-base-content break-words">
                     {isEditing ? "Edit Ante-Natal Record" : "New Ante-Natal Record"}
                   </h1>
                 </div>
                 <div className="flex items-start sm:items-center gap-3 flex-col sm:flex-row min-w-0">
-                 <p className="text-xs sm:text-sm text-base-content/70 break-words">{summarySubjectName || ""}</p>
-                  <p className="text-xs sm:text-sm text-base-content/70 break-words">{summarySubject?.hospitalId || patient?.hospitalId || patientId || "—"}</p>
+                 <p className="text-sm sm:text-base text-base-content/70 break-words">{summarySubjectName || ""}</p>
+                  <p className="text-sm sm:text-base text-base-content/70 break-words">{summarySubject?.hospitalId || patient?.hospitalId || patientId || "—"}</p>
                 </div>
               </div>
               <button
@@ -496,8 +508,15 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
             </div>
           </div>
 
+          <AntenatalComplaintsSection
+            complaints={formData.complaints}
+            onUpdate={updateComplaint}
+            onAdd={addComplaint}
+            onRemove={removeComplaint}
+          />
+
           {/* Previous Medical History */}
-         <div className="card bg-base-100 shadow-sm">
+         <div className="card bg-base-100 border border-base-200 shadow-sm">
             <div className="card-body p-3 sm:p-4">
               <SectionHeader title="PREVIOUS MEDICAL HISTORY" sectionKey="medical" />
               {openSections.medical && (
@@ -527,7 +546,7 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
           </div>
 
           {/* Family History */}
-          <div className="card bg-base-100 shadow-sm">
+          <div className="card bg-base-100 border border-base-200 shadow-sm">
             <div className="card-body p-3 sm:p-4">
               <SectionHeader title="FAMILY HISTORY" sectionKey="family" />
               {openSections.family && (
@@ -550,7 +569,7 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
           </div>
 
           {/* Previous Obstetric History */}
-          <div className="card bg-base-100 shadow-sm">
+          <div className="card bg-base-100 border border-base-200 shadow-sm">
             <div className="card-body p-3 sm:p-4">
               <h3 className="card-title text-base sm:text-lg font-semibold mb-3 sm:mb-4">PREVIOUS OBSTETRIC HISTORY</h3>
               <div className="overflow-x-auto -mx-1 px-1">
