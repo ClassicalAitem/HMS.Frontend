@@ -7,6 +7,7 @@ import { getAllBillings } from '@/services/api/billingAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import apiClient from '@/services/api/apiClient';
 import { HmoStatusBadge } from './ConsultationDetailModal';
+import { normalizeAntenatalComplaints } from '@/utils/antenatalComplaints';
 import {
   FiUser,
   FiClock,
@@ -15,11 +16,11 @@ import {
 } from 'react-icons/fi';
 
 const EmptyNote = ({ children = 'None recorded' }) => (
-  <p className="text-sm text-base-content/40 italic">{children}</p>
+  <p className="text-base text-base-content/50 italic">{children}</p>
 );
 
 const SectionHeader = ({ title, count, badgeColor = 'badge-primary' }) => (
-  <summary className="collapse-title text-sm font-semibold uppercase tracking-wider text-base-content/80 flex items-center justify-between cursor-pointer select-none py-3 px-4 bg-base-200/50 hover:bg-base-200 transition-colors">
+  <summary className="collapse-title text-base sm:text-lg font-semibold uppercase tracking-wider text-base-content/90 flex items-center justify-between cursor-pointer select-none py-4 px-4 bg-base-200/50 hover:bg-base-200 transition-colors">
     <div className="flex items-center gap-2">
       <span>{title}</span>
       {count != null && (
@@ -179,6 +180,7 @@ const AntenatalDetailModal = ({
     r.createdByName || r.doctorName || r.nurseName
   );
   const presentPregnancy = r.presentPregnancyHistories?.[0] || r.presentPregnancy || null;
+  const complaintEntries = normalizeAntenatalComplaints(r);
   const medicalHistory = r.medicalHistories?.[0] || null;
   const familyHistory = r.familyHistories?.[0] || null;
   const obstetricHistories = r.obstetricHistories || [];
@@ -279,7 +281,7 @@ const AntenatalDetailModal = ({
     >
       <div className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity" onClick={onClose} />
 
-      <div className="relative z-10 w-full max-w-3xl bg-base-100 rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden border border-base-200">
+      <div className="relative z-10 w-full max-w-5xl bg-base-100 rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[94vh] flex flex-col overflow-hidden border border-base-200">
         {/* Sticky Header */}
         <div className="sticky top-0 bg-base-100 border-b border-base-200 px-5 py-4 flex items-center justify-between z-20">
           <div className="flex items-center gap-3 min-w-0">
@@ -287,11 +289,11 @@ const AntenatalDetailModal = ({
               {isDependant ? r.dependant?.relationshipType || 'Dependant' : 'Antenatal'}
             </span>
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-bold text-base-content truncate">
+              <h2 className="text-lg sm:text-xl font-bold text-base-content truncate">
                 {subjectName}
               </h2>
-              <p className="text-xs text-base-content/50 flex items-center gap-1">
-                <FiClock className="w-3.5 h-3.5 shrink-0" />
+              <p className="text-sm text-base-content/60 flex items-center gap-1">
+                <FiClock className="w-4 h-4 shrink-0" />
                 <span>Antenatal Record: {r.createdAt ? formatNigeriaDateTime(r.createdAt) : '—'}</span>
                 {r.updatedAt && r.updatedAt !== r.createdAt && (
                   <span className="text-base-content/40 hidden sm:inline">
@@ -320,12 +322,12 @@ const AntenatalDetailModal = ({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-7 space-y-5">
           {/* Top Antenatal Summary Banner */}
           <div className="rounded-xl border border-accent/25 bg-accent/5 p-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-base">
               <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                <span className="text-sm font-semibold uppercase tracking-wider text-base-content/60">
                   Recorded By
                 </span>
                 <p className="font-semibold text-base text-base-content mt-0.5 flex items-center gap-1.5">
@@ -335,7 +337,7 @@ const AntenatalDetailModal = ({
               </div>
 
               <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                <span className="text-sm font-semibold uppercase tracking-wider text-base-content/60">
                   Expected Delivery (EDD)
                 </span>
                 <p className="font-semibold text-base text-accent mt-0.5">
@@ -344,7 +346,7 @@ const AntenatalDetailModal = ({
               </div>
 
               <div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                <span className="text-sm font-semibold uppercase tracking-wider text-base-content/60">
                   Gestational Age / LMP
                 </span>
                 <p className="font-medium text-base-content mt-0.5 flex items-center gap-1.5">
@@ -359,19 +361,67 @@ const AntenatalDetailModal = ({
 
             {r.specialInstructions && (
               <div className="mt-3 pt-3 border-t border-accent/20">
-                <span className="text-xs font-semibold uppercase tracking-wider text-warning-content/80 block mb-1">
+                <span className="text-sm font-semibold uppercase tracking-wider text-warning-content/80 block mb-1">
                   Special Instructions
                 </span>
-                <p className="text-sm text-base-content bg-warning/10 border border-warning/30 p-2.5 rounded-lg whitespace-pre-wrap">
+                <p className="text-base text-base-content bg-warning/10 border border-warning/30 p-3 rounded-lg whitespace-pre-wrap">
                   {r.specialInstructions}
                 </p>
               </div>
             )}
           </div>
 
+          {complaintEntries.some(item => item.complaint || item.complaintHistory || item.diagnosis) && (
+            <section className="overflow-hidden rounded-xl border border-primary/25 bg-base-100 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-primary/15 bg-primary/5 px-4 py-4">
+                <h3 className="text-lg font-bold text-base-content sm:text-xl">General Complaints & Diagnoses</h3>
+                <span className="badge badge-primary badge-lg">
+                  {complaintEntries.filter(item => item.complaint || item.complaintHistory || item.diagnosis).length}
+                  {" "}visit(s)
+                </span>
+              </div>
+              <div className="space-y-4 p-4 sm:p-5">
+                {complaintEntries
+                  .filter(item => item.complaint || item.complaintHistory || item.diagnosis)
+                  .map((item, index) => (
+                    <article key={`${item.date || "complaint"}-${index}`} className="rounded-lg border border-base-200 bg-base-100 p-4">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-base font-bold text-base-content sm:text-lg">Visit #{index + 1}</h4>
+                        {item.date && (
+                          <span className="text-sm font-medium text-base-content/60">
+                            {formatNigeriaDate(item.date)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {item.complaint && (
+                          <div className="rounded-lg bg-base-200/50 p-3">
+                            <h5 className="mb-1 text-sm font-bold uppercase tracking-wide text-base-content/60">Complaint</h5>
+                            <p className="whitespace-pre-wrap text-base leading-relaxed text-base-content">{item.complaint}</p>
+                          </div>
+                        )}
+                        {item.diagnosis && (
+                          <div className="rounded-lg bg-base-200/50 p-3">
+                            <h5 className="mb-1 text-sm font-bold uppercase tracking-wide text-base-content/60">Diagnosis</h5>
+                            <p className="whitespace-pre-wrap text-base leading-relaxed text-base-content">{item.diagnosis}</p>
+                          </div>
+                        )}
+                        {item.complaintHistory && (
+                          <div className="rounded-lg bg-base-200/50 p-3 md:col-span-2">
+                            <h5 className="mb-1 text-sm font-bold uppercase tracking-wide text-base-content/60">History of Complaint</h5>
+                            <p className="whitespace-pre-wrap text-base leading-relaxed text-base-content">{item.complaintHistory}</p>
+                          </div>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+              </div>
+            </section>
+          )}
+
           {loading && (
-            <div className="flex items-center justify-center gap-2 py-3 text-xs text-base-content/50">
-              <span className="loading loading-spinner loading-xs text-accent" />
+            <div className="flex items-center justify-center gap-2 py-3 text-sm text-base-content/60">
+              <span className="loading loading-spinner loading-sm text-accent" />
               <span>Fetching antenatal prescriptions, lab orders & scan investigations...</span>
             </div>
           )}
@@ -382,28 +432,28 @@ const AntenatalDetailModal = ({
             <div className="collapse-content p-4 space-y-4 pt-2 border-t border-base-200">
               {presentPregnancy ? (
                 <>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-                    <div className="p-2.5 rounded-lg bg-base-200/50">
-                      <span className="text-xs text-base-content/50 block">EDD</span>
-                      <span className="font-bold text-base-content">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-base">
+                    <div className="p-3 rounded-lg bg-base-200/50">
+                      <span className="text-sm text-base-content/60 block">EDD</span>
+                      <span className="font-bold text-lg text-base-content">
                         {presentPregnancy.EDD ? formatNigeriaDate(presentPregnancy.EDD) : '—'}
                       </span>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-base-200/50">
-                      <span className="text-xs text-base-content/50 block">LMP</span>
-                      <span className="font-bold text-base-content">
+                    <div className="p-3 rounded-lg bg-base-200/50">
+                      <span className="text-sm text-base-content/60 block">LMP</span>
+                      <span className="font-bold text-lg text-base-content">
                         {presentPregnancy.LMP ? formatNigeriaDate(presentPregnancy.LMP) : '—'}
                       </span>
                     </div>
-                    <div className="p-2.5 rounded-lg bg-base-200/50">
-                      <span className="text-xs text-base-content/50 block">Gestational Age</span>
-                      <span className="font-bold text-base-content">
+                    <div className="p-3 rounded-lg bg-base-200/50">
+                      <span className="text-sm text-base-content/60 block">Gestational Age</span>
+                      <span className="font-bold text-lg text-base-content">
                         {presentPregnancy.durationOfPregnancyInWeek ?? 0} weeks
                       </span>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-base">
                     {[
                       { label: 'Bleeding', val: presentPregnancy.bleeding },
                       { label: 'Headache', val: presentPregnancy.headache },
@@ -416,7 +466,7 @@ const AntenatalDetailModal = ({
                     ].map((sym) => {
                       const isYes = String(sym.val || '').toLowerCase() === 'yes';
                       return (
-                        <div key={sym.label} className="p-2 rounded-lg bg-base-200/40 flex justify-between items-center gap-1">
+                        <div key={sym.label} className="p-3 rounded-lg bg-base-200/40 flex justify-between items-center gap-2">
                           <span className="text-base-content/60">{sym.label}:</span>
                           <span className={`font-semibold capitalize ${isYes ? 'text-error' : 'text-base-content/80'}`}>
                             {sym.val || 'No'}
@@ -428,10 +478,10 @@ const AntenatalDetailModal = ({
 
                   {presentPregnancy.otherSymptoms && (
                     <div>
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-base-content/50 mb-1">
+                      <h4 className="text-sm font-semibold uppercase tracking-wider text-base-content/60 mb-1">
                         Other Symptoms
                       </h4>
-                      <p className="text-sm text-base-content/80 bg-base-200/40 p-2.5 rounded-lg whitespace-pre-wrap">
+                      <p className="text-base leading-relaxed text-base-content/90 bg-base-200/40 p-3 rounded-lg whitespace-pre-wrap">
                         {presentPregnancy.otherSymptoms}
                       </p>
                     </div>
@@ -448,11 +498,11 @@ const AntenatalDetailModal = ({
             <SectionHeader title="Routine Antenatal Tests" badgeColor="badge-primary" />
             <div className="collapse-content p-4 pt-2 border-t border-base-200">
               {hasRoutineTests ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-base">
                   {routineTests.map((t) => (
-                    <div key={t.label} className="p-2.5 rounded-lg bg-base-200/50">
-                      <span className="text-xs text-base-content/50 block">{t.label}</span>
-                      <span className="font-bold text-base-content">{t.value}</span>
+                    <div key={t.label} className="p-3 rounded-lg bg-base-200/50">
+                      <span className="text-sm text-base-content/60 block">{t.label}</span>
+                      <span className="font-bold text-lg text-base-content">{t.value}</span>
                     </div>
                   ))}
                 </div>
@@ -472,11 +522,11 @@ const AntenatalDetailModal = ({
             <div className="collapse-content p-4 space-y-4 pt-2 border-t border-base-200">
               {/* Previous Medical History */}
               <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-base-content/50 mb-2">
+                <h4 className="text-sm font-semibold uppercase tracking-wider text-base-content/60 mb-2">
                   Previous Medical History
                 </h4>
                 {medicalHistory ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-base">
                     {[
                       { label: 'Heart Disease', val: medicalHistory.heartDisease },
                       { label: 'Hypertension', val: medicalHistory.hypertension },
@@ -500,11 +550,11 @@ const AntenatalDetailModal = ({
 
               {/* Family History */}
               <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-base-content/50 mb-2">
+                <h4 className="text-sm font-semibold uppercase tracking-wider text-base-content/60 mb-2">
                   Family History
                 </h4>
                 {familyHistory ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-base">
                     {[
                       { label: 'Twins', val: familyHistory.twins },
                       { label: 'Malformation', val: familyHistory.malformation },
@@ -525,18 +575,18 @@ const AntenatalDetailModal = ({
 
               {/* Previous Obstetric History */}
               <div>
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-base-content/50 mb-2">
+                <h4 className="text-sm font-semibold uppercase tracking-wider text-base-content/60 mb-2">
                   Previous Obstetric History
                 </h4>
                 {hasArray(obstetricHistories) ? (
                   <div className="space-y-2">
                     {obstetricHistories.map((item, idx) => (
-                      <div key={idx} className="p-3 rounded-lg border border-base-200 bg-base-200/30 text-xs space-y-1.5">
+                      <div key={idx} className="p-4 rounded-lg border border-base-200 bg-base-200/30 text-base space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-base-content">
                             {item.Date ? formatNigeriaDate(item.Date) : `Pregnancy #${idx + 1}`}
                           </span>
-                          <span className={`badge badge-xs ${item.aliveOrDead === 'Alive' ? 'badge-success' : 'badge-error'}`}>
+                          <span className={`badge badge-sm ${item.aliveOrDead === 'Alive' ? 'badge-success' : 'badge-error'}`}>
                             {item.aliveOrDead || '—'}
                           </span>
                         </div>
@@ -569,28 +619,28 @@ const AntenatalDetailModal = ({
                 <div className="space-y-3">
                   {examinations.map((exam, idx) => (
                     <div key={idx} className="border border-base-200 rounded-xl overflow-hidden bg-base-100">
-                      <div className="flex items-center justify-between px-3 py-2 bg-base-200/40 border-b border-base-200 text-xs">
+                      <div className="flex items-center justify-between px-3 py-3 bg-base-200/40 border-b border-base-200 text-sm">
                         <span className="font-bold text-base-content">Examination #{idx + 1}</span>
                         <span className="text-base-content/60">
                           {exam.Date ? formatNigeriaDate(exam.Date) : 'No date'}
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 text-xs">
-                        <div><span className="text-base-content/50 block">EGA</span><span className="font-medium">{exam.EGA || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">Fundal Height</span><span className="font-medium">{exam.heightOfFundus || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">Presentation & Lie</span><span className="font-medium">{exam.presentationAndLife || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">P.P to Brim</span><span className="font-medium">{exam.relationOfPPToBrim || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">Foetal Heart</span><span className="font-medium">{exam.foetalHeart || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">Urine</span><span className="font-medium">{exam.urine || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">Weight (kg)</span><span className="font-medium">{exam.weight || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">Blood Pressure</span><span className="font-medium">{exam.bloodPressure || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">Next Visit</span><span className="font-medium">{exam.nextVisit || '—'}</span></div>
-                        <div><span className="text-base-content/50 block">Signature</span><span className="font-medium">{exam.signature || exam.recordedByName || '—'}</span></div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 p-4 text-base">
+                        <div><span className="text-sm text-base-content/60 block">EGA</span><span className="font-medium">{exam.EGA || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">Fundal Height</span><span className="font-medium">{exam.heightOfFundus || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">Presentation & Lie</span><span className="font-medium">{exam.presentationAndLife || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">P.P to Brim</span><span className="font-medium">{exam.relationOfPPToBrim || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">Foetal Heart</span><span className="font-medium">{exam.foetalHeart || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">Urine</span><span className="font-medium">{exam.urine || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">Weight (kg)</span><span className="font-medium">{exam.weight || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">Blood Pressure</span><span className="font-medium">{exam.bloodPressure || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">Next Visit</span><span className="font-medium">{exam.nextVisit || '—'}</span></div>
+                        <div><span className="text-sm text-base-content/60 block">Signature</span><span className="font-medium">{exam.signature || exam.recordedByName || '—'}</span></div>
                       </div>
                       {exam.remark && (
-                        <div className="px-3 pb-3 pt-2 border-t border-base-200 text-xs">
-                          <span className="text-base-content/50 font-semibold uppercase block mb-1">Remark</span>
-                          <p className="text-base-content/80 bg-base-200/30 p-2 rounded-lg whitespace-pre-wrap">{exam.remark}</p>
+                        <div className="px-4 pb-4 pt-3 border-t border-base-200 text-base">
+                          <span className="text-sm text-base-content/60 font-semibold uppercase block mb-1">Remark</span>
+                          <p className="text-base-content/90 bg-base-200/30 p-3 rounded-lg whitespace-pre-wrap">{exam.remark}</p>
                         </div>
                       )}
                     </div>

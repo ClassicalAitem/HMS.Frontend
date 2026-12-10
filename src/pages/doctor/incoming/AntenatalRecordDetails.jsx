@@ -19,6 +19,7 @@ import { LabResultDetailsModal } from "@/components/modals";
 import { DoctorLayout } from "@/components/doctor/doctor";
 import PostnatalWorkflowPanel from "@/components/antenatal/PostnatalWorkflowPanel";
 import { FaFlask, FaCheckCircle, FaEye, FaFileAlt, FaUserMd, FaUserNurse, FaHistory, FaClock, FaEdit } from "react-icons/fa";
+import { normalizeAntenatalComplaints } from "@/utils/antenatalComplaints";
 
 const AntenatalRecordDetails = () => {
   const { patientId } = useParams();
@@ -842,6 +843,41 @@ const handleOrderCreated = () => {
                                 </div>
                               );
                             })()}
+                  {normalizeAntenatalComplaints(selectedRecord)
+                    .filter(item => item.complaint || item.complaintHistory || item.diagnosis)
+                    .map((item, complaintIndex) => (
+                      <div key={`${item.date || "complaint"}-${complaintIndex}`} className="card bg-base-100 border border-primary/20 shadow-sm">
+                        <div className="card-body p-4 sm:p-6">
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="card-title text-lg sm:text-xl font-bold text-base-content">
+                              General Complaint #{complaintIndex + 1}
+                            </h3>
+                            {item.date && <span className="text-base font-medium text-base-content/70">{formatNigeriaDate(item.date)}</span>}
+                          </div>
+                          <div className="space-y-4">
+                            {item.complaint && (
+                              <div>
+                                <span className="font-semibold block text-base">Complaint</span>
+                                <p className="text-base leading-relaxed text-base-content/90 mt-1 whitespace-pre-wrap">{item.complaint}</p>
+                              </div>
+                            )}
+                            {item.complaintHistory && (
+                              <div>
+                                <span className="font-semibold block text-base">History of Complaint</span>
+                                <p className="text-base leading-relaxed text-base-content/90 mt-1 whitespace-pre-wrap">{item.complaintHistory}</p>
+                              </div>
+                            )}
+                            {item.diagnosis && (
+                              <div>
+                                <span className="font-semibold block text-base">Diagnosis</span>
+                                <p className="text-base leading-relaxed text-base-content/90 mt-1 whitespace-pre-wrap">{item.diagnosis}</p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+
                   {/* Present Pregnancy */}
                   {selectedRecord.presentPregnancyHistories && selectedRecord.presentPregnancyHistories.length > 0 && (
                     <div className="card bg-base-100 shadow-sm">
