@@ -8,6 +8,15 @@ import { useAppDispatch } from '@/store/hooks';
 import { createServiceCharge } from '@/store/slices/serviceChargesSlice';
 import { SERVICE_CHARGE_CATEGORY, SERVICE_CHARGE_CATEGORY_LABELS } from '@/constants/cardTypes';
 import { getErrorMessage } from '@/utils/errorHandler';
+import AdmissionIncludedItemsEditor from './AdmissionIncludedItemsEditor';
+import AdmissionAdditionalItemsEditor from './AdmissionAdditionalItemsEditor';
+
+const omitMedicationDurations = (items) => items.map((item) => {
+  if (item.type !== 'medication') return item;
+  const medication = { ...item };
+  delete medication.duration;
+  return medication;
+});
 
 const addServiceChargeSchema = yup.object({
   service: yup
@@ -29,9 +38,8 @@ const addServiceChargeSchema = yup.object({
 
 const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const [admissionCovered, setAdmissionCovered] = useState([]);
-  const [admissionInput, setAdmissionInput] = useState('');
-  const [admissionInputError, setAdmissionInputError] = useState('');
+  const [admissionAdditionalItems, setAdmissionAdditionalItems] = useState([]);
+  const [admissionItems, setAdmissionItems] = useState([]);
   const dispatch = useAppDispatch();
 
   const categories = [
@@ -68,38 +76,7 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
   const watchedCategory = formWatch('category');
   const isAdmission = watchedCategory === SERVICE_CHARGE_CATEGORY.ADMISSION;
   
-  const handleAddAdmissionItem = () => {
-    const trimmed = admissionInput.trim();
-    if (!trimmed) {
-      setAdmissionInputError('Please enter a value before adding');
-      return;
-    }
-    if (admissionCovered.includes(trimmed)) {
-      setAdmissionInputError('This item has already been added');
-      return;
-    }
-    setAdmissionCovered((prev) => [...prev, trimmed]);
-    setAdmissionInput('');
-    setAdmissionInputError('');
-  };
-
-  const handleAdmissionInputKeyDown = (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      handleAddAdmissionItem();
-    }
-  };
-
-  const handleRemoveAdmissionItem = (item) => {
-    setAdmissionCovered((prev) => prev.filter((i) => i !== item));
-  };
-
   const onSubmit = async (data) => {
-    if (isAdmission && admissionCovered.length === 0) {
-      setAdmissionInputError('Please add at least one item covered by this admission');
-      return;
-    }
-
     setIsLoading(true);
     try {
       const finalAmount = !data.isBillable ? '0' : data.amount.toString();
@@ -109,15 +86,18 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
         category: data.category,
         amount: finalAmount,
         isBillable: data.isBillable,
-        ...(isAdmission && { admissionCovered }),
+        ...(isAdmission && {
+          admissionCovered: admissionAdditionalItems.map((item) => item.name.trim()),
+          admissionAdditionalItems,
+        }),
+        admissionItems: isAdmission ? omitMedicationDurations(admissionItems) : [],
       };
 
       await dispatch(createServiceCharge(payload)).unwrap();
       toast.success('Service charge added successfully!');
       reset();
-      setAdmissionCovered([]);
-      setAdmissionInput('');
-      setAdmissionInputError('');
+      setAdmissionAdditionalItems([]);
+      setAdmissionItems([]);
       onServiceChargeAdded();
     } catch (error) {
       toast.error(getErrorMessage(error, 'Failed to add service charge'));
@@ -128,19 +108,18 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
 
   const handleClose = () => {
     reset();
-    setAdmissionCovered([]);
-    setAdmissionInput('');
-    setAdmissionInputError('');
+    setAdmissionAdditionalItems([]);
+    setAdmissionItems([]);
     onClose();
   };
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-opacity-50" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
-      <div className="bg-base-100 rounded-lg shadow-xl w-full max-w-md mx-4 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sm:p-6" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
+      <div className="bg-base-100 rounded-xl shadow-2xl w-full max-w-5xl max-h-[92vh] overflow-hidden flex flex-col">
         {/* Modal Header */}
-        <div className="flex items-center justify-between p-6 border-b border-base-300">
+        <div className="flex items-center justify-between p-6 border-b border-base-300 shrink-0">
           <div className="flex items-center">
             <div className="flex items-center justify-center w-10 h-10 mr-3 rounded-full bg-primary/10">
               <FaCreditCard className="w-5 h-5 text-primary" />
@@ -153,8 +132,10 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
         </div>
 
         {/* Modal Body */}
-        <form onSubmit={handleSubmit(onSubmit)} className="p-6">
-          <div className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="min-h-0 flex flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto p-6">
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Service Name */}
             <div>
               <label className="block text-sm font-medium text-base-content/70 mb-2">
@@ -189,69 +170,22 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
                 <p className="text-error text-xs mt-1">{errors.category.message}</p>
               )}
             </div>
+              </div>
 
             {/* Admission Covered — only shown when category is Admission */}
             {isAdmission && (
-              <div>
-                <label className="block text-sm font-medium text-base-content/70 mb-2">
-                  Admission Covered <span className="text-error">*</span>
-                </label>
-
-                {/* Input row */}
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={admissionInput}
-                    onChange={(e) => {
-                      setAdmissionInput(e.target.value);
-                      if (admissionInputError) setAdmissionInputError('');
-                    }}
-                    onKeyDown={handleAdmissionInputKeyDown}
-                    placeholder="e.g. Bed fee, Nursing care..."
-                    className={`input input-bordered flex-1 ${admissionInputError ? 'input-error' : ''}`}
-                    disabled={isLoading}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddAdmissionItem}
-                    className="btn btn-primary btn-sm h-12"
-                    disabled={isLoading}
-                  >
-                    Add
-                  </button>
-                </div>
-                <p className="text-xs text-base-content/50 mt-1">Press Enter or click Add</p>
-                {admissionInputError && (
-                  <p className="text-error text-xs mt-1">{admissionInputError}</p>
-                )}
-
-                {/* Added items preview */}
-                {admissionCovered.length > 0 && (
-                  <div className="mt-3 p-3 rounded-lg border border-base-300 bg-base-200/50">
-                    <p className="text-xs font-medium text-base-content/60 mb-2">
-                      Added ({admissionCovered.length})
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {admissionCovered.map((item) => (
-                        <span
-                          key={item}
-                          className="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary border border-primary/20"
-                        >
-                          {item}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveAdmissionItem(item)}
-                            className="ml-1 hover:text-error transition-colors"
-                            disabled={isLoading}
-                            aria-label={`Remove ${item}`}
-                          >
-                            <FaTimes className="w-2.5 h-2.5" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
+              <div className="space-y-4">
+                <AdmissionIncludedItemsEditor
+                  items={admissionItems}
+                  onChange={setAdmissionItems}
+                  disabled={isLoading}
+                  showDuration={false}
+                />
+                <AdmissionAdditionalItemsEditor
+                  items={admissionAdditionalItems}
+                  onChange={setAdmissionAdditionalItems}
+                  disabled={isLoading}
+                />
               </div>
             )}
 
@@ -284,7 +218,7 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
             {/* Amount */}
             <div>
               <label className="block text-sm font-medium text-base-content/70 mb-2">
-                Amount (₦)
+                {isAdmission ? 'Amount per day (₦)' : 'Amount (₦)'}
               </label>
               <input
                 type="number"
@@ -298,14 +232,20 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
               {!isBillable && (
                 <p className="text-warning text-xs mt-1">Non-billable services have no charge</p>
               )}
+              {isAdmission && isBillable && (
+                <p className="text-xs text-base-content/60 mt-1">
+                  Admission tariffs are billed per day.
+                </p>
+              )}
               {errors.amount && (
                 <p className="text-error text-xs mt-1">{errors.amount.message}</p>
               )}
             </div>
+            </div>
           </div>
 
           {/* Modal Footer */}
-          <div className="flex justify-end space-x-3 mt-6 pt-4 border-t border-base-300">
+          <div className="flex justify-end space-x-3 p-6 pt-4 border-t border-base-300 shrink-0">
             <button
               type="button"
               onClick={handleClose}

@@ -206,9 +206,20 @@ const ServiceChargesTab = ({ categoryFilter = null, onClearCategory = null }) =>
       category: sc?.category || 'general',
       amount: Number(sc?.amount || 0),
       status: sc?.status || 'active',
-      admissionCovered: Array.isArray(sc?.admissionCovered)
-        ? sc.admissionCovered.join('; ')
-        : sc?.admissionCovered ? 'Yes' : 'No',
+      admissionCovered: [
+        ...(Array.isArray(sc?.admissionAdditionalItems)
+          ? sc.admissionAdditionalItems.map((item) => `${item.name} (${formatCurrency(item.price)} / day)`)
+          : Array.isArray(sc?.admissionCovered)
+            ? sc.admissionCovered
+            : []),
+        ...(Array.isArray(sc?.admissionItems)
+          ? sc.admissionItems.map((item) => (
+              item.type === 'medication'
+                ? `${item.name}${item.strength ? ` ${item.strength}` : ''} (${formatCurrency(item.price)} / pack)`
+                : `${item.type === 'ward' ? 'Ward' : 'Nursing care'}: ${item.name} (${formatCurrency(item.price)} / day)`
+            ))
+          : []),
+      ].join('; ') || 'No included items',
     }));
 
     const filename = `service_tariffs_${categoryFilter || 'all'}_${new Date().toISOString().slice(0, 10)}.csv`;
@@ -352,6 +363,16 @@ const ServiceChargesTab = ({ categoryFilter = null, onClearCategory = null }) =>
                       {sc.code && (
                         <span className="font-mono text-[11px] text-base-content/50">
                           Code: {sc.code}
+                        </span>
+                      )}
+                      {Array.isArray(sc.admissionItems) && sc.admissionItems.length > 0 && (
+                        <span className="mt-1 block text-[11px] text-base-content/60">
+                          {sc.admissionItems.length} included item(s):{' '}
+                          {sc.admissionItems
+                            .slice(0, 3)
+                            .map((item) => item.name)
+                            .join(', ')}
+                          {sc.admissionItems.length > 3 ? ', …' : ''}
                         </span>
                       )}
                     </td>

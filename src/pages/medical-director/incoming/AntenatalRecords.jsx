@@ -653,6 +653,10 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
 <div className="card bg-base-100 shadow-sm">
   <div className="card-body p-3 sm:p-4">
     <h3 className="card-title text-base sm:text-lg font-semibold mb-3 sm:mb-4">ANTE-NATAL EXAMINATIONS</h3>
+    <datalist id="antenatal-pp-to-brim-options">
+      <option value="ROA" />
+      <option value="LOA" />
+    </datalist>
     <div className="space-y-4 sm:space-y-6">
       {formData.antenatalExaminations.map((item, idx) => (
         <div key={idx} className="border border-base-200 rounded-lg overflow-hidden">
@@ -724,6 +728,7 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
                       onChange={(e) => updateExamination(idx, 'presentationAndLie', e.target.value)}
                    >
                         <option value="">Select</option>
+                        <option value="Palpable">Palpable</option>
                         <option value="Cephalic">Cephalic</option>
                         <option value="Breech">Breech</option>
                         <option value="Transverse lie">Transverse lie</option>
@@ -741,6 +746,7 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
                   <td className="py-2">
                     <input
                       type="text"
+                      list="antenatal-pp-to-brim-options"
                       className="input input-bordered input-sm w-full min-w-[80px]"
                       placeholder="Relations"
                       value={item.relationsOfPpToBirth}

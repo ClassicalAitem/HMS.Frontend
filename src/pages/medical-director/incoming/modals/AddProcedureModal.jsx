@@ -17,6 +17,7 @@ const AddProcedureModal = ({
   patientId,
   dependantId,
   consultationId,
+  antenatalId,
   patient,
   onProcedureCreated,
 }) => {
@@ -139,6 +140,7 @@ const AddProcedureModal = ({
         patientId,
         dependantId: dependantId || undefined,
         consultationId: consultationId || undefined,
+        antenatalId: antenatalId || undefined,
         scheduledDate: form.appointmentDate,
         startTime: form.appointmentTime || '09:00',
         procedureName: form.procedureName,

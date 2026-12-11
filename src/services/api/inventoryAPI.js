@@ -1,8 +1,8 @@
 import apiClient from './apiClient'
 
-export const getInventories = async () => {
+export const getInventories = async (params = {}) => {
   try {
-    const response = await apiClient.get('/inventory')
+    const response = await apiClient.get('/inventory', { params })
     return response.data ?? response
   } catch (err) {
     console.error('inventoryAPI: getInventories error', err)

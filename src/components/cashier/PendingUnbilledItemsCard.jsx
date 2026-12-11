@@ -1,19 +1,24 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { FaFileInvoice, FaTag, FaChevronDown, FaChevronRight, FaCheckSquare } from 'react-icons/fa';
+import { FaFileInvoice, FaTag, FaChevronDown, FaChevronRight, FaCheckSquare, FaPlus, FaTrash } from 'react-icons/fa';
 import { createBilling, getPendingDiscount } from '@/services/api/billingAPI';
 import { getInvestigationByPatientId } from '@/services/api/investigationRequestAPI';
 import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
-import { getAdmissionByPatientId } from '@/services/api/admissionApi';
+import { getAdmissionByPatientId, updateAdmissionCharges } from '@/services/api/admissionApi';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { getSurgeryByPatientId } from '@/services/api/surgeryAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import { getInventories } from '@/services/api/inventoryAPI';
 import { calculatePrescriptionLine, isSingleUnitDispense } from '@/utils/prescriptionsCalculator';
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
+import { getAdmissionBillingDays } from '@/utils/admissionBilling';
 import { getErrorMessage } from '@/utils/errorHandler';
+import AdmissionModal from '@/components/modals/admissionModal';
 
 const getId = (r) => r?._id || r?.id;
+
+const getAdmissionChargeKey = (admissionId, serviceChargeId, description) =>
+  `adm:${admissionId}:${String(serviceChargeId || description || '').trim().toLowerCase()}`;
 
 const unwrapList = (res) => {
   const raw = res?.data?.data ?? res?.data ?? res ?? [];
@@ -36,10 +41,15 @@ const PendingUnbilledItemsCard = ({
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [pendingDiscount, setPendingDiscount] = useState(null);
+  const [admissionRecords, setAdmissionRecords] = useState([]);
+  const [admissionForChargeEdit, setAdmissionForChargeEdit] = useState(null);
+  const [isAdmissionChargeModalOpen, setIsAdmissionChargeModalOpen] = useState(false);
+  const [updatingAdmissionCharges, setUpdatingAdmissionCharges] = useState(false);
 
   // Build count map of sub-items already billed in existing Billing records (supports identical duplicate items)
-  const billedSubItemCounts = useMemo(() => {
+  const { billedSubItemCounts, billedAdmissionQuantities } = useMemo(() => {
     const counts = new Map();
+    const admissionQuantities = new Map();
     const inc = (k) => counts.set(k, (counts.get(k) || 0) + 1);
     (billings || []).forEach((bill) => {
       (bill.itemDetails || []).forEach((it) => {
@@ -48,10 +58,18 @@ const PendingUnbilledItemsCard = ({
         if (it.prescriptionId) inc(`rx:${it.prescriptionId}:${desc}`);
         if (it.surgeryId) inc(`surg:${it.surgeryId}`);
         if (it.appointmentId) inc(`appt:${it.appointmentId}`);
-        if (it.admissionId && !it.timedServiceSessionId) inc(`adm:${it.admissionId}:${desc}`);
+        if (it.admissionId && !it.timedServiceSessionId) {
+          inc(`adm:${it.admissionId}:${desc}`);
+          const key = getAdmissionChargeKey(it.admissionId, it.serviceChargeId, desc);
+          const quantity = Number(it.quantity);
+          admissionQuantities.set(
+            key,
+            (admissionQuantities.get(key) || 0) + (Number.isFinite(quantity) && quantity > 0 ? quantity : 1)
+          );
+        }
       });
     });
-    return counts;
+    return { billedSubItemCounts: counts, billedAdmissionQuantities: admissionQuantities };
   }, [billings]);
 
   const loadPendingItems = useCallback(async () => {
@@ -86,6 +104,13 @@ const PendingUnbilledItemsCard = ({
       };
 
       const pending = [];
+      setAdmissionRecords(
+        admRes.status === 'fulfilled'
+          ? unwrapList(admRes.value)
+              .filter(matchSubject)
+              .filter((a) => String(a.status || '').toLowerCase() === 'active')
+          : []
+      );
       const remainingBilled = new Map(billedSubItemCounts);
       const consumeBilled = (key) => {
         const n = remainingBilled.get(key) || 0;
@@ -322,7 +347,7 @@ const PendingUnbilledItemsCard = ({
       if (admRes.status === 'fulfilled') {
         const admList = unwrapList(admRes.value)
           .filter(matchSubject)
-          .filter((a) => !a.isBilled && String(a.status || '').toLowerCase() !== 'cancelled');
+          .filter((a) => String(a.status || '').toLowerCase() !== 'cancelled');
 
         admList.forEach((a) => {
           const aId = String(getId(a));
@@ -352,24 +377,31 @@ const PendingUnbilledItemsCard = ({
           } else {
             admItems.forEach((it, idx) => {
               const description = it.name || a.ward || 'Admission Item';
-              if (consumeBilled(`adm:${aId}:${description.trim().toLowerCase()}`)) return;
               const resolved = resolveServiceCharge(scList, {
                 name: description,
                 id: it.serviceChargeId,
                 category: 'Admission',
                 price: it.amount,
               });
+              const serviceChargeId = it.serviceChargeId || resolved.serviceChargeId;
+              const chargeKey = getAdmissionChargeKey(aId, serviceChargeId, description);
+              const dueQuantity = getAdmissionBillingDays(a);
+              const billedQuantity = billedAdmissionQuantities.get(chargeKey) || 0;
+              const quantity = Math.max(0, dueQuantity - billedQuantity);
+              if (quantity === 0) return;
+              const hasStoredAmount = it.amount !== undefined && it.amount !== null;
               pending.push({
                 key: `adm-${aId}-${idx}`,
                 parentType: 'admission',
                 parentId: aId,
                 admissionId: aId,
-                serviceChargeId: it.serviceChargeId || resolved.serviceChargeId || null,
+                serviceChargeId: serviceChargeId || null,
+                admissionItemIndex: idx,
                 code: 'ADMISSION',
                 category: 'Admission',
                 description,
-                quantity: 1,
-                price: Number(resolved.price || 0),
+                quantity,
+                price: hasStoredAmount ? Number(it.amount) || 0 : Number(resolved.price || 0),
                 orderedBy: 'Doctor',
               });
             });
@@ -384,7 +416,49 @@ const PendingUnbilledItemsCard = ({
     } finally {
       setLoading(false);
     }
-  }, [patientId, dependantId, billedSubItemCounts]);
+  }, [patientId, dependantId, isHmoMode, billedSubItemCounts, billedAdmissionQuantities]);
+
+  const canAdjustAdmissionCharges = (admission) =>
+    !isHmoMode &&
+    !admission.isBilled &&
+    !admission.billId &&
+    Array.isArray(admission.admissions) &&
+    admission.admissions.every((item) => item.serviceChargeId);
+
+  const openAdmissionChargeModal = (admission) => {
+    setAdmissionForChargeEdit(admission);
+    setIsAdmissionChargeModalOpen(true);
+  };
+
+  const saveAdmissionChargeItems = async (admission, items) => {
+    setUpdatingAdmissionCharges(true);
+    try {
+      await updateAdmissionCharges(
+        getId(admission),
+        items.map((item) => ({ serviceChargeId: item.serviceChargeId }))
+      );
+      toast.success('Admission charges updated');
+      await loadPendingItems();
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to update admission charges'));
+    } finally {
+      setUpdatingAdmissionCharges(false);
+    }
+  };
+
+  const removeAdmissionCharge = (item) => {
+    const admission = admissionRecords.find((record) => String(getId(record)) === String(item.parentId));
+    if (!admission || !canAdjustAdmissionCharges(admission)) return;
+    const currentItems = admission.admissions || [];
+    if (currentItems.length <= 1) {
+      toast.error('At least one admission charge must remain');
+      return;
+    }
+    saveAdmissionChargeItems(
+      admission,
+      currentItems.filter((_, index) => index !== item.admissionItemIndex)
+    );
+  };
 
   useEffect(() => {
     loadPendingItems();
@@ -429,6 +503,7 @@ const PendingUnbilledItemsCard = ({
   }, [pendingDiscount, selectedSubtotal]);
 
   const estimatedNetTotal = Math.max(0, selectedSubtotal - estimatedDiscount);
+  const adjustableAdmission = admissionRecords.find(canAdjustAdmissionCharges);
 
   const handleGenerateBill = async () => {
     if (selectedItems.length === 0) {
@@ -543,6 +618,25 @@ const PendingUnbilledItemsCard = ({
           )}
           <button
             type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={loading || generating || updatingAdmissionCharges}
+            onClick={loadPendingItems}
+          >
+            Refresh items
+          </button>
+          {adjustableAdmission && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm gap-2"
+              disabled={updatingAdmissionCharges || generating}
+              onClick={() => openAdmissionChargeModal(adjustableAdmission)}
+            >
+              <FaPlus className="w-3 h-3" />
+              Add admission charge
+            </button>
+          )}
+          <button
+            type="button"
             className="btn btn-primary btn-sm gap-2"
             disabled={generating || selectedItems.length === 0}
             onClick={handleGenerateBill}
@@ -607,6 +701,7 @@ const PendingUnbilledItemsCard = ({
                     <th className="text-center">Qty</th>
                     {!isHmoMode && <th className="text-right">Unit Price</th>}
                     {!isHmoMode && <th className="text-right">Total</th>}
+                    {!isHmoMode && <th className="text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -650,6 +745,25 @@ const PendingUnbilledItemsCard = ({
                         <td className="text-center">{it.quantity}</td>
                         {!isHmoMode && <td className="text-right">₦{Number(it.price || 0).toLocaleString()}</td>}
                         {!isHmoMode && <td className="text-right font-semibold">₦{lineTotal.toLocaleString()}</td>}
+                        {!isHmoMode && (
+                          <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                            {it.parentType === 'admission' &&
+                              it.admissionItemIndex !== undefined &&
+                              adjustableAdmission &&
+                              String(getId(adjustableAdmission)) === String(it.parentId) &&
+                              (adjustableAdmission.admissions || []).length > 1 && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost btn-xs text-error"
+                                  title="Remove this admission charge"
+                                  disabled={updatingAdmissionCharges || generating}
+                                  onClick={() => removeAdmissionCharge(it)}
+                                >
+                                  <FaTrash />
+                                </button>
+                              )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -695,6 +809,18 @@ const PendingUnbilledItemsCard = ({
           </div>
         </div>
       )}
+      <AdmissionModal
+        isOpen={isAdmissionChargeModalOpen}
+        onClose={() => {
+          setIsAdmissionChargeModalOpen(false);
+          setAdmissionForChargeEdit(null);
+        }}
+        patientId={patientId}
+        dependantId={dependantId}
+        admission={admissionForChargeEdit}
+        requireClinicalInstructions={false}
+        onAdmissionCreated={() => loadPendingItems()}
+      />
     </div>
   );
 };

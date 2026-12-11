@@ -60,6 +60,18 @@ export const getTimedSessionsByAdmission = async (admissionId) => {
   }
 };
 
+export const getTimedServiceStatistics = async (payload) => {
+  try {
+    const response = await apiClient.post('/timed-service/statistics', payload, {
+      skipErrorToast: true,
+    });
+    return response.data?.data ?? response.data ?? {};
+  } catch (err) {
+    console.error('timedServiceAPI: getTimedServiceStatistics error', err);
+    throw err;
+  }
+};
+
 export default {
   startTimedSession,
   requestTimedSessionBilling,
@@ -67,4 +79,5 @@ export default {
   completeTimedSession,
   cancelTimedSession,
   getTimedSessionsByAdmission,
+  getTimedServiceStatistics,
 };

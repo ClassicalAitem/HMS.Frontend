@@ -127,7 +127,12 @@ const ViewAllPatientAdmissions = () => {
   const admissionRows = useMemo(() => {
     if (!Array.isArray(admissions)) return [];
     return admissions.map((adm) => {
-      const items = Array.isArray(adm.admissions) ? adm.admissions : [];
+      const items = Array.isArray(adm.admissions)
+        ? adm.admissions.map((item) => ({
+            ...item,
+            coverageDays: item.coverageDays ?? adm.initialCoverageDays,
+          }))
+        : [];
       return {
         _id: adm._id || adm.id,
         forName: subjectName,
@@ -225,6 +230,14 @@ const ViewAllPatientAdmissions = () => {
                                 {row.items.map((item, i) => (
                                   <div key={item._id || i}>
                                     <span className="font-medium text-xs">{item.name}</span>
+                                    <span className="ml-1 text-xs text-base-content/60">
+                                      ({Math.max(1, Number(item.coverageDays) || 1)} day(s))
+                                    </span>
+                                    {item.clinicalInstructions && (
+                                      <p className="mt-1 text-xs text-base-content/70">
+                                        Doctor's instructions: {item.clinicalInstructions}
+                                      </p>
+                                    )}
                                     {Array.isArray(item.admissionCovered) && item.admissionCovered.length > 0 && (
                                       <div className="flex flex-wrap gap-1 mt-0.5">
                                         {item.admissionCovered.map((cond, ci) => (
