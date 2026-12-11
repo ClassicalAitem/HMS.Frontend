@@ -5,8 +5,10 @@ import { getInvestigationsByAntenatalId } from '@/services/api/investigationRequ
 import { getLabResults } from '@/services/api/labResultsAPI';
 import { getAllBillings } from '@/services/api/billingAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
+import { getAdmissionsByAntenatalId } from '@/services/api/admissionApi';
 import apiClient from '@/services/api/apiClient';
 import { HmoStatusBadge } from './ConsultationDetailModal';
+import AdmissionIncludedItemsList from './AdmissionIncludedItemsList';
 import { normalizeAntenatalComplaints } from '@/utils/antenatalComplaints';
 import {
   FiUser,
@@ -74,37 +76,39 @@ const AntenatalDetailModal = ({
   prescriptions: propPrescriptions,
   investigations: propInvestigations,
 }) => {
-  if (!antenatalRecord) return null;
-
   const recordId = getAntenatalRecordId(antenatalRecord);
   const initialPatientId =
     propPatientId ||
-    antenatalRecord.patientId ||
-    antenatalRecord.patient?.id ||
-    antenatalRecord.patient?._id;
+    antenatalRecord?.patientId ||
+    antenatalRecord?.patient?.id ||
+    antenatalRecord?.patient?._id;
   const initialDependantId =
-    antenatalRecord.dependantId ||
-    antenatalRecord.dependant?.id ||
-    antenatalRecord.dependant?._id;
+    antenatalRecord?.dependantId ||
+    antenatalRecord?.dependant?.id ||
+    antenatalRecord?.dependant?._id;
+  const hasAntenatalRecord = Boolean(antenatalRecord);
 
   const [loading, setLoading] = useState(false);
   const [prescriptions, setPrescriptions] = useState(propPrescriptions || []);
   const [investigations, setInvestigations] = useState(propInvestigations || []);
+  const [admissions, setAdmissions] = useState([]);
+  const [admissionLoadError, setAdmissionLoadError] = useState('');
   const [labResults, setLabResults] = useState([]);
   const [hmosData, setHmosData] = useState([]);
   const [billingsData, setBillingsData] = useState([]);
-  const [patientDetails, setPatientDetails] = useState(propPatient || antenatalRecord.patient || null);
+  const [patientDetails, setPatientDetails] = useState(propPatient || antenatalRecord?.patient || null);
 
   useEffect(() => {
     let mounted = true;
-    if (!recordId && !initialPatientId) return;
+    if (!hasAntenatalRecord || (!recordId && !initialPatientId)) return;
 
     const fetchRelatedData = async () => {
       setLoading(true);
       try {
-        const [presRes, invRes, labRes, hmosRes, billingsRes, ptRes] = await Promise.allSettled([
+        const [presRes, invRes, admissionRes, labRes, hmosRes, billingsRes, ptRes] = await Promise.allSettled([
           recordId ? getPrescriptionsByAntenatalId(recordId) : Promise.resolve([]),
           recordId ? getInvestigationsByAntenatalId(recordId) : Promise.resolve([]),
+          recordId ? getAdmissionsByAntenatalId(recordId) : Promise.resolve([]),
           initialPatientId ? getLabResults({ patientId: initialPatientId }) : Promise.resolve([]),
           initialPatientId ? apiClient.get('/hmo', { params: { patientId: initialPatientId }, skipErrorToast: true }) : Promise.resolve(null),
           initialPatientId ? getAllBillings({ patientId: initialPatientId }) : Promise.resolve(null),
@@ -121,6 +125,23 @@ const AntenatalDetailModal = ({
         if (invRes.status === 'fulfilled') {
           const raw = invRes.value?.data ?? invRes.value ?? [];
           if (Array.isArray(raw)) setInvestigations(raw);
+        }
+
+        if (admissionRes.status === 'fulfilled') {
+          const raw = admissionRes.value?.data ?? admissionRes.value ?? [];
+          const list = Array.isArray(raw)
+            ? raw
+            : Array.isArray(raw?.data)
+              ? raw.data
+              : Array.isArray(raw?.data?.data)
+                ? raw.data.data
+                : [];
+          setAdmissions(list);
+          setAdmissionLoadError('');
+        } else {
+          console.error('Failed to load antenatal admission details:', admissionRes.reason);
+          setAdmissions([]);
+          setAdmissionLoadError('Admission details could not be loaded.');
         }
 
         if (labRes.status === 'fulfilled') {
@@ -165,7 +186,9 @@ const AntenatalDetailModal = ({
     return () => {
       mounted = false;
     };
-  }, [recordId, initialPatientId, initialDependantId, propPatient]);
+  }, [hasAntenatalRecord, recordId, initialPatientId, initialDependantId, propPatient]);
+
+  if (!antenatalRecord) return null;
 
   const r = antenatalRecord;
   const isDependant = Boolean(initialDependantId);
@@ -883,7 +906,131 @@ const AntenatalDetailModal = ({
             </div>
           </details>
 
-          {/* Section 7: Delivery Summary (if recorded) */}
+          {/* Section 7: Admission Details */}
+          <details className="collapse collapse-arrow border border-base-200 bg-base-100 rounded-xl overflow-hidden" open={admissions.length > 0}>
+            <SectionHeader title="Hospital Admission Details" count={admissions.length} badgeColor="badge-secondary" />
+            <div className="collapse-content p-4 pt-2 border-t border-base-200">
+              {admissionLoadError ? (
+                <p className="rounded-lg border border-error/30 bg-error/5 p-3 text-sm text-error">
+                  {admissionLoadError}
+                </p>
+              ) : admissions.length > 0 ? (
+                <div className="space-y-3">
+                  {admissions.map((admission, index) => {
+                    const status = String(admission.status || 'active').toLowerCase();
+                    const statusClass = status === 'discharged'
+                      ? 'badge-success'
+                      : status === 'active'
+                        ? 'badge-warning'
+                        : 'badge-neutral';
+
+                    return (
+                      <article
+                        key={admission.id || admission._id || index}
+                        className="space-y-3 rounded-xl border border-base-200 bg-base-100 p-4 shadow-sm"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-base-200 pb-2 text-xs">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-base-content">Admission #{index + 1}</span>
+                            <span className={`badge ${statusClass} badge-sm capitalize font-medium`}>
+                              {admission.status || 'active'}
+                            </span>
+                          </div>
+                          <span className="text-base-content/60">
+                            Admitted {admission.createdAt ? formatNigeriaDateTime(admission.createdAt) : '—'}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                          <div className="rounded-lg bg-base-200/50 p-2.5">
+                            <span className="block text-xs text-base-content/50">Ward Assigned</span>
+                            <span className="font-bold text-base-content">{admission.ward || '—'}</span>
+                          </div>
+                          <div className="rounded-lg bg-base-200/50 p-2.5">
+                            <span className="block text-xs text-base-content/50">Bed Number</span>
+                            <span className="font-bold text-base-content">{admission.bed || '—'}</span>
+                          </div>
+                          <div className="rounded-lg bg-base-200/50 p-2.5">
+                            <span className="block text-xs text-base-content/50">Admitting Physician</span>
+                            <span className="font-bold text-base-content">
+                              {formatStaffName(admission.doctor, admission.doctorName)}
+                            </span>
+                          </div>
+                        </div>
+
+                        {admission.reason && (
+                          <div className="rounded-lg bg-base-200/30 p-3">
+                            <span className="text-xs font-semibold uppercase text-base-content/50">Admission reason</span>
+                            <p className="mt-1 whitespace-pre-wrap text-sm text-base-content/80">{admission.reason}</p>
+                          </div>
+                        )}
+
+                        {hasArray(admission.admissions) && (
+                          <div>
+                            <h5 className="mb-1 text-xs font-semibold uppercase text-base-content/60">
+                              Admission Services & Charges
+                            </h5>
+                            <div className="divide-y divide-base-200 overflow-hidden rounded-lg border border-base-200 text-xs">
+                              {admission.admissions.map((item, itemIndex) => (
+                                <div key={item._id || item.serviceChargeId || itemIndex} className="space-y-2 bg-base-100 p-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2">
+                                      <span className="font-medium text-base-content">{item.name || 'Admission Service'}</span>
+                                      <span className="text-base-content/60">
+                                        {Math.max(1, Number(item.coverageDays ?? admission.initialCoverageDays) || 1)} day(s)
+                                      </span>
+                                      {hasHmoCoverage && (
+                                        <HmoStatusBadge status={effectiveHmoStatus} size="xs" />
+                                      )}
+                                    </div>
+                                    {!hasHmoCoverage && item.amount != null && (
+                                      <span className="font-mono text-base-content/80">
+                                        ₦{Number(item.amount).toLocaleString()} / day
+                                      </span>
+                                    )}
+                                  </div>
+                                  {item.clinicalInstructions && (
+                                    <p className="whitespace-pre-wrap text-xs text-base-content/70">
+                                      Doctor&apos;s instructions: {item.clinicalInstructions}
+                                    </p>
+                                  )}
+                                  <AdmissionIncludedItemsList
+                                    items={item.includedItems || []}
+                                    additionalItems={item.additionalItems || []}
+                                    coveredNotes={item.coveredNotes?.length ? item.coveredNotes : item.admissionCovered || []}
+                                    showPrices={!hasHmoCoverage}
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {admission.admissionNotes && (
+                          <div>
+                            <span className="mb-1 block text-xs font-semibold uppercase text-base-content/50">
+                              Admission Note
+                            </span>
+                            <p className="whitespace-pre-wrap rounded-lg bg-base-200/30 p-2.5 text-sm text-base-content/80">
+                              {admission.admissionNotes}
+                            </p>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-base-300 bg-base-200/20 py-6 text-center">
+                  <p className="text-sm text-base-content/50">
+                    {loading ? 'Loading admission details...' : 'No admission recorded for this antenatal record'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </details>
+
+          {/* Section 8: Delivery Summary (if recorded) */}
           {r.delivery && (
             <details className="collapse collapse-arrow border border-base-200 bg-base-100 rounded-xl overflow-hidden">
               <SectionHeader title="Delivery Information" badgeColor="badge-secondary" />

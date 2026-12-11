@@ -130,6 +130,9 @@ export const NotificationProvider = ({ children }) => {
           </span>
           <span className="text-sm"><strong>Name:</strong> {name}</span>
           <span className="text-sm capitalize"><strong>Status:</strong> {status.replace(/_/g, ' ')}</span>
+          {payload?.reason && (
+            <span className="text-sm"><strong>Note:</strong> {payload.reason}</span>
+          )}
           {(payload?.senderName || payload?.fromRole) && (
             <span className="text-xs italic text-gray-300 mt-1">
               {payload?.senderName || "From: Staff"} {payload?.fromRole ? `(${payload.fromRole})` : ""}

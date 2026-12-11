@@ -35,6 +35,9 @@ const ConfirmAdmissionModal = ({
   const [customBedInput, setCustomBedInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [showCancelForm, setShowCancelForm] = useState(false);
+  const [cancellationReasonCode, setCancellationReasonCode] = useState('');
+  const [cancellationReason, setCancellationReason] = useState('');
 
   // Sync props whenever availableWards or existingAdmissions change
   useEffect(() => {
@@ -117,6 +120,14 @@ const ConfirmAdmissionModal = ({
       mounted = false;
     };
   }, [isOpen, wards.length, allAdmissions.length]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setShowCancelForm(false);
+      setCancellationReasonCode('');
+      setCancellationReason('');
+    }
+  }, [isOpen]);
 
   // Pre-fill recommended ward and reset bed selection when item or wards change
   useEffect(() => {
@@ -308,14 +319,35 @@ const ConfirmAdmissionModal = ({
     }
   };
 
-  const handleCancelAdmission = async () => {
+  const handleCancelAdmission = () => {
+    setShowCancelForm((isVisible) => !isVisible);
+    setCancellationReasonCode('');
+    setCancellationReason('');
+  };
+
+  const submitCancelAdmission = async () => {
     if (!admissionId) {
       toast.error('No admission record found for this patient');
       return;
     }
+    if (!cancellationReasonCode) {
+      toast.error('Select a reason for cancelling this admission');
+      return;
+    }
+    const reason = cancellationReasonCode === 'patient_refusal'
+      ? 'Patient refusal'
+      : cancellationReason.trim();
+    if (!reason) {
+      toast.error('Enter a reason for cancelling this admission');
+      return;
+    }
     if (
       !window.confirm(
-        `Cancel ${item.name}'s pending admission? The patient will be removed from the pending admission list.`
+        `Cancel ${item.name}'s pending admission for: ${reason}?${
+          cancellationReasonCode === 'patient_refusal'
+            ? ' The patient will be returned to the doctor queue for re-verification.'
+            : ''
+        }`
       )
     ) {
       return;
@@ -323,8 +355,15 @@ const ConfirmAdmissionModal = ({
 
     setIsCancelling(true);
     try {
-      await cancelAdmission(admissionId);
-      toast.success('Pending admission cancelled');
+      await cancelAdmission(admissionId, {
+        cancellationReasonCode,
+        cancellationReason: reason,
+      });
+      toast.success(
+        cancellationReasonCode === 'patient_refusal'
+          ? 'Admission cancelled; patient returned to the doctor queue for re-verification'
+          : 'Pending admission cancelled'
+      );
       onConfirmed?.();
       onClose();
     } catch (err) {
@@ -615,13 +654,7 @@ const ConfirmAdmissionModal = ({
               onClick={handleCancelAdmission}
               disabled={isSubmitting || isCancelling}
             >
-              {isCancelling ? (
-                <>
-                  <span className="loading loading-spinner loading-xs" /> Cancelling...
-                </>
-              ) : (
-                'Cancel Admission'
-              )}
+              {showCancelForm ? 'Keep Admission' : 'Cancel Admission'}
             </button>
             <div className="flex justify-end gap-3">
               <button
@@ -635,7 +668,7 @@ const ConfirmAdmissionModal = ({
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={isSubmitting || isCancelling || loadingData || (isFull && !isCustomBed && !customBedInput)}
+                disabled={isSubmitting || isCancelling || showCancelForm || loadingData || (isFull && !isCustomBed && !customBedInput)}
               >
                 {isSubmitting ? (
                   <>
@@ -647,6 +680,69 @@ const ConfirmAdmissionModal = ({
               </button>
             </div>
           </div>
+          {showCancelForm && (
+            <section className="space-y-3 rounded-xl border border-error/30 bg-error/5 p-4">
+              <div>
+                <h3 className="text-sm font-bold text-base-content">Reason for cancellation</h3>
+                <p className="text-xs text-base-content/60">
+                  A reason is required and will be saved with the cancelled admission.
+                </p>
+              </div>
+              <select
+                aria-label="Admission cancellation reason"
+                value={cancellationReasonCode}
+                onChange={(event) => {
+                  setCancellationReasonCode(event.target.value);
+                  setCancellationReason('');
+                }}
+                className="select select-bordered w-full"
+                disabled={isCancelling}
+                required
+              >
+                <option value="">Select a reason</option>
+                <option value="patient_refusal">Patient refusal</option>
+                <option value="other">Other reason</option>
+              </select>
+              {cancellationReasonCode === 'patient_refusal' && (
+                <div className="alert alert-info py-2 text-xs">
+                  Patient refusal will return the patient to the doctor&apos;s incoming queue for re-verification.
+                </div>
+              )}
+              {cancellationReasonCode === 'other' && (
+                <textarea
+                  aria-label="Other admission cancellation reason"
+                  value={cancellationReason}
+                  onChange={(event) => setCancellationReason(event.target.value)}
+                  placeholder="Enter the reason for cancellation"
+                  className="textarea textarea-bordered w-full"
+                  rows={3}
+                  maxLength={500}
+                  disabled={isCancelling}
+                  required
+                />
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="btn btn-error btn-sm"
+                  onClick={submitCancelAdmission}
+                  disabled={
+                    isCancelling ||
+                    !cancellationReasonCode ||
+                    (cancellationReasonCode === 'other' && !cancellationReason.trim())
+                  }
+                >
+                  {isCancelling ? (
+                    <>
+                      <span className="loading loading-spinner loading-xs" /> Cancelling...
+                    </>
+                  ) : (
+                    'Confirm Cancellation'
+                  )}
+                </button>
+              </div>
+            </section>
+          )}
         </form>
       </div>
     </div>

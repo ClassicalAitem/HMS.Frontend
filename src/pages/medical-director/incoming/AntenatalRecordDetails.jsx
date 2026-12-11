@@ -11,12 +11,14 @@ import { deleteInvestigation, updateInvestigation } from "@/services/api/investi
 import toast from "react-hot-toast";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
 import OrderInvestigationModalAntenatal from "./modals/OrderInvestigationModalAntenatal";
+import AddProcedureModal from "./modals/AddProcedureModal";
+import AdmissionModal from "@/components/modals/admissionModal";
 import SendPatientModal from "@/components/modals/SendPatientModal";
 import { getLabResults } from "@/services/api/labResultsAPI";
 import { LabResultDetailsModal } from "@/components/modals";
 import MedicalDirectorLayout from "@/layouts/medical-director/MedicalDirectorLayout";
 import PostnatalWorkflowPanel from "@/components/antenatal/PostnatalWorkflowPanel";
-import { FaFlask, FaCheckCircle, FaEye, FaFileAlt, FaUserMd, FaUserNurse, FaHistory, FaClock, FaEdit } from "react-icons/fa";
+import { FaFlask, FaCheckCircle, FaEye, FaFileAlt, FaUserMd, FaUserNurse, FaHistory, FaClock, FaEdit, FaHospital, FaSyringe } from "react-icons/fa";
 import { normalizeAntenatalComplaints } from "@/utils/antenatalComplaints";
 
 const AntenatalRecordDetails = () => {
@@ -41,6 +43,8 @@ const AntenatalRecordDetails = () => {
   const [error, setError] = useState(null);
   const [dependants, setDependants] = useState([]);
   const [isInvestigationModalOpen, setIsInvestigationModalOpen] = useState(false);
+  const [isProcedureModalOpen, setIsProcedureModalOpen] = useState(false);
+  const [isAdmissionModalOpen, setIsAdmissionModalOpen] = useState(false);
   const [prescriptions, setPrescriptions] = useState([]);
   const [labRequests, setLabRequests] = useState([]);
   const [loadingTreatmentData, setLoadingTreatmentData] = useState(false);
@@ -1194,7 +1198,7 @@ const handleOrderCreated = () => {
                           </span>
                           <h3 className="font-bold text-base sm:text-lg text-base-content">Treatment Plan & Orders</h3>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap gap-2">
                           <button
                             className="btn btn-sm btn-ghost text-primary hover:bg-primary/10 gap-2 flex-1 sm:flex-none"
                             disabled={!selectedRecord}
@@ -1210,6 +1214,20 @@ const handleOrderCreated = () => {
                             onClick={() => navigate(`/dashboard/medical-director/medical-history/${patientId}/antenatal/${selectedRecord?._id || selectedRecord?.id}/prescription`, { state: { antenatalId: selectedRecord?._id || selectedRecord?.id } })}
                           >
                             <span className="text-sm">💊</span> Prescribe
+                          </button>
+                          <button
+                            className="btn btn-sm btn-outline btn-primary gap-2 flex-1 sm:flex-none"
+                            disabled={!selectedRecord}
+                            onClick={() => setIsProcedureModalOpen(true)}
+                          >
+                            <FaSyringe /> Procedure
+                          </button>
+                          <button
+                            className="btn btn-sm btn-outline btn-secondary gap-2 flex-1 sm:flex-none"
+                            disabled={!selectedRecord}
+                            onClick={() => setIsAdmissionModalOpen(true)}
+                          >
+                            <FaHospital /> Admission
                           </button>
                           
                         </div>
@@ -1575,6 +1593,21 @@ const handleOrderCreated = () => {
         dependantId={selectedRecord?.dependantId || selectedRecord?.dependant?._id || selectedRecord?.dependant?.id}
         investigation={editingLab}
         onOrderCreated={handleOrderCreated}
+      />
+      <AddProcedureModal
+        isOpen={isProcedureModalOpen}
+        onClose={() => setIsProcedureModalOpen(false)}
+        patientId={patientId}
+        dependantId={selectedRecord?.dependantId || selectedRecord?.dependant?._id || selectedRecord?.dependant?.id}
+        antenatalId={getAntenatalRecordId(selectedRecord)}
+        patient={patient}
+      />
+      <AdmissionModal
+        isOpen={isAdmissionModalOpen}
+        onClose={() => setIsAdmissionModalOpen(false)}
+        patientId={patientId}
+        dependantId={selectedRecord?.dependantId || selectedRecord?.dependant?._id || selectedRecord?.dependant?.id}
+        antenatalId={getAntenatalRecordId(selectedRecord)}
       />
       <LabResultDetailsModal
         isOpen={isLabResultModalOpen}

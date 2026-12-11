@@ -15,6 +15,7 @@ import { updateSubjectStatus } from '@/utils/statusHelper';
 import { getInvestigationByPatientId } from '@/services/api/investigationRequestAPI';
 import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
 import { getAdmissionByPatientId } from '@/services/api/admissionApi';
+import { getAdmissionBillingDays } from '@/utils/admissionBilling';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { getSurgeryByPatientId } from '@/services/api/surgeryAPI';
 
@@ -241,7 +242,6 @@ const SendToHmoModal = ({
           if (!isSubscribed) return;
 
           const rawSc = scRes.status === 'fulfilled' ? (scRes.value?.data ?? scRes.value ?? []) : [];
-          const rawInvData = arguments.length > 5 && arguments[5] ? [] : (arguments ? [] : []);
           const scList = Array.isArray(rawSc) ? rawSc : (rawSc?.data ?? []);
           const rawPharm = pharmRes?.status === 'fulfilled' ? (pharmRes.value?.data ?? pharmRes.value ?? []) : [];
           const pharmacyInventories = Array.isArray(rawPharm) ? rawPharm : (rawPharm?.data ?? []);
@@ -334,7 +334,6 @@ const SendToHmoModal = ({
               return true;
             });
 
-            const rawPharmacyInv = (arguments && false) ? [] : []; // handled below
             filteredPres.forEach(p => {
               const meds = Array.isArray(p.medications) ? p.medications : [];
               meds.forEach(m => {
@@ -431,7 +430,7 @@ const SendToHmoModal = ({
                     procedureId: null,
                     code: 'ADMISSION',
                     description: item.name || a.ward || 'Admission Item',
-                    quantity: 1,
+                    quantity: getAdmissionBillingDays(a),
                     price: Number(item.amount || 0),
                     isAuto: true,
                   });

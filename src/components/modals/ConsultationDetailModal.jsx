@@ -4,13 +4,14 @@ import { getWardRoundRelatedByConsultation } from '@/services/api/wardRoundApi';
 import { getExaminationByConsultationId } from '@/services/api/examinationAPI';
 import { getReviewOfSystemsByConsultationId } from '@/services/api/reviewOfSystemAPI';
 import { getAdmissionsForConsultation } from '@/services/api/admissionApi';
+import AdmissionIncludedItemsList from './AdmissionIncludedItemsList';
 import { getAllBillings } from '@/services/api/billingAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import apiClient from '@/services/api/apiClient';
-import { 
-  FiUser, 
-  FiClock, 
+import {
+  FiUser,
+  FiClock,
   FiAlertCircle,
   FiCheckCircle,
   FiXCircle,
@@ -103,23 +104,21 @@ const ConsultationDetailModal = ({
   investigations: propInvestigations,
   admissions: propAdmissions,
 }) => {
-  if (!consultation) return null;
-
-  const consultationId = consultation.id || consultation._id;
-  const initialPatientId = consultation.patientId || consultation.patient?.id || consultation.patient?._id;
-  const initialDependantId = consultation.dependantId || consultation.dependant?.id || consultation.dependant?._id;
+  const consultationId = consultation?.id || consultation?._id;
+  const initialPatientId = consultation?.patientId || consultation?.patient?.id || consultation?.patient?._id;
+  const initialDependantId = consultation?.dependantId || consultation?.dependant?.id || consultation?.dependant?._id;
 
   const [loading, setLoading] = useState(false);
   const [hmosData, setHmosData] = useState([]);
   const [billingsData, setBillingsData] = useState([]);
-  const [patientDetails, setPatientDetails] = useState(consultation.patient || null);
+  const [patientDetails, setPatientDetails] = useState(consultation?.patient || null);
   const [proceduresData, setProceduresData] = useState([]);
 
   const [detailData, setDetailData] = useState({
-    consultation: consultation,
-    prescriptions: propPrescriptions || consultation.prescriptions || [],
-    investigations: propInvestigations || consultation.investigations || [],
-    admissions: propAdmissions || consultation.admissions || [],
+    consultation: consultation || null,
+    prescriptions: propPrescriptions || consultation?.prescriptions || [],
+    investigations: propInvestigations || consultation?.investigations || [],
+    admissions: propAdmissions || consultation?.admissions || [],
     examinations: null,
     reviewOfSystems: [],
   });
@@ -241,7 +240,17 @@ const ConsultationDetailModal = ({
     return () => {
       mounted = false;
     };
-  }, [consultationId, initialPatientId, initialDependantId]);
+  }, [
+    consultation,
+    consultationId,
+    initialPatientId,
+    initialDependantId,
+    propAdmissions,
+    propInvestigations,
+    propPrescriptions,
+  ]);
+
+  if (!consultation) return null;
 
   const c = detailData.consultation || consultation;
   const isDependant = !!c.dependantId;
@@ -1244,6 +1253,13 @@ const ConsultationDetailModal = ({
                           </div>
                         </div>
 
+                        {adm.reason && (
+                          <div className="rounded-lg bg-base-200/30 p-3">
+                            <span className="text-xs font-semibold uppercase text-base-content/50">Admission reason</span>
+                            <p className="mt-1 whitespace-pre-wrap text-sm text-base-content/80">{adm.reason}</p>
+                          </div>
+                        )}
+
                         {/* Admission items / services */}
                         {hasArray(adm.admissions) && (
                           <div className="mt-2">
@@ -1252,16 +1268,34 @@ const ConsultationDetailModal = ({
                             </h5>
                             <div className="divide-y divide-base-200 border border-base-200 rounded-lg overflow-hidden text-xs">
                               {adm.admissions.map((item, iIdx) => (
-                                <div key={iIdx} className="p-2 flex justify-between items-center bg-base-100">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="font-medium text-base-content">{item.name || 'Admission Service'}</span>
-                                    {hasHmoCoverage && (
-                                      <HmoStatusBadge status={effectiveHmoStatus} size="xs" />
+                                <div key={item._id || iIdx} className="space-y-2 bg-base-100 p-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="font-medium text-base-content">{item.name || 'Admission Service'}</span>
+                                      <span className="text-base-content/60">
+                                        {Math.max(1, Number(item.coverageDays ?? adm.initialCoverageDays) || 1)} day(s)
+                                      </span>
+                                      {hasHmoCoverage && (
+                                        <HmoStatusBadge status={effectiveHmoStatus} size="xs" />
+                                      )}
+                                    </div>
+                                    {!hasHmoCoverage && item.amount != null && (
+                                      <span className="font-mono text-base-content/80">
+                                        ₦{Number(item.amount).toLocaleString()} / day
+                                      </span>
                                     )}
                                   </div>
-                                  {!hasHmoCoverage && item.amount && (
-                                    <span className="font-mono text-base-content/80">₦{Number(item.amount).toLocaleString()}</span>
+                                  {item.clinicalInstructions && (
+                                    <p className="text-xs text-base-content/70 whitespace-pre-wrap">
+                                      Doctor's instructions: {item.clinicalInstructions}
+                                    </p>
                                   )}
+                                  <AdmissionIncludedItemsList
+                                    items={item.includedItems || []}
+                                    additionalItems={item.additionalItems || []}
+                                    coveredNotes={item.coveredNotes?.length ? item.coveredNotes : item.admissionCovered || []}
+                                    showPrices={!hasHmoCoverage}
+                                  />
                                 </div>
                               ))}
                             </div>

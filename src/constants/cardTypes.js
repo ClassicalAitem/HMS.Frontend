@@ -61,15 +61,15 @@ export const SERVICE_CHARGE_CATEGORY = {
 }
 
 export const SERVICE_CHARGE_CATEGORY_LABELS = {
-  laboratory: "laboratory",
-  admission: "admission",
-  general: "general",
-  pharmacy: "pharmacy",
-  radiology: "radiology",
-  consultation: "consultation",
-  therapy: "therapy",
-  surgical: "surgical",
-  emergency: "emergency"
+  laboratory: "Laboratory",
+  admission: "Admission",
+  general: "General",
+  pharmacy: "Pharmacy",
+  radiology: "Radiology",
+  consultation: "Consultation",
+  therapy: "Therapy",
+  surgical: "Surgical",
+  emergency: "Emergency"
 }
 
 

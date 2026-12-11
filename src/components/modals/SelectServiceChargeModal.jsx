@@ -6,6 +6,12 @@ const SelectServiceChargeModal = ({
   isOpen,
   onClose,
   onAddItem,
+  categoryFilter = null,
+  activeOnly = false,
+  billableOnly = false,
+  initialQuantity = 1,
+  lockQuantity = false,
+  excludeServiceChargeIds = [],
 }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -26,8 +32,19 @@ const SelectServiceChargeModal = ({
         setError('');
         const res = await getServiceCharges();
         const raw = res?.data ?? res ?? [];
-        const list = Array.isArray(raw) ? raw : raw?.data ?? [];
-        if (mounted) setServices(list);
+        const list = Array.isArray(raw)
+          ? raw
+          : Array.isArray(raw?.data)
+            ? raw.data
+            : Array.isArray(raw?.data?.data)
+              ? raw.data.data
+              : [];
+        const filteredList = list.filter((service) => (
+          (!categoryFilter || String(service?.category || '').toLowerCase() === categoryFilter.toLowerCase()) &&
+          (!activeOnly || String(service?.status || 'active').toLowerCase() === 'active') &&
+          (!billableOnly || service?.isBillable !== false)
+        ));
+        if (mounted) setServices(filteredList);
       } catch (e) {
         const msg = e?.response?.data?.message || 'Failed to load service charges';
         setError(msg);
@@ -38,7 +55,7 @@ const SelectServiceChargeModal = ({
     };
     load();
     return () => { mounted = false; };
-  }, [isOpen]);
+  }, [isOpen, categoryFilter, activeOnly, billableOnly]);
 
   useEffect(() => {
     if (!selected) return;
@@ -47,12 +64,14 @@ const SelectServiceChargeModal = ({
     const derivedCode = String(selected?.category || '').trim().toLowerCase().replace(/\s+/g, '_') || String(selected?.id || selected?._id || '').toLowerCase();
     setCode(derivedCode);
     setDescription(String(selected?.service || selected?.name || ''));
-    setQty(1);
-  }, [selected]);
+    setQty(Math.max(1, Number(initialQuantity) || 1));
+  }, [selected, initialQuantity]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const base = Array.isArray(services) ? services : [];
+    const excludedIds = new Set(excludeServiceChargeIds.map(String));
+    const base = (Array.isArray(services) ? services : [])
+      .filter((service) => !excludedIds.has(String(service?.id || service?._id)));
     if (!q) return base;
     return base.filter(s => (
       [s?.service, s?.name, s?.category, s?.amount, s?.description]
@@ -61,7 +80,7 @@ const SelectServiceChargeModal = ({
         .toLowerCase()
         .includes(q)
     ));
-  }, [services, query]);
+  }, [services, query, excludeServiceChargeIds]);
 
   const total = useMemo(() => {
     const p = Number(price) || 0;
@@ -79,20 +98,24 @@ const SelectServiceChargeModal = ({
   };
 
   const handleAdd = () => {
-    try {
-      const q = Math.max(1, Number(qty) || 1);
-      const p = Number(price) || 0;
-      if (!description) return toast.error('Description is required');
-      if (!code) return toast.error('Code is required');
-      if (q < 1) return toast.error('Quantity must be at least 1');
-      if (p < 0) return toast.error('Price cannot be negative');
-      const item = { code, description, quantity: q, price: p, total: q * p };
-      if (typeof onAddItem === 'function') onAddItem(item);
-      reset();
-      onClose && onClose();
-    } catch (e) {
-      // noop
-    }
+    const q = Math.max(1, Number(qty) || 1);
+    const p = Number(price) || 0;
+    if (!description) return toast.error('Description is required');
+    if (!code) return toast.error('Code is required');
+    if (q < 1) return toast.error('Quantity must be at least 1');
+    if (p < 0) return toast.error('Price cannot be negative');
+    const item = {
+      code,
+      description,
+      quantity: q,
+      price: p,
+      total: q * p,
+      serviceChargeId: selected?.id || selected?._id,
+      category: selected?.category,
+    };
+    if (typeof onAddItem === 'function') onAddItem(item);
+    reset();
+    onClose && onClose();
   };
 
   if (!isOpen) return null;
@@ -154,7 +177,7 @@ const SelectServiceChargeModal = ({
                 <input className="input input-bordered w-full" placeholder="Code" value={code} readOnly />
                 <input className="input input-bordered w-full" placeholder="Description" value={description} readOnly />
                 <div className="grid grid-cols-3 gap-3">
-                  <input className="input input-bordered w-full" type="number" placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} />
+                  <input className="input input-bordered w-full" type="number" placeholder="Qty" value={qty} onChange={(e) => setQty(e.target.value)} readOnly={lockQuantity} />
                   <input className="input input-bordered w-full" type="number" placeholder="Price" value={price} readOnly />
                   <input className="input input-bordered w-full" type="number" placeholder="Total" value={total} readOnly />
                 </div>

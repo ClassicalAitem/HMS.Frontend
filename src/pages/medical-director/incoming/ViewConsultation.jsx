@@ -53,6 +53,8 @@ import { FaTrash, FaEdit } from 'react-icons/fa';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
 import AdmissionModal from '@/components/modals/admissionModal';
+import AdmissionDetailsModal from '@/components/modals/AdmissionDetailsModal';
+import AdmissionIncludedItemsList from '@/components/modals/AdmissionIncludedItemsList';
 
 import {
   deleteAdmission,
@@ -146,6 +148,7 @@ const ViewConsultation = () => {
 
   const [isAdmissionModalOpen, setIsAdmissionModalOpen] = useState(false);
   const [activeAdmissions, setActiveAdmissions] = useState([]);
+  const [selectedAdmission, setSelectedAdmission] = useState(null);
   const [inventoryData, setInventoryData] = useState([]);
   const [serviceCharges, setServiceCharges] = useState([]);
   const [billDefaults, setBillDefaults] = useState([]);
@@ -861,7 +864,10 @@ const ViewConsultation = () => {
           serviceChargeId: item.serviceChargeId || '',
           code: 'ADMISSION',
           description: item.name || admission.ward || 'Admission',
-          quantity: 1,
+          quantity: Math.max(
+            1,
+            Number(item.coverageDays ?? admission.initialCoverageDays) || 1,
+          ),
           price: Number(item.amount) || 0,
           admissionId: admission._id || admission.id,
         })),
@@ -1231,6 +1237,12 @@ const ViewConsultation = () => {
         onAdmissionCreated={(admission) => {
           setActiveAdmissions((prev) => [...prev, admission]);
         }}
+      />
+      <AdmissionDetailsModal
+        admission={selectedAdmission}
+        doctorName={selectedAdmission ? getDoctorName(selectedAdmission.doctorId) : null}
+        showPrices={!summarySubject?.hmos?.length}
+        onClose={() => setSelectedAdmission(null)}
       />
 
       <SendToNurseModal
@@ -2319,7 +2331,8 @@ const ViewConsultation = () => {
                           {activeAdmissions.map((admission, idx) => (
                             <div
                               key={admission._id || idx}
-                              className="border border-base-200 rounded-lg p-4 hover:shadow-sm transition-shadow"
+                              className="cursor-pointer border border-base-200 rounded-lg p-4 transition-all hover:border-primary hover:shadow-sm"
+                              onClick={() => setSelectedAdmission(admission)}
                             >
                               <div className="flex items-start justify-between">
                                 <div className="flex items-center gap-2">
@@ -2338,7 +2351,8 @@ const ViewConsultation = () => {
                                   <button
                                     type="button"
                                     className="btn btn-xs btn-ghost text-error"
-                                    onClick={async () => {
+                                    onClick={async (event) => {
+                                      event.stopPropagation();
                                       if (admission._id) {
                                         try {
                                           await deleteAdmission(admission._id);
@@ -2367,29 +2381,51 @@ const ViewConsultation = () => {
                                 )}
                               </div>
 
+                              <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-base-content/70">
+                                <span>Ward: {admission.ward || 'Not assigned'}</span>
+                                <span>Bed: {admission.bedNumber || 'Not assigned'}</span>
+                              </div>
+                              {admission.reason && (
+                                <p className="mt-2 whitespace-pre-wrap text-sm text-base-content/80">
+                                  <span className="font-semibold">Reason: </span>{admission.reason}
+                                </p>
+                              )}
                               <div className="mt-3 space-y-3">
                                 {admission.admissions?.map(
                                   (item, itemIndex) => (
-                                    <div key={item._id || itemIndex}>
-                                      <div className="flex items-center justify-between text-sm">
-                                        <span className="font-medium">
-                                          {item.name}
+                                    <div key={item._id || item.serviceChargeId || itemIndex} className="rounded-lg bg-base-200/20 p-3">
+                                      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                        <span className="font-medium">{item.name}</span>
+                                        <span className="text-xs text-base-content/60">
+                                          {Math.max(1, Number(item.coverageDays ?? admission.initialCoverageDays) || 1)} day(s)
                                         </span>
-                                      </div>
-                                      {Array.isArray(item.admissionCovered) &&
-                                        item.admissionCovered.length > 0 && (
-                                          <ul className="list-disc list-inside mt-1 ml-1 text-xs text-base-content/60">
-                                            {item.admissionCovered.map(
-                                              (cond, ci) => (
-                                                <li key={ci}>{cond}</li>
-                                              ),
-                                            )}
-                                          </ul>
+                                        {!summarySubject?.hmos?.length && item.amount != null && (
+                                          <span className="text-xs text-base-content/60">
+                                            ₦{Number(item.amount).toLocaleString()} / day
+                                          </span>
                                         )}
+                                      </div>
+                                      {item.clinicalInstructions && (
+                                        <p className="mt-2 whitespace-pre-wrap text-xs text-base-content/70">
+                                          Doctor&apos;s instructions: {item.clinicalInstructions}
+                                        </p>
+                                      )}
+                                      <AdmissionIncludedItemsList
+                                        items={item.includedItems || []}
+                                        additionalItems={item.additionalItems || []}
+                                        coveredNotes={item.coveredNotes?.length ? item.coveredNotes : item.admissionCovered || []}
+                                        showPrices={!summarySubject?.hmos?.length}
+                                      />
                                     </div>
                                   ),
                                 )}
                               </div>
+                              {admission.admissionNotes && (
+                                <p className="mt-3 whitespace-pre-wrap rounded-lg bg-warning/5 p-3 text-xs text-base-content/70">
+                                  Nursing note: {admission.admissionNotes}
+                                </p>
+                              )}
+                              <p className="mt-3 text-xs text-primary">Click for full admission details →</p>
                             </div>
                           ))}
                         </div>

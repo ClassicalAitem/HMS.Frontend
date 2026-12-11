@@ -17,6 +17,7 @@ import { getAllDependants } from "@/services/api/dependantAPI";
 import { getCachedData } from "@/utils/adminDataCache";
 import { exportRowsToCsv } from "../reports/adminReportUtils";
 import { formatNigeriaDate } from "@/utils/formatDateTimeUtils";
+import toast from "react-hot-toast";
 
 const getRows = (response) => {
   const data = response?.data?.data ?? response?.data ?? response;
@@ -98,15 +99,15 @@ const AdminPatients = () => {
       setLoading(true);
       try {
         const { patData, depData } = await getCachedData(
-          "admin_patients_registry_v2",
+          "admin_patients_registry_v3",
           async () => {
-            const [patRes, depRes] = await Promise.allSettled([
-              getPatients({ limit: 200 }),
-              getAllDependants(),
+            const [patRes, depRes] = await Promise.all([
+              getPatients({ limit: "all" }),
+              getAllDependants({ limit: "all" }),
             ]);
             return {
-              patData: patRes.status === "fulfilled" ? getRows(patRes.value) : [],
-              depData: depRes.status === "fulfilled" ? getRows(depRes.value) : [],
+              patData: getRows(patRes),
+              depData: getRows(depRes),
             };
           },
           60000
@@ -116,7 +117,8 @@ const AdminPatients = () => {
         setPatients(patData);
         setDependants(depData);
       } catch (err) {
-        console.error("Error fetching card registrations:", err);
+        console.error("Error fetching patient registry:", err);
+        toast.error("Unable to load the full patient and dependant registry. Please try again.");
       } finally {
         if (mounted) setLoading(false);
       }

@@ -54,6 +54,8 @@ import { FaTrash, FaEdit } from 'react-icons/fa';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
 import AdmissionModal from '@/components/modals/admissionModal';
+import AdmissionDetailsModal from '@/components/modals/AdmissionDetailsModal';
+import AdmissionIncludedItemsList from '@/components/modals/AdmissionIncludedItemsList';
 
 import {
   deleteAdmission,
@@ -1001,7 +1003,10 @@ const getInventoryMatch = (medication) => {
           admission.ward ||
           'Admission',
 
-        quantity: 1,
+        quantity: Math.max(
+          1,
+          Number(item.coverageDays ?? admission.initialCoverageDays) || 1,
+        ),
 
         price:
           Number(item.amount) || 0,
@@ -1399,6 +1404,12 @@ const getInventoryMatch = (medication) => {
         onAdmissionCreated={(admission) => {
           setActiveAdmissions((prev) => [...prev, admission]);
         }}
+      />
+      <AdmissionDetailsModal
+        admission={selectedAdmission}
+        doctorName={selectedAdmission ? getDoctorName(selectedAdmission.doctorId) : null}
+        showPrices={!summarySubject?.hmos?.length}
+        onClose={() => setSelectedAdmission(null)}
       />
 
       <SendToNurseModal
@@ -2325,96 +2336,6 @@ const getInventoryMatch = (medication) => {
                       </div>
                     )}
 
-                    {selectedAdmission && (
-                      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
-                        <div className="w-full max-w-2xl rounded-xl bg-base-100 shadow-xl max-h-[85vh] overflow-y-auto">
-                          <div className="flex items-center justify-between border-b border-base-200 p-5 sticky top-0 bg-base-100 z-10">
-                            <h2 className="text-lg font-bold">Admission Details</h2>
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-circle btn-ghost"
-                              onClick={() => setSelectedAdmission(null)}
-                            >
-                              <FaTimes />
-                            </button>
-                          </div>
-
-                          <div className="p-6 space-y-6">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className={`badge ${selectedAdmission.status === 'discharged' ? 'badge-ghost' : 'badge-success'}`}>
-                                {selectedAdmission.status || 'active'}
-                              </span>
-                              {selectedAdmission.confirmedAt ? (
-                                <span className="badge badge-info">Confirmed</span>
-                              ) : (
-                                <span className="badge badge-warning">Awaiting Confirmation</span>
-                              )}
-                              {selectedAdmission.doctorId && (
-                                <span className="text-sm text-base-content/60">
-                                  by Dr. {getDoctorName(selectedAdmission.doctorId)}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="grid md:grid-cols-2 gap-4">
-                              <div>
-                                <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/60 mb-1">Ward</h4>
-                                <p className="font-medium">{selectedAdmission.ward || '—'}</p>
-                              </div>
-                              <div>
-                                <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/60 mb-1">Bed Number</h4>
-                                <p className="font-medium">{selectedAdmission.bedNumber || '—'}</p>
-                              </div>
-                              <div>
-                                <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/60 mb-1">Admitted At</h4>
-                                <p className="font-medium">
-                                  {selectedAdmission.admittedAt ? formatNigeriaDate(selectedAdmission.admittedAt) : '—'}
-                                </p>
-                              </div>
-                              {selectedAdmission.reason && (
-                                <div>
-                                  <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/60 mb-1">Reason</h4>
-                                  <p className="font-medium">{selectedAdmission.reason}</p>
-                                </div>
-                              )}
-                            </div>
-
-                            <div>
-                              <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/60 mb-2">Admission Items &amp; Covered Charges</h4>
-                              <div className="space-y-3">
-                                {selectedAdmission.admissions?.map((item, itemIndex) => (
-                                  <div key={item._id || itemIndex} className="border border-base-200 rounded-lg p-3">
-                                    <div className="flex items-center justify-between text-sm">
-                                      <span className="font-medium">{item.name}</span>
-                                    </div>
-                                    {Array.isArray(item.admissionCovered) && item.admissionCovered.length > 0 ? (
-                                      <ul className="list-disc list-inside mt-2 ml-1 text-sm text-base-content/70 space-y-0.5">
-                                        {item.admissionCovered.map((cond, ci) => (
-                                          <li key={ci}>{cond}</li>
-                                        ))}
-                                      </ul>
-                                    ) : (
-                                      <p className="text-xs text-base-content/40 italic mt-1">No covered items listed</p>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex justify-end gap-2 p-5 border-t border-base-200 sticky bottom-0 bg-base-100">
-                            <button
-                              type="button"
-                              className="btn btn-sm btn-ghost"
-                              onClick={() => setSelectedAdmission(null)}
-                            >
-                              Close
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-
                     {/* Prescriptions */}
                     <div>
                       <h4 className="text-sm font-bold text-base-content mb-3 flex items-center gap-2">
@@ -2608,14 +2529,48 @@ const getInventoryMatch = (medication) => {
                                 )}
                               </div>
 
-                              <div className="mt-3 space-y-2">
+                              <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-base-content/70">
+                                <span>Ward: {admission.ward || 'Not assigned'}</span>
+                                <span>Bed: {admission.bedNumber || 'Not assigned'}</span>
+                              </div>
+                              {admission.reason && (
+                                <p className="mt-2 whitespace-pre-wrap text-sm text-base-content/80">
+                                  <span className="font-semibold">Reason: </span>{admission.reason}
+                                </p>
+                              )}
+                              <div className="mt-3 space-y-3">
                                 {admission.admissions?.map((item, itemIndex) => (
-                                  <div key={item._id || itemIndex} className="flex items-center justify-between text-sm">
-                                    <span className="font-medium">{item.name}</span>
+                                  <div key={item._id || item.serviceChargeId || itemIndex} className="rounded-lg bg-base-200/20 p-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <span className="font-medium text-sm">
+                                        {item.name} — {Math.max(1, Number(item.coverageDays ?? admission.initialCoverageDays) || 1)} day(s)
+                                      </span>
+                                      {!summarySubject?.hmos?.length && item.amount != null && (
+                                        <span className="text-xs text-base-content/60">
+                                          ₦{Number(item.amount).toLocaleString()} / day
+                                        </span>
+                                      )}
+                                    </div>
+                                    {item.clinicalInstructions && (
+                                      <p className="mt-2 whitespace-pre-wrap text-xs text-base-content/70">
+                                        Doctor&apos;s instructions: {item.clinicalInstructions}
+                                      </p>
+                                    )}
+                                    <AdmissionIncludedItemsList
+                                      items={item.includedItems || []}
+                                      additionalItems={item.additionalItems || []}
+                                      coveredNotes={item.coveredNotes?.length ? item.coveredNotes : item.admissionCovered || []}
+                                      showPrices={!summarySubject?.hmos?.length}
+                                    />
                                   </div>
                                 ))}
                               </div>
-                              <p className="text-xs text-primary mt-2">Click to view covered items →</p>
+                              {admission.admissionNotes && (
+                                <p className="mt-3 whitespace-pre-wrap rounded-lg bg-warning/5 p-3 text-xs text-base-content/70">
+                                  Nursing note: {admission.admissionNotes}
+                                </p>
+                              )}
+                              <p className="mt-3 text-xs text-primary">Click for full admission details →</p>
                             </div>
                           ))}
                         </div>
