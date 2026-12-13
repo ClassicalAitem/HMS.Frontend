@@ -13,6 +13,7 @@ import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab'
 import IvFluidTab from '@/components/admitted/IvFluidTab'
 import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
+import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab'
 import CreateBillModal from '@/components/modals/CreateBillModal'
 import SendToHmoModal from '@/components/modals/SendToHmoModal'
 import { formatNigeriaDateTime, formatNigeriaDate } from '@/utils/formatDateTimeUtils'
@@ -212,6 +213,11 @@ const SuperAdminAdmittedPatient = () => {
     {
       id: 'ward',
       label: 'Ward Rounds',
+      icon: FaNotesMedical,
+    },
+    {
+      id: 'clinical',
+      label: "Doctor's Clinical Summary",
       icon: FaNotesMedical,
     },
     {
@@ -423,6 +429,8 @@ const SuperAdminAdmittedPatient = () => {
             onRoundSaved={loadAdmission}
           />
         )}
+
+        {activeTab === 'clinical' && <AdmissionClinicalSummaryTab admission={admission} />}
 
         {activeTab === 'blood' && (
           <BloodTransfusionTab

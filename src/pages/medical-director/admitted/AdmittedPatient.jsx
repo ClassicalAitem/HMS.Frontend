@@ -20,6 +20,7 @@ import IvFluidTab from '@/components/admitted/IvFluidTab'
 import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab'
+import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab'
 import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import toast from 'react-hot-toast'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
@@ -389,6 +390,18 @@ const MDAdmittedPatient = () => {
                 </button>
 
                 <button
+                  onClick={() => setActiveTab('clinical')}
+                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+                    activeTab === 'clinical'
+                      ? 'bg-primary text-primary-content shadow-sm'
+                      : 'text-base-content/70 hover:bg-base-200'
+                  }`}
+                >
+                  <FaNotesMedical className="w-4 h-4" />
+                  Clinical Summary
+                </button>
+
+                <button
                   onClick={() => setActiveTab('blood')}
                   className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
                     activeTab === 'blood'
@@ -476,6 +489,8 @@ const MDAdmittedPatient = () => {
                 isPharmacy={false}
               />
             )}
+
+            {activeTab === 'clinical' && <AdmissionClinicalSummaryTab admission={admission} />}
 
             {activeTab === 'blood' && (
               <BloodTransfusionTab

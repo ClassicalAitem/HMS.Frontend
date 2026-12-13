@@ -52,12 +52,13 @@ import { IoCloseCircleOutline } from 'react-icons/io5';
 import { FaTrash, FaEdit } from 'react-icons/fa';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
-import AdmissionModal from '@/components/modals/admissionModal';
 import AdmissionDetailsModal from '@/components/modals/AdmissionDetailsModal';
 import AdmissionIncludedItemsList from '@/components/modals/AdmissionIncludedItemsList';
+import ConfirmationModal from '@/components/modals/ConfirmationModal';
 
 import {
   deleteAdmission,
+  createAdmission,
   getAdmissionsForConsultation,
 } from '@/services/api/admissionApi';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
@@ -71,6 +72,7 @@ import KolakLoader from '@/components/common/KolakLoader';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { calculateDispenseQuantity, calculatePrescriptionLine } from '@/utils/prescriptionsCalculator';
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
+import { getErrorMessage } from '@/utils/errorHandler';
 
 import { getExaminationByConsultationId } from '@/services/api/examinationAPI';
 import { getReviewOfSystemsByConsultationId } from '@/services/api/reviewOfSystemAPI';
@@ -146,8 +148,9 @@ const ViewConsultation = () => {
     obstetrics: [],
   });
 
-  const [isAdmissionModalOpen, setIsAdmissionModalOpen] = useState(false);
   const [activeAdmissions, setActiveAdmissions] = useState([]);
+  const [isAdmissionConfirmationOpen, setIsAdmissionConfirmationOpen] = useState(false);
+  const [isConfirmingAdmission, setIsConfirmingAdmission] = useState(false);
   const [selectedAdmission, setSelectedAdmission] = useState(null);
   const [inventoryData, setInventoryData] = useState([]);
   const [serviceCharges, setServiceCharges] = useState([]);
@@ -980,6 +983,44 @@ const ViewConsultation = () => {
     setIsAddProcedureModalOpen(true);
   };
 
+  const openAdmissionConfirmation = () => {
+    const activeAdmission = activeAdmissions.find(
+      (item) => String(item.status || '').toLowerCase() === 'active'
+    );
+    if (activeAdmission) {
+      toast.error('This patient already has an active admission.');
+      return;
+    }
+    setIsAdmissionConfirmationOpen(true);
+  };
+
+  const handleConfirmAdmission = async () => {
+    setIsAdmissionConfirmationOpen(false);
+    setIsConfirmingAdmission(true);
+    try {
+      const diagnosis = String(consultation?.diagnosis || '').trim();
+      const visitReason = String(consultation?.visitReason || '').trim();
+      const reason = [
+        diagnosis && `Diagnosis: ${diagnosis}`,
+        visitReason && `Reason for visit: ${visitReason}`,
+      ].filter(Boolean).join('\n');
+      const result = await createAdmission({
+        patientId,
+        dependantId: consultation?.dependantId || dependantId || undefined,
+        reason,
+        admissions: [],
+        status: 'active',
+      }, consultationId);
+      const created = result?.data ?? result;
+      setActiveAdmissions((prev) => [...prev, created]);
+      toast.success('Admission confirmed. Consultation orders are ready for cashier billing.');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to confirm admission'));
+    } finally {
+      setIsConfirmingAdmission(false);
+    }
+  };
+
   // Mapped Data
   const complaints = consultation?.complaint || [];
   const medicalHistory = consultation?.medicalHistory || [];
@@ -1071,6 +1112,14 @@ const ViewConsultation = () => {
 
   return (
     <div className="flex h-screen bg-base-200/50">
+      <ConfirmationModal
+        isOpen={isAdmissionConfirmationOpen}
+        onClose={() => setIsAdmissionConfirmationOpen(false)}
+        onConfirm={handleConfirmAdmission}
+        title="Confirm admission"
+        message="The cashier will receive this consultation’s unbilled orders for the initial deposit. Your authenticated doctor ID will be recorded as the initiator."
+        confirmText="Confirm admission"
+      />
       <AddDiagnosisModal
         isOpen={isDiagnosisModalOpen}
         onClose={() => setIsDiagnosisModalOpen(false)}
@@ -1224,20 +1273,6 @@ const ViewConsultation = () => {
         onOrderCreated={loadData}
       />
 
-      <AdmissionModal
-        isOpen={isAdmissionModalOpen}
-        onClose={() => setIsAdmissionModalOpen(false)}
-        patientId={patientId}
-        consultationId={consultationId}
-        dependantId={
-          consultation?.dependantId ||
-          consultation?.dependant?._id ||
-          consultation?.dependant?.id
-        }
-        onAdmissionCreated={(admission) => {
-          setActiveAdmissions((prev) => [...prev, admission]);
-        }}
-      />
       <AdmissionDetailsModal
         admission={selectedAdmission}
         doctorName={selectedAdmission ? getDoctorName(selectedAdmission.doctorId) : null}
@@ -1971,9 +2006,11 @@ const ViewConsultation = () => {
                       </button>
                       <button
                         className="btn btn-sm btn-ghost text-base-content/70 hover:bg-base-200 gap-2 flex-1 sm:flex-none min-w-[120px]"
-                        onClick={() => setIsAdmissionModalOpen(true)}
+                        onClick={openAdmissionConfirmation}
+                        disabled={isConfirmingAdmission || activeAdmissions.some((item) => String(item.status || '').toLowerCase() === 'active')}
                       >
-                        <FaHospital className="hidden sm:inline" /> Admit
+                        <FaHospital className="hidden sm:inline" />
+                        {isConfirmingAdmission ? 'Confirming...' : activeAdmissions.some((item) => String(item.status || '').toLowerCase() === 'active') ? 'Admission Confirmed' : 'Confirm Admission'}
                       </button>
                       <button
                         className="btn btn-sm btn-ghost text-base-content/70 hover:bg-base-200 gap-2 flex-1 sm:flex-none min-w-[120px]"

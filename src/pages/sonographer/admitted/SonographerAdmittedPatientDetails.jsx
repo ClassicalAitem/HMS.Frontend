@@ -19,6 +19,7 @@ import DOMPurify from "dompurify";
 import { FaFileWord } from "react-icons/fa";
 import HmoStatusBadge from "@/components/common/HmoStatusBadge";
 import { enrichInvestigationTestPayment } from "@/utils/investigationVisibility";
+import AdmissionClinicalSummaryTab from "@/components/admitted/AdmissionClinicalSummaryTab";
 
 const toDataUrl = (file) => {
   if (!file?.data) return null;
@@ -470,6 +471,15 @@ useEffect(() => {
                 summarySubject={summarySubject}
                 isViewingDependant={isViewingDependant}
               />
+
+          {admission && (
+            <details className="my-4 rounded-xl border border-base-300 bg-base-100 p-4">
+              <summary className="cursor-pointer font-semibold">Doctor's Clinical Summary</summary>
+              <div className="mt-4">
+                <AdmissionClinicalSummaryTab admission={admission} />
+              </div>
+            </details>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-1 space-y-6">
