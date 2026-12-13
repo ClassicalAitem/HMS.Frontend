@@ -3,6 +3,9 @@ import { FaTimes, FaHospital, FaBed, FaCheckCircle, FaExclamationTriangle } from
 import toast from 'react-hot-toast';
 import { cancelAdmission, confirmAdmission, getAdmissions } from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
+import { getPrescriptionsForConsultation } from '@/services/api/prescriptionsAPI';
+import { getInvestigationByConsultationId } from '@/services/api/investigationAPI';
+import AdmissionIncludedItemsList from '@/components/modals/AdmissionIncludedItemsList';
 
 // Module-level cache so wards and active admissions persist across opens and do not re-block UI
 let memoryCachedWards = [];
@@ -16,6 +19,9 @@ const ConfirmAdmissionModal = ({
   availableWards = [],
   existingAdmissions = [],
 }) => {
+  const [consultationOrders, setConsultationOrders] = useState({ prescriptions: [], investigations: [] });
+  const [ordersError, setOrdersError] = useState('');
+  const [loadingOrders, setLoadingOrders] = useState(false);
   const [wards, setWards] = useState(() => {
     if (Array.isArray(availableWards) && availableWards.length > 0) {
       return availableWards.filter((w) => !w.status || w.status === 'active');
@@ -129,12 +135,60 @@ const ConfirmAdmissionModal = ({
     }
   }, [isOpen]);
 
-  // Pre-fill recommended ward and reset bed selection when item or wards change
+  useEffect(() => {
+    const consultationId = item?.admission?.consultationId;
+    if (!isOpen || !consultationId) {
+      setConsultationOrders({ prescriptions: [], investigations: [] });
+      setOrdersError('');
+      setLoadingOrders(false);
+      return undefined;
+    }
+
+    let active = true;
+    setLoadingOrders(true);
+    setOrdersError('');
+    Promise.allSettled([
+      getPrescriptionsForConsultation(consultationId),
+      getInvestigationByConsultationId(consultationId),
+    ]).then(([prescriptionsResult, investigationsResult]) => {
+      if (!active) return;
+      const unwrapList = (response) => {
+        const payload = response?.data?.data ?? response?.data ?? response ?? [];
+        if (Array.isArray(payload)) return payload;
+        if (Array.isArray(payload?.data)) return payload.data;
+        return [];
+      };
+      setConsultationOrders({
+        prescriptions: prescriptionsResult.status === 'fulfilled'
+          ? unwrapList(prescriptionsResult.value)
+          : [],
+        investigations: investigationsResult.status === 'fulfilled'
+          ? unwrapList(investigationsResult.value)
+          : [],
+      });
+
+      const failedRequests = [
+        prescriptionsResult.status === 'rejected' && 'prescriptions',
+        investigationsResult.status === 'rejected' && 'investigations',
+      ].filter(Boolean);
+      if (failedRequests.length) {
+        setOrdersError(`Could not load consultation ${failedRequests.join(' and ')}.`);
+      }
+    }).finally(() => {
+      if (active) setLoadingOrders(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isOpen, item?.admission?.consultationId]);
+
+  // Prefill the cashier's ward suggestion, but leave final placement to the nurse.
   useEffect(() => {
     if (!item) return;
 
-    const recWardId = item.admission?.wardId;
-    const recWardName = item.admission?.ward;
+    const recWardId = item.admission?.suggestedWardId || item.admission?.wardId;
+    const recWardName = item.admission?.suggestedWardName || item.admission?.ward;
 
     const matchedWard = wards.find(
       (w) =>
@@ -260,6 +314,9 @@ const ConfirmAdmissionModal = ({
   if (!isOpen || !item) return null;
 
   const admissionId = item.admission?._id || item.admission?.id;
+  const admissionPlan = Array.isArray(item.admission?.admissions) ? item.admission.admissions : [];
+  const prescriptions = consultationOrders.prescriptions;
+  const investigations = consultationOrders.investigations;
   const paymentInfo = item.paymentInfo || {
     status: item.admission?.isBilled ? 'unpaid' : 'unbilled',
     totalAmount: 0,
@@ -394,7 +451,7 @@ const ConfirmAdmissionModal = ({
         }
       }}
     >
-      <div className="w-full max-w-lg mx-4 bg-base-100 rounded-2xl shadow-2xl border border-base-200 overflow-hidden">
+      <div className="w-full max-w-4xl mx-4 bg-base-100 rounded-2xl shadow-2xl border border-base-200 max-h-[94dvh] flex flex-col overflow-hidden">
         {/* HEADER */}
         <div className="p-6 border-b border-base-200 flex justify-between items-center bg-base-200/40">
           <div className="flex items-center gap-3">
@@ -414,11 +471,139 @@ const ConfirmAdmissionModal = ({
         </div>
 
         {/* FORM */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           <div className="bg-base-200/50 rounded-xl p-3 flex items-center justify-between">
             <span className="text-xs text-base-content/70">Admitting Patient:</span>
             <span className="text-sm font-bold text-base-content">{item.name}</span>
           </div>
+
+          <section className="rounded-xl border border-base-200 p-4 space-y-3">
+            <h3 className="text-sm font-bold">Admission details</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
+              <div>
+                <p className="text-xs text-base-content/60">Patient / hospital ID</p>
+                <p className="font-medium">{item.displayId || item.admission?.patientId || '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-base-content/60">Admission initiated by doctor ID</p>
+                <p className="font-medium break-all">{item.admission?.doctorId || '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-base-content/60">Admission requested</p>
+                <p className="font-medium">
+                  {item.admission?.admittedAt || item.admission?.createdAt
+                    ? new Date(item.admission.admittedAt || item.admission.createdAt).toLocaleString()
+                    : '—'}
+                </p>
+              </div>
+            </div>
+
+            {item.admission?.suggestedWardName && (
+              <div className="rounded-lg border border-info/30 bg-info/5 p-3">
+                <p className="text-xs font-semibold text-info">Cashier ward suggestion</p>
+                <p className="mt-1 text-sm font-medium">{item.admission.suggestedWardName}</p>
+                <p className="mt-1 text-xs text-base-content/70">
+                  This is a billing suggestion only. Select the actual ward and bed below based on current availability.
+                </p>
+              </div>
+            )}
+
+            {item.admission?.reason && (
+              <div className="rounded-lg bg-base-200/40 p-3">
+                <p className="text-xs font-semibold text-base-content/60">Reason / diagnosis</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm">{item.admission.reason}</p>
+              </div>
+            )}
+          </section>
+
+          <section className="rounded-xl border border-base-200 p-4">
+            <h3 className="text-sm font-bold">Admission tariffs and included care</h3>
+            {admissionPlan.length ? (
+              <div className="mt-3 space-y-3">
+                {admissionPlan.map((planItem, index) => (
+                  <article key={planItem._id || planItem.serviceChargeId || index} className="rounded-lg border border-base-200 p-3">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <p className="font-semibold">{planItem.name || 'Admission service'}</p>
+                      {planItem.amount != null && (
+                        <p className="text-sm text-base-content/70">₦{Number(planItem.amount).toLocaleString()} / day</p>
+                      )}
+                    </div>
+                    {planItem.clinicalInstructions && (
+                      <p className="mt-2 whitespace-pre-wrap text-sm">
+                        <span className="font-medium">Doctor&apos;s instructions: </span>
+                        {planItem.clinicalInstructions}
+                      </p>
+                    )}
+                    <AdmissionIncludedItemsList
+                      items={planItem.includedItems || []}
+                      additionalItems={planItem.additionalItems || []}
+                      coveredNotes={planItem.coveredNotes || []}
+                    />
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-base-content/60">No admission tariff has been added yet.</p>
+            )}
+          </section>
+
+          {(item.admission?.consultationId || loadingOrders) && (
+            <section className="rounded-xl border border-base-200 p-4 space-y-3">
+              <h3 className="text-sm font-bold">Consultation orders for this admission</h3>
+              {loadingOrders && <p className="text-sm text-base-content/60">Loading consultation orders...</p>}
+              {ordersError && <p className="text-sm text-error">{ordersError}</p>}
+
+              {prescriptions.map((prescription, index) => (
+                <article key={prescription._id || prescription.id || index} className="rounded-lg bg-base-200/40 p-3">
+                  <p className="text-xs font-semibold uppercase text-base-content/60">
+                    Prescription{prescription.status ? ` · ${prescription.status}` : ''}
+                  </p>
+                  {(prescription.medications || []).map((medication, medicationIndex) => (
+                    <div key={`${medication.inventoryId || medication.drugName}-${medicationIndex}`} className="mt-2 text-sm">
+                      <p className="font-medium">{medication.drugName || 'Medication'}</p>
+                      <p className="text-xs text-base-content/70">
+                        {[
+                          medication.dosage || (
+                            medication.dosageAmount
+                              ? `${medication.dosageAmount} ${medication.dosageUnit || ''}`.trim()
+                              : ''
+                          ),
+                          medication.frequency,
+                          medication.duration,
+                          medication.route,
+                        ].filter(Boolean).join(' · ') || 'No regimen details'}
+                      </p>
+                      {medication.instructions && (
+                        <p className="text-xs text-base-content/70">Instructions: {medication.instructions}</p>
+                      )}
+                    </div>
+                  ))}
+                </article>
+              ))}
+
+              {investigations.map((investigation, index) => {
+                const testNames = (investigation.tests || [])
+                  .map((test) => typeof test === 'string' ? test : test?.name || test?.code)
+                  .filter(Boolean);
+                return (
+                  <article key={investigation._id || investigation.id || index} className="rounded-lg bg-base-200/40 p-3">
+                    <p className="text-xs font-semibold uppercase text-base-content/60">
+                      {investigation.type || 'Investigation'}
+                      {investigation.status ? ` · ${investigation.status}` : ''}
+                    </p>
+                    <p className="mt-1 text-sm font-medium">
+                      {testNames.length ? testNames.join(', ') : investigation.name || 'No test details'}
+                    </p>
+                    {investigation.notes && <p className="mt-1 text-xs text-base-content/70">{investigation.notes}</p>}
+                  </article>
+                );
+              })}
+
+              {!loadingOrders && !ordersError && prescriptions.length === 0 && investigations.length === 0 && (
+                <p className="text-sm text-base-content/60">No consultation orders were recorded.</p>
+              )}
+            </section>
+          )}
 
           {/* PROCEDURE COVERAGE NOTICE */}
           {(item.admission?.isProcedureLinked || item.admission?.coveredByProcedure) && (

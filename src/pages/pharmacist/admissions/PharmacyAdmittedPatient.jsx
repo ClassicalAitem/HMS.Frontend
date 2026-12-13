@@ -11,6 +11,7 @@ import { getVitalsByPatient, normalizeVitalsResponse } from '@/services/api/vita
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
 import CurrentVitalsCard from '@/components/doctor/patient/CurrentVitalsCard';
 import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab';
+import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab';
 import IvFluidTab from '@/components/admitted/IvFluidTab';
 import EbtTab from '@/components/admitted/EbtTab';
@@ -193,6 +194,16 @@ const PharmacyAdmittedPatient = () => {
             Treatment Plans
           </button>
           <button
+            onClick={() => setActiveTab('clinical')}
+            className={`btn btn-sm rounded-none border-b-2 font-bold ${
+              activeTab === 'clinical'
+                ? 'btn-ghost border-primary text-primary'
+                : 'btn-ghost border-transparent text-base-content/60'
+            }`}
+          >
+            Doctor's Clinical Summary
+          </button>
+          <button
             onClick={() => setActiveTab('prescriptions')}
             className={`btn btn-sm rounded-none border-b-2 font-bold ${
               activeTab === 'prescriptions'
@@ -246,6 +257,7 @@ const PharmacyAdmittedPatient = () => {
               isNurse={false}
             />
           )}
+          {activeTab === 'clinical' && <AdmissionClinicalSummaryTab admission={admission} />}
           {activeTab === 'prescriptions' && (
             <div className="space-y-4">
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-base-100 p-4 rounded-lg border border-base-200 gap-3">
