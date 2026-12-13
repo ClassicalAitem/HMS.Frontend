@@ -29,8 +29,8 @@ import { getBillingsByAdmissionId } from '@/services/api/billingAPI';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
 import ScheduleMedicationModal from './ScheduleMedicationModal';
 
-const TIME_SLOTS = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Night'];
-const SLOT_TIMINGS = { Morning: '08:00', Midday: '12:00', Afternoon: '16:00', Evening: '20:00', Night: '22:00' };
+const TIME_SLOTS = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Night', 'Overnight'];
+const SLOT_TIMINGS = { Morning: '08:00', Midday: '12:00', Afternoon: '16:00', Evening: '20:00', Night: '22:00', Overnight: '02:00' };
 const REACTIVATION_WINDOW_MS = 4 * 60 * 60 * 1000;
 
 const getFrequencyCount = (frequency) => {
@@ -40,6 +40,10 @@ const getFrequencyCount = (frequency) => {
   if (normalized === 'b.d' || normalized === 'bd') return 2;
   if (normalized === 'tds') return 3;
   if (normalized === 'qds') return 4;
+  const intervalHours = Number.parseFloat(normalized.match(/(\d+(?:\.\d+)?)\s*h(?:ly)?/)?.[1] || '');
+  if (Number.isFinite(intervalHours) && intervalHours > 0) {
+    return Math.min(Math.ceil(24 / intervalHours), TIME_SLOTS.length);
+  }
   const number = Number.parseInt(normalized.match(/\d+/)?.[0] || '', 10);
   return Number.isFinite(number) ? Math.min(number, TIME_SLOTS.length) : TIME_SLOTS.length;
 };
@@ -81,15 +85,9 @@ const getId = (value) => {
   return '';
 };
 
-const isInfusionMedication = (medication) =>
-  String(medication?.medicationType || '').toLowerCase() === 'infusion' ||
-  String(medication?.form || '').toLowerCase().includes('infusion') ||
-  String(medication?.route || '').toLowerCase().includes('infusion');
-
 const getTreatmentMedications = (prescription) =>
   (prescription?.medications || [])
-    .map((medication, index) => ({ medication, index }))
-    .filter(({ medication }) => !isInfusionMedication(medication));
+    .map((medication, index) => ({ medication, index }));
 
 const getDose = (medication) => {
   const dose = medication.dosageAmount || medication.dosage || medication.dose;
@@ -142,7 +140,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
   const activePrescriptions = useMemo(
     () => prescriptions.filter(
       (prescription) =>
-        String(prescription?.status || '').toLowerCase() !== 'completed' &&
+        !['completed', 'cancelled'].includes(String(prescription?.status || '').toLowerCase()) &&
         getTreatmentMedications(prescription).length > 0
     ),
     [prescriptions]
@@ -582,7 +580,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
               <FaNotesMedical className="w-10 h-10 text-base-300 mx-auto mb-2" />
               <h3 className="text-base font-semibold text-base-content/80">No Active Prescriptions Found</h3>
               <p className="text-xs text-base-content/60 mt-1 max-w-md mx-auto">
-                There are currently no active medication prescriptions for this admission. Infusion orders are managed in the IV Fluid tab to avoid duplicate charts.
+                There are currently no active medication prescriptions for this admission.
               </p>
             </div>
           ) : (

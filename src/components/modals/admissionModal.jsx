@@ -2,25 +2,36 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import { FaTimes, FaPlus, FaHospital, FaTrash } from 'react-icons/fa';
+import { FaTimes, FaPlus, FaHospital, FaTrash, FaBed } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
-import { createAdmission, updateAdmission } from '@/services/api/admissionApi';
+import { getAllWards } from '@/services/api/wardAPI';
+import {
+  createAdmission,
+  getAdmissions,
+  updateAdmission,
+  updateAdmissionCharges,
+} from '@/services/api/admissionApi';
 import AdmissionIncludedItemsEditor from './superadmin/AdmissionIncludedItemsEditor';
 import AdmissionAdditionalItemsEditor from './superadmin/AdmissionAdditionalItemsEditor';
 
-const createAdmissionSchema = (requireClinicalInstructions) => yup.object({
+const createAdmissionSchema = (requireClinicalInstructions, requireCoverageDays, requireServiceChargeId) => yup.object({
   reason: yup.string().optional(),
   admissions: yup.array().of(
     yup.object({
       name: yup.string().required('Item is required'),
-      coverageDays: yup
-        .number()
-        .typeError('Days to use must be a number')
-        .integer('Days to use must be a whole number')
-        .min(1, 'Use each item for at least one day')
-        .required('Days to use are required'),
+      serviceChargeId: requireServiceChargeId
+        ? yup.string().required('Select an admission tariff')
+        : yup.string().optional(),
+      coverageDays: requireCoverageDays
+        ? yup
+          .number()
+          .typeError('Days to use must be a number')
+          .integer('Days to use must be a whole number')
+          .min(1, 'Use each item for at least one day')
+          .required('Days to use are required')
+        : yup.number().optional(),
       clinicalInstructions: requireClinicalInstructions
         ? yup.string().trim().required('Document what the patient needs for this item')
         : yup.string().trim().optional(),
@@ -38,20 +49,26 @@ const AdmissionModal = ({
   admission, // <-- pass this to edit an existing admission
   onAdmissionCreated,
   requireClinicalInstructions = true,
+  cashierMode = false,
 }) => {
   const isEdit = !!admission;
 
   const [isLoading, setIsLoading] = useState(false);
   const [serviceCharges, setServiceCharges] = useState([]);
+  const [wards, setWards] = useState([]);
+  const [wardAdmissions, setWardAdmissions] = useState([]);
+  const [suggestedWardId, setSuggestedWardId] = useState('');
   const [isLoadingCharges, setIsLoadingCharges] = useState(false);
+  const [isLoadingWards, setIsLoadingWards] = useState(false);
   const [chargesError, setChargesError] = useState('');
+  const [wardsError, setWardsError] = useState('');
   const [itemSearch, setItemSearch] = useState('');
   const [itemDropdownIndex, setItemDropdownIndex] = useState(null);
 
   const itemWrapperRef = useRef(null);
   const validationSchema = useMemo(
-    () => createAdmissionSchema(requireClinicalInstructions),
-    [requireClinicalInstructions]
+    () => createAdmissionSchema(requireClinicalInstructions && !cashierMode, !cashierMode, cashierMode),
+    [requireClinicalInstructions, cashierMode]
   );
 
   const {
@@ -84,6 +101,37 @@ const AdmissionModal = ({
       ? item.service?.toLowerCase().includes(itemSearch.toLowerCase())
       : true)
   );
+  const availableWards = useMemo(() => {
+    const activeAdmissions = wardAdmissions.filter((wardAdmission) => (
+      String(wardAdmission.status || '').toLowerCase() === 'active' &&
+      !!wardAdmission.confirmedAt &&
+      !!String(wardAdmission.bedNumber || '').trim() &&
+      !wardAdmission.dischargedAt
+    ));
+
+    return wards
+      .filter((ward) => String(ward.status || 'active').trim().toLowerCase() === 'active')
+      .map((ward) => {
+        const capacity = Number(ward.occupancy || ward.capacity) || 0;
+        const occupiedBeds = new Set(
+          activeAdmissions
+            .filter((wardAdmission) => (
+              String(wardAdmission.wardId || '') === String(ward.id || ward._id) ||
+              String(wardAdmission.ward || '').trim().toLowerCase() === String(ward.name || '').trim().toLowerCase()
+            ))
+            .map((wardAdmission) => String(
+              wardAdmission.bedOccupancyKey || wardAdmission.bedNumber || ''
+            ).trim().toLowerCase().replace(/^bed\s*/i, ''))
+            .filter(Boolean)
+        );
+        return {
+          ...ward,
+          capacity,
+          availableBedCount: Math.max(0, capacity - occupiedBeds.size),
+        };
+      })
+      .filter((ward) => ward.capacity > 0 && ward.availableBedCount > 0);
+  }, [wardAdmissions, wards]);
 
   // Only active admission tariffs may be selected for a new admission.
   useEffect(() => {
@@ -121,8 +169,50 @@ const AdmissionModal = ({
     if (isOpen) loadCharges();
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen || !cashierMode) return undefined;
+
+    let active = true;
+    const loadWardAvailability = async () => {
+      setIsLoadingWards(true);
+      setWardsError('');
+      try {
+        const [wardResponse, admissionResponse] = await Promise.all([
+          getAllWards(),
+          getAdmissions({ status: 'active' }),
+        ]);
+        const wardPayload = wardResponse?.data?.data ?? wardResponse?.data ?? wardResponse ?? [];
+        const admissionPayload = admissionResponse?.data?.data ?? admissionResponse?.data ?? admissionResponse ?? [];
+        const wardList = Array.isArray(wardPayload) ? wardPayload : wardPayload?.wards;
+        const admissionList = Array.isArray(admissionPayload) ? admissionPayload : admissionPayload?.admissions;
+
+        if (!Array.isArray(wardList) || !Array.isArray(admissionList)) {
+          throw new Error('Ward availability response was not a list');
+        }
+        if (active) {
+          setWards(wardList);
+          setWardAdmissions(admissionList);
+        }
+      } catch (error) {
+        if (active) {
+          setWards([]);
+          setWardAdmissions([]);
+          setWardsError(getErrorMessage(error, 'Failed to load available wards'));
+        }
+      } finally {
+        if (active) setIsLoadingWards(false);
+      }
+    };
+
+    loadWardAvailability();
+    return () => {
+      active = false;
+    };
+  }, [isOpen, cashierMode]);
+
   // Prefill when editing
   useEffect(() => {
+    if (isOpen) setSuggestedWardId(admission?.suggestedWardId || '');
     if (admission && isOpen) {
       const items = admission.admissions?.length
         ? admission.admissions.map((item) => ({
@@ -162,6 +252,14 @@ const AdmissionModal = ({
   }, []);
 
   const onSubmit = async (data) => {
+    const selectedWardIsAvailable = availableWards.some(
+      (ward) => String(ward.id || ward._id) === String(suggestedWardId)
+    );
+    if (cashierMode && availableWards.length > 0 && !selectedWardIsAvailable) {
+      toast.error('Choose a ward with a vacant bed as the admission recommendation');
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -174,9 +272,23 @@ const AdmissionModal = ({
 
       let result;
 
-      if (isEdit) {
+      if (isEdit && cashierMode) {
+        result = await updateAdmissionCharges(
+          admission._id || admission.id,
+          data.admissions.map((item) => ({
+            serviceChargeId: item.serviceChargeId,
+            ...(Array.isArray(item.includedItems) && {
+              includedItems: item.includedItems.filter((coveredItem) => coveredItem.type !== 'medication'),
+            }),
+            ...(Array.isArray(item.additionalItems) && { additionalItems: item.additionalItems }),
+            ...(Array.isArray(item.coveredNotes) && { coveredNotes: item.coveredNotes }),
+          })),
+          selectedWardIsAvailable ? suggestedWardId : null
+        );
+        toast.success('Admission charges updated successfully');
+      } else if (isEdit) {
         result = await updateAdmission(admission._id || admission.id, {
-          reason: payload.reason,
+          ...(!cashierMode && { reason: payload.reason }),
           admissions: payload.admissions,
         });
         toast.success('Admission updated successfully');
@@ -232,10 +344,12 @@ const AdmissionModal = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-xl font-bold">
-                {isEdit ? 'Edit Admission Plan' : 'Create Admission Plan'}
+                {cashierMode ? 'Add Admission Charges' : isEdit ? 'Edit Admission Plan' : 'Create Admission Plan'}
               </h2>
               <p className="text-sm text-base-content/60">
-                Add admission services, patient-specific items, and instructions.
+                {cashierMode
+                  ? 'Add admission tariffs and any included items to the initial bill.'
+                  : 'Add admission services, patient-specific items, and instructions.'}
               </p>
             </div>
           </div>
@@ -248,7 +362,7 @@ const AdmissionModal = ({
         {/* FORM */}
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           <form id="admission-form" onSubmit={handleSubmit(onSubmit)} className="mx-auto max-w-4xl space-y-5">
-            <section className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-sm">
+            {!cashierMode && <section className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-sm">
               <div className="mb-3">
                 <h3 className="font-semibold">Admission reason / diagnosis</h3>
                 <p className="text-xs text-base-content/60 mt-1">
@@ -262,14 +376,78 @@ const AdmissionModal = ({
                 placeholder="Document the reason for admission and initial diagnosis"
                 rows={3}
               />
-            </section>
+            </section>}
+
+            {cashierMode && (
+              <section className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-sm">
+                <div className="mb-3 flex items-center gap-2">
+                  <FaBed className="text-primary" />
+                  <div>
+                    <h3 className="font-semibold">Available wards</h3>
+                    <p className="text-xs text-base-content/60">
+                      Choose a ward with vacant capacity as a suggestion for nursing. The nurse will make the final ward and bed assignment.
+                    </p>
+                  </div>
+                </div>
+                {isLoadingWards ? (
+                  <p className="text-sm text-base-content/60">Loading available wards...</p>
+                ) : wardsError ? (
+                  <p className="text-sm text-error">{wardsError}</p>
+                ) : availableWards.length === 0 ? (
+                  <p className="text-sm text-warning">
+                    No active wards currently have a vacant bed. Admission charges can still be saved; nursing will assign a ward and bed later.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    <label className="label py-0" htmlFor="cashier-suggested-ward">
+                      <span className="label-text font-medium">Suggested ward</span>
+                      <span className="label-text-alt text-base-content/60">Nurse confirms final placement</span>
+                    </label>
+                    <select
+                      id="cashier-suggested-ward"
+                      className="select select-bordered w-full"
+                      value={availableWards.some((ward) => String(ward.id || ward._id) === String(suggestedWardId)) ? suggestedWardId : ''}
+                      onChange={(event) => setSuggestedWardId(event.target.value)}
+                      required
+                      disabled={isLoading || isLoadingWards}
+                    >
+                      <option value="">Choose a ward with vacant beds</option>
+                      {availableWards.map((ward) => (
+                        <option key={ward.id || ward._id} value={ward.id || ward._id}>
+                          {ward.name} · {ward.availableBedCount} vacant of {ward.capacity}
+                          {[ward.department?.name, ward.floorLocation].filter(Boolean).length
+                            ? ` · ${[ward.department?.name, ward.floorLocation].filter(Boolean).join(' · ')}`
+                            : ''}
+                        </option>
+                      ))}
+                    </select>
+                    {suggestedWardId && !availableWards.some((ward) => String(ward.id || ward._id) === String(suggestedWardId)) && (
+                      <p className="text-xs text-warning">
+                        The previously suggested ward no longer has a vacant bed. Choose another ward or clear the suggestion.
+                      </p>
+                    )}
+                    {suggestedWardId && !availableWards.some((ward) => String(ward.id || ward._id) === String(suggestedWardId)) && (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        onClick={() => setSuggestedWardId('')}
+                      >
+                        Clear ward suggestion
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
 
             <section className="space-y-4">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <h3 className="text-lg font-bold">Treatment and service plan</h3>
+                  <h3 className="text-lg font-bold">{cashierMode ? 'Admission charges' : 'Treatment and service plan'}</h3>
                   <p className="text-sm text-base-content/60">
-                    Choose admission tariffs, then document the patient’s care plan.
+                    {cashierMode
+                      ? 'Choose the admission tariffs to include in the first deposit.'
+                      : 'Choose admission tariffs, then document the patient’s care plan.'}
                   </p>
                 </div>
                 <span className="badge badge-outline">{fields.length} plan item{fields.length === 1 ? '' : 's'}</span>
@@ -326,7 +504,7 @@ const AdmissionModal = ({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_240px] gap-4 items-start">
+                    <div className={`grid grid-cols-1 ${cashierMode ? '' : 'lg:grid-cols-[minmax(0,1fr)_240px]'} gap-4 items-start`}>
                       <div className="form-control relative" ref={itemWrapperRef}>
                         <label className="label" htmlFor={`admission-item-service-${index}`}>
                           <span className="label-text font-semibold">Admission service / tariff</span>
@@ -379,7 +557,9 @@ const AdmissionModal = ({
                                         ? chargeItem.admissionItems.map((coveredItem) => ({
                                             ...coveredItem,
                                             ...(coveredItem.type === 'medication' && { duration: '' }),
-                                          }))
+                                          })).filter((coveredItem) => (
+                                            !cashierMode || coveredItem.type !== 'medication'
+                                          ))
                                         : [],
                                       { shouldDirty: true }
                                     );
@@ -432,7 +612,7 @@ const AdmissionModal = ({
                         )}
                       </div>
 
-                      <div className="form-control rounded-xl border border-base-300 bg-base-100 p-3">
+                      {!cashierMode && <div className="form-control rounded-xl border border-base-300 bg-base-100 p-3">
                         <label className="label" htmlFor={`admission-item-days-${index}`}>
                           <span className="label-text font-semibold">Duration</span>
                         </label>
@@ -452,7 +632,7 @@ const AdmissionModal = ({
                         )}
                         <span className="mt-2 rounded-lg bg-primary/5 px-3 py-2 text-xs font-medium text-base-content/70">
                           </span>
-                      </div>
+                      </div>}
                     </div>
 
                     {selectedCharge && (
@@ -463,16 +643,19 @@ const AdmissionModal = ({
                             Adjust this patient’s items here. Changes are saved to this admission plan, not to the shared tariff.
                           </p>
                         </div>
-                        <AdmissionIncludedItemsEditor
-                          idPrefix={`admission-plan-${index}`}
-                          items={planIncludedItems}
-                          onChange={(items) => setValue(
-                            `admissions.${index}.includedItems`,
-                            items,
-                            { shouldDirty: true }
-                          )}
-                          disabled={isLoading}
-                        />
+                        {(!cashierMode || planIncludedItems.some((coveredItem) => coveredItem.type !== 'medication')) && (
+                          <AdmissionIncludedItemsEditor
+                            idPrefix={`admission-plan-${index}`}
+                            items={planIncludedItems}
+                            showMedications={!cashierMode}
+                            onChange={(items) => setValue(
+                              `admissions.${index}.includedItems`,
+                              items,
+                              { shouldDirty: true }
+                            )}
+                            disabled={isLoading}
+                          />
+                        )}
                         <AdmissionAdditionalItemsEditor
                           items={planAdditionalItems}
                           onChange={(items) => setValue(
@@ -495,7 +678,7 @@ const AdmissionModal = ({
                       </section>
                     )}
 
-                    <div className="form-control rounded-xl border border-base-300 bg-base-100 p-4">
+                    {!cashierMode && <div className="form-control rounded-xl border border-base-300 bg-base-100 p-4">
                       <label className="label pt-0" htmlFor={`admission-item-instructions-${index}`}>
                         <span className="label-text font-semibold">
                           Doctor's instructions
@@ -517,7 +700,7 @@ const AdmissionModal = ({
                           {errors.admissions[index].clinicalInstructions.message}
                         </span>
                       )}
-                    </div>
+                    </div>}
                   </div>
                 </article>
               );
@@ -565,7 +748,13 @@ const AdmissionModal = ({
             className="btn btn-primary"
             disabled={isLoading}
           >
-            {isLoading ? 'Saving...' : isEdit ? 'Update Admission' : 'Admit Patient'}
+            {isLoading
+              ? 'Saving...'
+              : cashierMode
+                ? 'Save Admission Charges'
+                : isEdit
+                  ? 'Update Admission'
+                  : 'Admit Patient'}
           </button>
         </div>
       </div>

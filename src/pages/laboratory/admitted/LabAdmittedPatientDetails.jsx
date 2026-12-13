@@ -15,6 +15,7 @@ import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
 import BloodDispenseModal from './BloodDispenseModal';
 import CrossMatchModal from './CrossMatchModal';
+import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 
 const unwrapRecord = (response) => response?.data?.data || response?.data || response;
 
@@ -312,7 +313,15 @@ const LabAdmittedPatientDetails = () => {
               <span className="badge badge-sm badge-error text-white ml-1.5">{transfusionOrders.length + bloodRecords.length}</span>
             )}
           </button>
+          <button
+            className={`tab tab-lg ${activeTab === 'clinical' ? 'tab-active font-semibold' : ''}`}
+            onClick={() => setActiveTab('clinical')}
+          >
+            Doctor's Clinical Summary
+          </button>
         </div>
+
+        {activeTab === 'clinical' && <AdmissionClinicalSummaryTab admission={admission} />}
 
         {activeTab === 'investigations' && (
           <section className="overflow-hidden rounded-lg border border-base-300 bg-base-100">
