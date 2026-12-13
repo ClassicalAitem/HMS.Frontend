@@ -8,7 +8,6 @@ import { getPatientById } from '@/services/api/patientsAPI';
 import { getAdmissionsByAntenatalId } from '@/services/api/admissionApi';
 import apiClient from '@/services/api/apiClient';
 import { HmoStatusBadge } from './ConsultationDetailModal';
-import AdmissionIncludedItemsList from './AdmissionIncludedItemsList';
 import { normalizeAntenatalComplaints } from '@/utils/antenatalComplaints';
 import {
   FiUser,
@@ -994,12 +993,6 @@ const AntenatalDetailModal = ({
                                       Doctor&apos;s instructions: {item.clinicalInstructions}
                                     </p>
                                   )}
-                                  <AdmissionIncludedItemsList
-                                    items={item.includedItems || []}
-                                    additionalItems={item.additionalItems || []}
-                                    coveredNotes={item.coveredNotes?.length ? item.coveredNotes : item.admissionCovered || []}
-                                    showPrices={!hasHmoCoverage}
-                                  />
                                 </div>
                               ))}
                             </div>

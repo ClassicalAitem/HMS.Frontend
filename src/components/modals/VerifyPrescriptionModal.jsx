@@ -22,10 +22,12 @@ const VerifyPrescriptionModal = ({
   };
 
   const computeFromInventory = (med, inv) => {
+    const isInfusion = String(med.medicationType || '').toLowerCase() === 'infusion';
     if (!inv) {
       return {
         billedQuantity: Number(med.billedQuantity || med.prescribedQuantity || 1),
         unitPrice: Number(med.unitPrice || 0),
+        billingUnit: isInfusion ? 'bag' : '',
       };
     }
     const line = calculatePrescriptionLine({
@@ -40,6 +42,7 @@ const VerifyPrescriptionModal = ({
       return {
         billedQuantity: Number(line.billedQuantity || 1),
         unitPrice: Number(line.unitPrice || 0),
+        billingUnit: line.displayUnit || '',
       };
     }
     const packSize = Number(inv.packSize) || 1;
@@ -51,6 +54,7 @@ const VerifyPrescriptionModal = ({
         : packSize > 0
         ? Number(inv.sellingPrice || 0) / packSize
         : Number(inv.sellingPrice || 0),
+      billingUnit: '',
     };
   };
 
@@ -62,9 +66,12 @@ const VerifyPrescriptionModal = ({
         const inv = findInventoryMatch(m);
         const calc = computeFromInventory(m, inv);
         const hasSavedQty = Number(m.billedQuantity) > 0;
+        const isInfusion = String(m.medicationType || '').toLowerCase() === 'infusion';
+        const savedQtyMatchesCalc = hasSavedQty && Number(m.billedQuantity) === Number(calc.billedQuantity);
+        const hasStaleInfusionValues = isInfusion && hasSavedQty && !savedQtyMatchesCalc;
         const hasSavedPrice = m.unitPrice !== undefined && m.unitPrice !== null && Number(m.unitPrice) >= 0 && prescription.pharmacistId;
-        const qty = hasSavedQty ? Number(m.billedQuantity) : calc.billedQuantity;
-        const unitPrice = hasSavedPrice ? Number(m.unitPrice) : calc.unitPrice;
+        const qty = hasSavedQty && !hasStaleInfusionValues ? Number(m.billedQuantity) : calc.billedQuantity;
+        const unitPrice = hasSavedPrice && !hasStaleInfusionValues ? Number(m.unitPrice) : calc.unitPrice;
         const availability =
           m.availability === 'unavailable' || (!inv && m.availability !== 'available')
             ? 'unavailable'
@@ -79,6 +86,7 @@ const VerifyPrescriptionModal = ({
           duration: m.duration || '',
           billedQuantity: qty,
           unitPrice,
+          _billingUnit: calc.billingUnit,
           _invStock: inv ? Number(inv.stock || 0) : 0,
           _invName: inv?.name || '',
           _form: inv?.form || m.form || m.dosageForm || m.medicationType || '',
@@ -101,6 +109,7 @@ const VerifyPrescriptionModal = ({
       inventoryId: inv ? inv._id || inv.id : r.inventoryId,
       billedQuantity: calc.billedQuantity,
       unitPrice: calc.unitPrice,
+      _billingUnit: calc.billingUnit,
       availability: inv && Number(inv.stock || 0) > 0 ? 'available' : 'unavailable',
       _invStock: inv ? Number(inv.stock || 0) : 0,
       _invName: inv?.name || '',
@@ -115,7 +124,7 @@ const VerifyPrescriptionModal = ({
 
   const handleSave = (e) => {
     e.preventDefault();
-    const cleaned = rows.map(({ _invStock, _invName, _form, ...rest }) => {
+    const cleaned = rows.map(({ _invStock, _invName, _form, _billingUnit, ...rest }) => {
       const qty = Math.max(1, Number(rest.billedQuantity) || 1);
       const price = rest.availability === 'unavailable' ? 0 : Math.max(0, Number(rest.unitPrice) || 0);
       return {
@@ -230,7 +239,9 @@ const VerifyPrescriptionModal = ({
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-base-content/70 block mb-1">Dispense Qty</label>
+                    <label className="text-xs text-base-content/70 block mb-1">
+                      Dispense Qty{r._billingUnit ? ` (${r._billingUnit}s)` : ''}
+                    </label>
                     <input
                       type="number"
                       min="1"
@@ -242,7 +253,9 @@ const VerifyPrescriptionModal = ({
                     />
                   </div>
                   <div>
-                    <label className="text-xs text-base-content/70 block mb-1">Unit Price (₦)</label>
+                    <label className="text-xs text-base-content/70 block mb-1">
+                      Unit Price (₦{r._billingUnit ? `/${r._billingUnit}` : ''})
+                    </label>
                     <input
                       type="number"
                       min="0"

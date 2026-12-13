@@ -13,6 +13,7 @@
 //               12ml out of 10ml -> 2 bottles). The prescribed amount stays intact.
 //               EXEMPTIONS: specific inventory IDs configured in EXEMPT_INJECTION_IDS
 //               are billed and stocked per ml based on exact fractional volume used.
+//  - INFUSION: billed per whole bag using its inventory pack volume; stock remains in ml.
 
 export const EXEMPT_INJECTION_IDS = new Set([
   '69e735e954bcf5acd5e9a673', // Streptomycin
@@ -430,6 +431,38 @@ export function calculatePrescriptionLine({
     };
   }
 
+  if (medicationType === "infusion") {
+    if (rawUnit !== "ml") {
+      return {
+        prescribedQuantity: totalDosageUnits,
+        billedQuantity: null,
+        unit: dosageUnit,
+        unitPrice: 0,
+        lineTotal: 0,
+        convertible: false,
+        isSingleUnit: false,
+      };
+    }
+
+    const infusionPackVolume = packSize > 1 ? packSize : Number(dosageAmount) || 0;
+    const bags =
+      totalInInventoryUnit > 0 && infusionPackVolume > 0
+        ? Math.ceil(totalInInventoryUnit / infusionPackVolume)
+        : 0;
+    return {
+      prescribedQuantity: totalInInventoryUnit,
+      billedQuantity: bags,
+      bottlesNeeded: bags,
+      displayUnit: "bag",
+      unit: "ml",
+      unitPrice: sellingPrice,
+      lineTotal: bags * sellingPrice,
+      stockDeductionQty: bags * infusionPackVolume,
+      convertible: true,
+      isSingleUnit: false,
+    };
+  }
+
   function resolveInventoryUnit(medType, inv) {
     const r = inv?.unit;
     if (medType === "tablet" || medType === "cream" || medType === "sublingual") {
@@ -526,6 +559,9 @@ export function computeInventorySellingPriceFromUnitPrice(med, inventory, unitPr
   }
 
   const medType = String(med?.medicationType || '').toLowerCase();
+  if (medType === 'infusion') {
+    return price;
+  }
   if (medType === 'injection' || medType === 'subcutaneous') {
     if (isExemptInjection(inventory)) {
       const containerCapacity = getInjectionCapacity(inventory);

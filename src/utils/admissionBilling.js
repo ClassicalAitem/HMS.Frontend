@@ -11,3 +11,11 @@ export const getAdmissionBillingDays = (admission, now = new Date()) => {
 
   return Math.max(1, Math.ceil((end.getTime() - start.getTime()) / DAY_MS));
 };
+
+export const getAdmissionChargeDays = (admission, item, now = new Date()) => {
+  const configuredDays = Number(item?.billingDays);
+  const plannedDays =
+    Number.isInteger(configuredDays) && configuredDays >= 1 ? configuredDays : 1;
+
+  return Math.max(getAdmissionBillingDays(admission, now), plannedDays);
+};

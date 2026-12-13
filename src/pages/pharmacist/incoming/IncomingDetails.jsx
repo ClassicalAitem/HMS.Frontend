@@ -295,7 +295,7 @@ const formatQty = (n) => {
 
 const getDispenseInfo = (med) => {
   const inv = findInventoryMatch(med)
-  if (!inv) return { inv: null, quantity: 0, unit: null, convertible: true, prescribedQty: 0, bottlesNeeded: null, unitPrice: 0, lineTotal: 0, isSingleUnit: false }
+  if (!inv) return { inv: null, quantity: 0, unit: null, convertible: true, prescribedQty: 0, bottlesNeeded: null, displayUnit: null, unitPrice: 0, lineTotal: 0, isSingleUnit: false }
 
   const line = calculatePrescriptionLine({
     medicationType: med.medicationType,
@@ -314,6 +314,7 @@ const getDispenseInfo = (med) => {
     convertible: line.convertible !== false,
     prescribedQty: line.convertible === false ? 0 : (line.prescribedQuantity ?? 0),
     bottlesNeeded: line.bottlesNeeded ?? null,
+    displayUnit: line.displayUnit ?? null,
     unitPrice: line.unitPrice ?? 0,
     lineTotal: line.lineTotal ?? 0,
     isSingleUnit: line.isSingleUnit,
@@ -491,7 +492,11 @@ const getDispenseInfo = (med) => {
       const availabilityInfo = getDrugAvailabilityStatus(m, dispenseInfo)
       const billingStatus = getBillingStatusForMed(p._id, m.drugName)
 
-      const isVerified = !!p.pharmacistId
+      const hasStaleInfusionBilling =
+        String(m.medicationType || '').toLowerCase() === 'infusion' &&
+        Number(m.billedQuantity) > 0 &&
+        Number(m.billedQuantity) !== Number(dispenseInfo.billedQty)
+      const isVerified = !!p.pharmacistId && !hasStaleInfusionBilling
       const verifiedBilledQty = isVerified && Number(m.billedQuantity) > 0 ? Number(m.billedQuantity) : (dispenseInfo.billedQty ?? dispenseInfo.quantity)
       const verifiedUnitPrice = isVerified && m.unitPrice !== undefined && m.unitPrice !== null ? Number(m.unitPrice) : Number(dispenseInfo.unitPrice || m.unitPrice || 0)
       const isUnavailable = m.availability === 'unavailable'
@@ -521,8 +526,9 @@ const getDispenseInfo = (med) => {
         suggestedQty: isVerified && Number(m.billedQuantity) > 0 && !dispenseInfo.isSingleUnit ? Number(m.billedQuantity) : dispenseInfo.quantity,
         billedQty: verifiedBilledQty,
         suggestedUnit: dispenseInfo.unit,
-        prescribedQty: isVerified && Number(m.billedQuantity) > 0 ? Number(m.billedQuantity) : dispenseInfo.prescribedQty,
+        prescribedQty: isVerified && Number(m.billedQuantity) > 0 && String(m.medicationType || '').toLowerCase() !== 'infusion' ? Number(m.billedQuantity) : dispenseInfo.prescribedQty,
         bottlesNeeded: dispenseInfo.bottlesNeeded,
+        displayUnit: dispenseInfo.displayUnit,
         unitPrice: isUnavailable ? 0 : verifiedUnitPrice,
         lineTotal: computedLineTotal,
         isSingleUnit: dispenseInfo.isSingleUnit,
@@ -564,6 +570,7 @@ const getDispenseInfo = (med) => {
           suggestedUnit: dispenseInfo.unit,
           prescribedQty: dispenseInfo.prescribedQty,
           bottlesNeeded: dispenseInfo.bottlesNeeded,
+          displayUnit: dispenseInfo.displayUnit,
           unitPrice: Number(dispenseInfo.unitPrice || m.unitPrice || 0),
           lineTotal: Number(dispenseInfo.lineTotal || m.lineTotal || (Number(dispenseInfo.prescribedQty || 1) * Number(dispenseInfo.unitPrice || 0))),
           isSingleUnit: dispenseInfo.isSingleUnit,

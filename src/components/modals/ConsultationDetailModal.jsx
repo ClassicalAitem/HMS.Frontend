@@ -4,7 +4,6 @@ import { getWardRoundRelatedByConsultation } from '@/services/api/wardRoundApi';
 import { getExaminationByConsultationId } from '@/services/api/examinationAPI';
 import { getReviewOfSystemsByConsultationId } from '@/services/api/reviewOfSystemAPI';
 import { getAdmissionsForConsultation } from '@/services/api/admissionApi';
-import AdmissionIncludedItemsList from './AdmissionIncludedItemsList';
 import { getAllBillings } from '@/services/api/billingAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
@@ -1264,7 +1263,7 @@ const ConsultationDetailModal = ({
                         {hasArray(adm.admissions) && (
                           <div className="mt-2">
                             <h5 className="text-xs font-semibold text-base-content/60 uppercase mb-1">
-                              Admission Services & Charges
+                              Admission services & instructions
                             </h5>
                             <div className="divide-y divide-base-200 border border-base-200 rounded-lg overflow-hidden text-xs">
                               {adm.admissions.map((item, iIdx) => (
@@ -1273,7 +1272,7 @@ const ConsultationDetailModal = ({
                                     <div className="flex items-center gap-2 flex-wrap">
                                       <span className="font-medium text-base-content">{item.name || 'Admission Service'}</span>
                                       <span className="text-base-content/60">
-                                        {Math.max(1, Number(item.coverageDays ?? adm.initialCoverageDays) || 1)} day(s)
+                                        Care-plan duration: {Math.max(1, Number(item.coverageDays ?? adm.initialCoverageDays) || 1)} day(s)
                                       </span>
                                       {hasHmoCoverage && (
                                         <HmoStatusBadge status={effectiveHmoStatus} size="xs" />
@@ -1290,12 +1289,6 @@ const ConsultationDetailModal = ({
                                       Doctor's instructions: {item.clinicalInstructions}
                                     </p>
                                   )}
-                                  <AdmissionIncludedItemsList
-                                    items={item.includedItems || []}
-                                    additionalItems={item.additionalItems || []}
-                                    coveredNotes={item.coveredNotes?.length ? item.coveredNotes : item.admissionCovered || []}
-                                    showPrices={!hasHmoCoverage}
-                                  />
                                 </div>
                               ))}
                             </div>
