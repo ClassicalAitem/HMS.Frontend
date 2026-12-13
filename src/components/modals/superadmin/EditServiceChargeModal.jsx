@@ -7,15 +7,6 @@ import toast from 'react-hot-toast';
 import { updateServiceCharge } from '@/services/api/serviceChargesAPI';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { SERVICE_CHARGE_CATEGORY, SERVICE_CHARGE_CATEGORY_LABELS } from '@/constants/cardTypes';
-import AdmissionIncludedItemsEditor from './AdmissionIncludedItemsEditor';
-import AdmissionAdditionalItemsEditor from './AdmissionAdditionalItemsEditor';
-
-const omitMedicationDurations = (items) => items.map((item) => {
-  if (item.type !== 'medication') return item;
-  const medication = { ...item };
-  delete medication.duration;
-  return medication;
-});
 
 const updateServiceChargeSchema = yup.object({
   service: yup
@@ -30,8 +21,6 @@ const updateServiceChargeSchema = yup.object({
 
 const EditServiceChargeModal = ({ isOpen, onClose, onServiceChargeUpdated, serviceCharge }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const [admissionAdditionalItems, setAdmissionAdditionalItems] = useState([]);
-  const [admissionItems, setAdmissionItems] = useState([]);
 
   const {
     register,
@@ -40,7 +29,7 @@ const EditServiceChargeModal = ({ isOpen, onClose, onServiceChargeUpdated, servi
     reset,
     setValue,
     control,
-    watch: formWatch,
+    watch,
   } = useForm({
     resolver: yupResolver(updateServiceChargeSchema),
     defaultValues: {
@@ -52,11 +41,8 @@ const EditServiceChargeModal = ({ isOpen, onClose, onServiceChargeUpdated, servi
     },
   });
 
-  const isBillable = formWatch('isBillable');
-  const watchedCategory = formWatch('category');
-  const isAdmission = watchedCategory === SERVICE_CHARGE_CATEGORY.ADMISSION;
-
-  // Prefill form and admission component state when the modal opens.
+  const isBillable = watch('isBillable');
+  const isAdmission = watch('category') === SERVICE_CHARGE_CATEGORY.ADMISSION;
   useEffect(() => {
     if (serviceCharge && isOpen) {
       reset({
@@ -67,27 +53,6 @@ const EditServiceChargeModal = ({ isOpen, onClose, onServiceChargeUpdated, servi
         isBillable: serviceCharge.isBillable !== false,
       });
 
-      const savedAdditionalItems = Array.isArray(serviceCharge.admissionAdditionalItems)
-        ? serviceCharge.admissionAdditionalItems.map((item) => ({
-            ...item,
-            price: item.price ?? '',
-          }))
-        : [];
-      const savedNames = new Set(savedAdditionalItems.map((item) => item.name.trim().toLowerCase()));
-      const legacyItems = Array.isArray(serviceCharge.admissionCovered)
-        ? serviceCharge.admissionCovered
-            .filter((name) => typeof name === 'string' && !savedNames.has(name.trim().toLowerCase()))
-            .map((name) => ({ name, price: '' }))
-        : [];
-      setAdmissionAdditionalItems([...savedAdditionalItems, ...legacyItems]);
-      setAdmissionItems(
-        Array.isArray(serviceCharge.admissionItems)
-          ? serviceCharge.admissionItems.map((item) => ({
-              ...item,
-              price: item.price ?? 0,
-            }))
-          : []
-      );
     }
   }, [serviceCharge, isOpen, reset]);
 
@@ -103,11 +68,6 @@ const EditServiceChargeModal = ({ isOpen, onClose, onServiceChargeUpdated, servi
         amount: finalAmount,
         status: data.status,
         isBillable: data.isBillable,
-        admissionCovered: isAdmission
-          ? admissionAdditionalItems.map((item) => item.name.trim())
-          : [],
-        admissionAdditionalItems: isAdmission ? admissionAdditionalItems : [],
-        admissionItems: isAdmission ? omitMedicationDurations(admissionItems) : [],
       };
 
       await updateServiceCharge(serviceCharge.id || serviceCharge._id, updateData);
@@ -123,8 +83,6 @@ const EditServiceChargeModal = ({ isOpen, onClose, onServiceChargeUpdated, servi
 
   const handleClose = () => {
     reset();
-    setAdmissionAdditionalItems([]);
-    setAdmissionItems([]);
     onClose();
   };
 
@@ -187,23 +145,6 @@ const EditServiceChargeModal = ({ isOpen, onClose, onServiceChargeUpdated, servi
             </div>
               </div>
 
-            {/* Admission Covered — only when category is Admission */}
-            {isAdmission && (
-              <div className="space-y-4">
-                <AdmissionIncludedItemsEditor
-                  items={admissionItems}
-                  onChange={setAdmissionItems}
-                  disabled={isLoading}
-                  showDuration={false}
-                />
-                <AdmissionAdditionalItemsEditor
-                  items={admissionAdditionalItems}
-                  onChange={setAdmissionAdditionalItems}
-                  disabled={isLoading}
-                />
-              </div>
-            )}
-
             {/* Billable Checkbox */}
             <div className="flex items-center space-x-3">
               <Controller
@@ -245,7 +186,7 @@ const EditServiceChargeModal = ({ isOpen, onClose, onServiceChargeUpdated, servi
               )}
               {isAdmission && isBillable && (
                 <p className="text-xs text-base-content/60 mt-1">
-                  Admission tariffs are billed per day.
+                  This admission service is billed directly at the listed rate per day.
                 </p>
               )}
               {errors.amount && <p className="text-error text-xs mt-1">{errors.amount.message}</p>}

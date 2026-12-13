@@ -15,7 +15,7 @@ import { updateSubjectStatus } from '@/utils/statusHelper';
 import { getInvestigationByPatientId } from '@/services/api/investigationRequestAPI';
 import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
 import { getAdmissionByPatientId } from '@/services/api/admissionApi';
-import { getAdmissionBillingDays } from '@/utils/admissionBilling';
+import { getAdmissionChargeDays } from '@/utils/admissionBilling';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { getSurgeryByPatientId } from '@/services/api/surgeryAPI';
 
@@ -430,7 +430,7 @@ const SendToHmoModal = ({
                     procedureId: null,
                     code: 'ADMISSION',
                     description: item.name || a.ward || 'Admission Item',
-                    quantity: getAdmissionBillingDays(a),
+                    quantity: getAdmissionChargeDays(a, item),
                     price: Number(item.amount || 0),
                     isAuto: true,
                   });

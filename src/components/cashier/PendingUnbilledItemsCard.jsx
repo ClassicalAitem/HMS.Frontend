@@ -11,7 +11,7 @@ import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import { getInventories } from '@/services/api/inventoryAPI';
 import { calculatePrescriptionLine, isSingleUnitDispense } from '@/utils/prescriptionsCalculator';
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
-import { getAdmissionBillingDays } from '@/utils/admissionBilling';
+import { getAdmissionChargeDays } from '@/utils/admissionBilling';
 import { getErrorMessage } from '@/utils/errorHandler';
 import AdmissionModal from '@/components/modals/admissionModal';
 
@@ -233,28 +233,35 @@ const PendingUnbilledItemsCard = ({
             let qty = Number(m.billedQuantity || m.prescribedQuantity || 1);
             let unitPrice = Number(m.unitPrice || 0);
 
-            const hasVerifiedValues =
-              isPharmacistVerified &&
-              Number(m.billedQuantity) > 0 &&
-              m.unitPrice !== undefined &&
-              m.unitPrice !== null;
-
-            if (!hasVerifiedValues) {
-              const invMatch = pharmacyInventories.find(
-                (i) =>
-                  (m.inventoryId && (i._id === m.inventoryId || i.id === m.inventoryId)) ||
-                  (i.name && m.drugName && String(i.name).toLowerCase() === String(m.drugName).toLowerCase())
-              );
-
-              if (invMatch) {
-                const line = calculatePrescriptionLine({
+            const invMatch = pharmacyInventories.find(
+              (i) =>
+                (m.inventoryId && (i._id === m.inventoryId || i.id === m.inventoryId)) ||
+                (i.name && m.drugName && String(i.name).toLowerCase() === String(m.drugName).toLowerCase())
+            );
+            const line = invMatch
+              ? calculatePrescriptionLine({
                   medicationType: m.medicationType,
                   dosageAmount: m.dosageAmount,
                   dosageUnit: m.dosageUnit,
                   frequency: m.frequency,
                   duration: m.duration,
                   inventory: invMatch,
-                });
+                })
+              : null;
+            const isStaleInfusion =
+              String(m.medicationType || '').toLowerCase() === 'infusion' &&
+              line?.convertible !== false &&
+              line &&
+              Number(m.billedQuantity) !== Number(line.billedQuantity);
+            const hasVerifiedValues =
+              isPharmacistVerified &&
+              Number(m.billedQuantity) > 0 &&
+              m.unitPrice !== undefined &&
+              m.unitPrice !== null &&
+              !isStaleInfusion;
+
+            if (!hasVerifiedValues) {
+              if (invMatch) {
                 if (line && line.convertible !== false) {
                   qty = Number(line.billedQuantity || 1);
                   unitPrice = Number(line.unitPrice || 0);
@@ -293,6 +300,7 @@ const PendingUnbilledItemsCard = ({
               displayTitle: m.drugName || 'Medication',
               regimenSummary,
               quantity: qty,
+              quantityUnit: line?.displayUnit || '',
               price: isUnavailable ? 0 : Number(unitPrice || 0),
               isUnavailable,
               isPharmacistVerified,
@@ -421,7 +429,7 @@ const PendingUnbilledItemsCard = ({
               });
               const serviceChargeId = it.serviceChargeId || resolved.serviceChargeId;
               const chargeKey = getAdmissionChargeKey(aId, serviceChargeId, description);
-              const dueQuantity = getAdmissionBillingDays(a);
+              const dueQuantity = getAdmissionChargeDays(a, it);
               const billedQuantity = billedAdmissionQuantities.get(chargeKey) || 0;
               const quantity = Math.max(0, dueQuantity - billedQuantity);
               if (quantity === 0) return;
@@ -437,6 +445,7 @@ const PendingUnbilledItemsCard = ({
                 category: 'Admission',
                 description,
                 quantity,
+                quantityUnit: 'day',
                 price: hasStoredAmount ? Number(it.amount) || 0 : Number(resolved.price || 0),
                 orderedBy: 'Doctor',
               });
@@ -456,10 +465,9 @@ const PendingUnbilledItemsCard = ({
 
   const canAdjustAdmissionCharges = (admission) =>
     !isHmoMode &&
+    String(admission.status || '').toLowerCase() === 'active' &&
     !admission.isBilled &&
-    !admission.billId &&
-    Array.isArray(admission.admissions) &&
-    admission.admissions.every((item) => item.serviceChargeId);
+    !admission.billId;
 
   const openAdmissionChargeModal = (admission) => {
     setAdmissionForChargeEdit(admission);
@@ -471,7 +479,10 @@ const PendingUnbilledItemsCard = ({
     try {
       await updateAdmissionCharges(
         getId(admission),
-        items.map((item) => ({ serviceChargeId: item.serviceChargeId }))
+        items.map((item) => ({
+          serviceChargeId: item.serviceChargeId,
+          billingDays: item.billingDays,
+        }))
       );
       toast.success('Admission charges updated');
       await loadPendingItems();
@@ -645,9 +656,10 @@ const PendingUnbilledItemsCard = ({
                 : 'Select the items the patient wants to pay for, then click Generate Bill before collecting payment.'}
             </p>
             {consultationAdmission?.reason && (
-              <p className="mt-1 text-xs text-base-content/70">
-                Admission reason: {consultationAdmission.reason}
-              </p>
+              <div className="mt-2 rounded-lg border border-primary/20 bg-primary/5 p-3">
+                <p className="text-xs font-semibold text-base-content/70">Doctor&apos;s reason for admission</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-base-content">{consultationAdmission.reason}</p>
+              </div>
             )}
           </div>
         </div>
@@ -784,7 +796,9 @@ const PendingUnbilledItemsCard = ({
                             </span>
                           ) : null}
                         </td>
-                        <td className="text-center">{it.quantity}</td>
+                        <td className="text-center">
+                          {it.quantity}{it.quantityUnit ? ` ${it.quantityUnit}${Number(it.quantity) === 1 ? '' : 's'}` : ''}
+                        </td>
                         {!isHmoMode && <td className="text-right">₦{Number(it.price || 0).toLocaleString()}</td>}
                         {!isHmoMode && <td className="text-right font-semibold">₦{lineTotal.toLocaleString()}</td>}
                         {!isHmoMode && (

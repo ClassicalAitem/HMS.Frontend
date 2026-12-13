@@ -8,15 +8,6 @@ import { useAppDispatch } from '@/store/hooks';
 import { createServiceCharge } from '@/store/slices/serviceChargesSlice';
 import { SERVICE_CHARGE_CATEGORY, SERVICE_CHARGE_CATEGORY_LABELS } from '@/constants/cardTypes';
 import { getErrorMessage } from '@/utils/errorHandler';
-import AdmissionIncludedItemsEditor from './AdmissionIncludedItemsEditor';
-import AdmissionAdditionalItemsEditor from './AdmissionAdditionalItemsEditor';
-
-const omitMedicationDurations = (items) => items.map((item) => {
-  if (item.type !== 'medication') return item;
-  const medication = { ...item };
-  delete medication.duration;
-  return medication;
-});
 
 const addServiceChargeSchema = yup.object({
   service: yup
@@ -38,8 +29,6 @@ const addServiceChargeSchema = yup.object({
 
 const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
   const [isLoading, setIsLoading] = useState(false);
-  const [admissionAdditionalItems, setAdmissionAdditionalItems] = useState([]);
-  const [admissionItems, setAdmissionItems] = useState([]);
   const dispatch = useAppDispatch();
 
   const categories = [
@@ -86,18 +75,11 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
         category: data.category,
         amount: finalAmount,
         isBillable: data.isBillable,
-        ...(isAdmission && {
-          admissionCovered: admissionAdditionalItems.map((item) => item.name.trim()),
-          admissionAdditionalItems,
-        }),
-        admissionItems: isAdmission ? omitMedicationDurations(admissionItems) : [],
       };
 
       await dispatch(createServiceCharge(payload)).unwrap();
       toast.success('Service charge added successfully!');
       reset();
-      setAdmissionAdditionalItems([]);
-      setAdmissionItems([]);
       onServiceChargeAdded();
     } catch (error) {
       toast.error(getErrorMessage(error, 'Failed to add service charge'));
@@ -108,8 +90,6 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
 
   const handleClose = () => {
     reset();
-    setAdmissionAdditionalItems([]);
-    setAdmissionItems([]);
     onClose();
   };
 
@@ -172,23 +152,6 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
             </div>
               </div>
 
-            {/* Admission Covered — only shown when category is Admission */}
-            {isAdmission && (
-              <div className="space-y-4">
-                <AdmissionIncludedItemsEditor
-                  items={admissionItems}
-                  onChange={setAdmissionItems}
-                  disabled={isLoading}
-                  showDuration={false}
-                />
-                <AdmissionAdditionalItemsEditor
-                  items={admissionAdditionalItems}
-                  onChange={setAdmissionAdditionalItems}
-                  disabled={isLoading}
-                />
-              </div>
-            )}
-
             {/* Billable Checkbox */}
             <div className="flex items-center space-x-3">
               <Controller
@@ -234,7 +197,7 @@ const AddServiceChargeModal = ({ isOpen, onClose, onServiceChargeAdded }) => {
               )}
               {isAdmission && isBillable && (
                 <p className="text-xs text-base-content/60 mt-1">
-                  Admission tariffs are billed per day.
+                  This admission service is billed directly at the listed rate per day.
                 </p>
               )}
               {errors.amount && (

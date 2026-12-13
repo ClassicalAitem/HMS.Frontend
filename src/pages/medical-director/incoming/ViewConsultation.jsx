@@ -53,12 +53,11 @@ import { FaTrash, FaEdit } from 'react-icons/fa';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
 import AdmissionDetailsModal from '@/components/modals/AdmissionDetailsModal';
-import AdmissionIncludedItemsList from '@/components/modals/AdmissionIncludedItemsList';
-import ConfirmationModal from '@/components/modals/ConfirmationModal';
+import AdmissionConfirmationModal from '@/components/modals/AdmissionConfirmationModal';
+import ConfirmAdmissionModal from '@/pages/nurse/admitted/modal/ConfirmAdmissionModal';
 
 import {
   deleteAdmission,
-  createAdmission,
   getAdmissionsForConsultation,
 } from '@/services/api/admissionApi';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
@@ -150,7 +149,7 @@ const ViewConsultation = () => {
 
   const [activeAdmissions, setActiveAdmissions] = useState([]);
   const [isAdmissionConfirmationOpen, setIsAdmissionConfirmationOpen] = useState(false);
-  const [isConfirmingAdmission, setIsConfirmingAdmission] = useState(false);
+  const [admissionForEdit, setAdmissionForEdit] = useState(null);
   const [selectedAdmission, setSelectedAdmission] = useState(null);
   const [inventoryData, setInventoryData] = useState([]);
   const [serviceCharges, setServiceCharges] = useState([]);
@@ -991,34 +990,24 @@ const ViewConsultation = () => {
       toast.error('This patient already has an active admission.');
       return;
     }
+    setAdmissionForEdit(null);
     setIsAdmissionConfirmationOpen(true);
   };
 
-  const handleConfirmAdmission = async () => {
+  const handleAdmissionSaved = (savedAdmission) => {
+    const savedId = String(savedAdmission?._id || savedAdmission?.id || '');
+    const editingId = String(admissionForEdit?._id || admissionForEdit?.id || '');
+    const admissionId = savedId || editingId;
+    setActiveAdmissions((previous) => {
+      if (admissionId && previous.some((item) => String(item._id || item.id || '') === admissionId)) {
+        return previous.map((item) =>
+          String(item._id || item.id || '') === admissionId ? savedAdmission : item
+        );
+      }
+      return [...previous, savedAdmission];
+    });
     setIsAdmissionConfirmationOpen(false);
-    setIsConfirmingAdmission(true);
-    try {
-      const diagnosis = String(consultation?.diagnosis || '').trim();
-      const visitReason = String(consultation?.visitReason || '').trim();
-      const reason = [
-        diagnosis && `Diagnosis: ${diagnosis}`,
-        visitReason && `Reason for visit: ${visitReason}`,
-      ].filter(Boolean).join('\n');
-      const result = await createAdmission({
-        patientId,
-        dependantId: consultation?.dependantId || dependantId || undefined,
-        reason,
-        admissions: [],
-        status: 'active',
-      }, consultationId);
-      const created = result?.data ?? result;
-      setActiveAdmissions((prev) => [...prev, created]);
-      toast.success('Admission confirmed. Consultation orders are ready for cashier billing.');
-    } catch (error) {
-      toast.error(getErrorMessage(error, 'Failed to confirm admission'));
-    } finally {
-      setIsConfirmingAdmission(false);
-    }
+    setAdmissionForEdit(null);
   };
 
   // Mapped Data
@@ -1112,13 +1101,28 @@ const ViewConsultation = () => {
 
   return (
     <div className="flex h-screen bg-base-200/50">
-      <ConfirmationModal
+      <AdmissionConfirmationModal
         isOpen={isAdmissionConfirmationOpen}
-        onClose={() => setIsAdmissionConfirmationOpen(false)}
-        onConfirm={handleConfirmAdmission}
-        title="Confirm admission"
-        message="The cashier will receive this consultation’s unbilled orders for the initial deposit. Your authenticated doctor ID will be recorded as the initiator."
-        confirmText="Confirm admission"
+        onClose={() => {
+          setIsAdmissionConfirmationOpen(false);
+        }}
+        patientId={patientId}
+        dependantId={consultation?.dependantId || dependantId}
+        consultationId={consultationId}
+        diagnosis={consultation?.diagnosis || ''}
+        visitReason={consultation?.visitReason || ''}
+        onAdmissionCreated={handleAdmissionSaved}
+      />
+      <ConfirmAdmissionModal
+        isOpen={Boolean(admissionForEdit)}
+        onClose={() => setAdmissionForEdit(null)}
+        editMode
+        item={admissionForEdit ? {
+          name: consultationSubject || patientName,
+          displayId: patient?.hospitalId || patient?.patientId || patientId,
+          admission: admissionForEdit,
+        } : null}
+        onAdmissionUpdated={handleAdmissionSaved}
       />
       <AddDiagnosisModal
         isOpen={isDiagnosisModalOpen}
@@ -2007,10 +2011,10 @@ const ViewConsultation = () => {
                       <button
                         className="btn btn-sm btn-ghost text-base-content/70 hover:bg-base-200 gap-2 flex-1 sm:flex-none min-w-[120px]"
                         onClick={openAdmissionConfirmation}
-                        disabled={isConfirmingAdmission || activeAdmissions.some((item) => String(item.status || '').toLowerCase() === 'active')}
+                        disabled={activeAdmissions.some((item) => String(item.status || '').toLowerCase() === 'active')}
                       >
                         <FaHospital className="hidden sm:inline" />
-                        {isConfirmingAdmission ? 'Confirming...' : activeAdmissions.some((item) => String(item.status || '').toLowerCase() === 'active') ? 'Admission Confirmed' : 'Confirm Admission'}
+                        {activeAdmissions.some((item) => String(item.status || '').toLowerCase() === 'active') ? 'Admission Confirmed' : 'Confirm Admission'}
                       </button>
                       <button
                         className="btn btn-sm btn-ghost text-base-content/70 hover:bg-base-200 gap-2 flex-1 sm:flex-none min-w-[120px]"
@@ -2384,37 +2388,45 @@ const ViewConsultation = () => {
                                   )}
                                 </div>
 
-                                {!admission.isBilled && (
-                                  <button
-                                    type="button"
-                                    className="btn btn-xs btn-ghost text-error"
-                                    onClick={async (event) => {
-                                      event.stopPropagation();
-                                      if (admission._id) {
-                                        try {
-                                          await deleteAdmission(admission._id);
-                                        } catch (err) {
-                                          console.error(
-                                            'Failed to delete admission:',
-                                            err,
-                                          );
-                                          toast.error(
-                                            'Failed to delete admission',
-                                          );
-                                          return;
+                                {!admission.isBilled && !admission.billId && (
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      className="btn btn-xs btn-ghost"
+                                      aria-label="Edit unbilled admission"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        setAdmissionForEdit(admission);
+                                      }}
+                                    >
+                                      <FaEdit />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-xs btn-ghost text-error"
+                                      onClick={async (event) => {
+                                        event.stopPropagation();
+                                        if (admission._id) {
+                                          try {
+                                            await deleteAdmission(admission._id);
+                                          } catch (err) {
+                                            console.error('Failed to delete admission:', err);
+                                            toast.error('Failed to delete admission');
+                                            return;
+                                          }
                                         }
-                                      }
-                                      setActiveAdmissions((prev) =>
-                                        prev.filter((a) =>
-                                          a._id
-                                            ? a._id !== admission._id
-                                            : a !== admission,
-                                        ),
-                                      );
-                                    }}
-                                  >
-                                    <FaTrash />
-                                  </button>
+                                        setActiveAdmissions((prev) =>
+                                          prev.filter((a) =>
+                                            a._id
+                                              ? a._id !== admission._id
+                                              : a !== admission,
+                                          ),
+                                        );
+                                      }}
+                                    >
+                                      <FaTrash />
+                                    </button>
+                                  </div>
                                 )}
                               </div>
 
@@ -2447,12 +2459,6 @@ const ViewConsultation = () => {
                                           Doctor&apos;s instructions: {item.clinicalInstructions}
                                         </p>
                                       )}
-                                      <AdmissionIncludedItemsList
-                                        items={item.includedItems || []}
-                                        additionalItems={item.additionalItems || []}
-                                        coveredNotes={item.coveredNotes?.length ? item.coveredNotes : item.admissionCovered || []}
-                                        showPrices={!summarySubject?.hmos?.length}
-                                      />
                                     </div>
                                   ),
                                 )}

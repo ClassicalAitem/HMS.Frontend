@@ -411,10 +411,12 @@ const PrescribeDrugsModal = ({ isOpen, onClose, onQueue, initialMedications }) =
                   ) : preview ? (
                     <div className="mt-3 p-3 rounded-lg bg-success/10 border border-success/30 text-sm flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        Prescribed: <span className="font-medium">{Number.isInteger(Number(preview.prescribedQuantity)) ? preview.prescribedQuantity : Number(preview.prescribedQuantity).toFixed(2)} {preview.unit}</span>
+                        {preview.displayUnit === 'bag' ? 'Total volume:' : 'Prescribed:'} <span className="font-medium">{Number.isInteger(Number(preview.prescribedQuantity)) ? preview.prescribedQuantity : Number(preview.prescribedQuantity).toFixed(2)} {preview.unit}</span>
                         {preview.bottlesNeeded && (
                           <span className="text-base-content/80 ml-2 font-medium">
-                            (Dispense: {preview.bottlesNeeded} {preview.displayUnit || 'bottle'}{preview.bottlesNeeded > 1 ? 's' : ''})
+                            {preview.displayUnit === 'bag'
+                              ? `(Bill: ${preview.bottlesNeeded} bags × ₦${Number(preview.unitPrice || 0).toLocaleString()} = ₦${Number(preview.lineTotal || 0).toLocaleString()})`
+                              : `(Dispense: ${preview.bottlesNeeded} ${preview.displayUnit || 'bottle'}${preview.bottlesNeeded > 1 ? 's' : ''})`}
                           </span>
                         )}
                       </div>

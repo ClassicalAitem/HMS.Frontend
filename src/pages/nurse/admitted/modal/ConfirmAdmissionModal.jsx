@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaTimes, FaHospital, FaBed, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import { cancelAdmission, confirmAdmission, getAdmissions } from '@/services/api/admissionApi';
+import { cancelAdmission, confirmAdmission, getAdmissions, updateAdmission } from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
 import { getPrescriptionsForConsultation } from '@/services/api/prescriptionsAPI';
 import { getInvestigationByConsultationId } from '@/services/api/investigationAPI';
-import AdmissionIncludedItemsList from '@/components/modals/AdmissionIncludedItemsList';
+import { usersAPI } from '@/services/api/usersAPI';
 
 // Module-level cache so wards and active admissions persist across opens and do not re-block UI
 let memoryCachedWards = [];
@@ -18,7 +18,21 @@ const ConfirmAdmissionModal = ({
   onConfirmed,
   availableWards = [],
   existingAdmissions = [],
+  editMode = false,
+  onAdmissionUpdated,
 }) => {
+  const doctorIdValue = item?.admission?.doctorId;
+  const admissionDoctorId = String(
+    typeof doctorIdValue === 'object' ? doctorIdValue?.id || doctorIdValue?._id || '' : doctorIdValue || ''
+  );
+  const embeddedDoctor = item?.admission?.doctor;
+  const embeddedDoctorName = item?.admission?.doctorName ||
+    item?.admission?.admittedByDoctor?.name ||
+    (embeddedDoctor && typeof embeddedDoctor === 'object'
+      ? embeddedDoctor.fullName || `${embeddedDoctor.firstName || ''} ${embeddedDoctor.lastName || ''}`.trim()
+      : typeof embeddedDoctor === 'string' && embeddedDoctor !== admissionDoctorId
+        ? embeddedDoctor
+        : '');
   const [consultationOrders, setConsultationOrders] = useState({ prescriptions: [], investigations: [] });
   const [ordersError, setOrdersError] = useState('');
   const [loadingOrders, setLoadingOrders] = useState(false);
@@ -44,6 +58,56 @@ const ConfirmAdmissionModal = ({
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [cancellationReasonCode, setCancellationReasonCode] = useState('');
   const [cancellationReason, setCancellationReason] = useState('');
+  const [editReason, setEditReason] = useState('');
+  const [admissionDoctorName, setAdmissionDoctorName] = useState(embeddedDoctorName);
+  const [doctorNameError, setDoctorNameError] = useState('');
+  const [loadingDoctorName, setLoadingDoctorName] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (embeddedDoctorName) {
+      setAdmissionDoctorName(embeddedDoctorName);
+      setDoctorNameError('');
+      setLoadingDoctorName(false);
+      return;
+    }
+    if (!admissionDoctorId) {
+      setAdmissionDoctorName('');
+      setDoctorNameError('');
+      setLoadingDoctorName(false);
+      return;
+    }
+
+    let active = true;
+    setAdmissionDoctorName('');
+    setDoctorNameError('');
+    setLoadingDoctorName(true);
+    usersAPI.getUserById(admissionDoctorId)
+      .then((response) => {
+        const user = response?.data?.data || response?.data || response;
+        const name = String(user?.fullName ||
+          user?.name ||
+          `${user?.firstName || ''} ${user?.lastName || ''}`.trim()).trim();
+        if (active) {
+          if (name && name !== admissionDoctorId) {
+            setAdmissionDoctorName(name);
+          } else {
+            setDoctorNameError('Doctor name is not available.');
+          }
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to load admission doctor name:', error);
+        if (active) setDoctorNameError('Could not load the doctor name.');
+      })
+      .finally(() => {
+        if (active) setLoadingDoctorName(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [admissionDoctorId, embeddedDoctorName, isOpen]);
 
   // Sync props whenever availableWards or existingAdmissions change
   useEffect(() => {
@@ -64,7 +128,7 @@ const ConfirmAdmissionModal = ({
   }, [existingAdmissions]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || editMode) return;
 
     // If wards and admissions are already present (from props or memory cache), no need to wait or block
     const hasWards = wards.length > 0 || memoryCachedWards.length > 0;
@@ -125,7 +189,7 @@ const ConfirmAdmissionModal = ({
     return () => {
       mounted = false;
     };
-  }, [isOpen, wards.length, allAdmissions.length]);
+  }, [editMode, isOpen, wards.length, allAdmissions.length]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -134,6 +198,13 @@ const ConfirmAdmissionModal = ({
       setCancellationReason('');
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || !editMode || !item?.admission) return undefined;
+
+    setEditReason(item.admission.reason || '');
+    return undefined;
+  }, [editMode, isOpen, item?.admission]);
 
   useEffect(() => {
     const consultationId = item?.admission?.consultationId;
@@ -187,6 +258,7 @@ const ConfirmAdmissionModal = ({
   useEffect(() => {
     if (!item) return;
 
+    if (editMode) return;
     const recWardId = item.admission?.suggestedWardId || item.admission?.wardId;
     const recWardName = item.admission?.suggestedWardName || item.admission?.ward;
 
@@ -207,7 +279,7 @@ const ConfirmAdmissionModal = ({
     setSelectedBed(item.admission?.bedNumber || '');
     setIsCustomBed(false);
     setCustomBedInput('');
-  }, [item, wards]);
+  }, [editMode, item, wards]);
 
   const selectedWard = useMemo(() => {
     if (!wardId) return null;
@@ -326,6 +398,36 @@ const ConfirmAdmissionModal = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (editMode) {
+      if (!admissionId) {
+        toast.error('No admission record found for this patient');
+        return;
+      }
+      if (!editReason.trim()) {
+        toast.error('Enter what the patient is being admitted for');
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        const response = await updateAdmission(admissionId, {
+          reason: editReason.trim(),
+        });
+        const updatedAdmission = response?.data ?? response;
+        toast.success('Admission updated successfully');
+        onAdmissionUpdated?.(updatedAdmission);
+        onClose();
+      } catch (error) {
+        toast.error(
+          error?.response?.data?.error ||
+          error?.response?.data?.message ||
+          'Failed to update admission'
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!wardId) {
       toast.error('Ward is required');
       return;
@@ -459,9 +561,13 @@ const ConfirmAdmissionModal = ({
               <FaHospital className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold">Confirm Inpatient Admission</h2>
+              <h2 className="text-lg font-bold">
+                {editMode ? 'Edit Admission Details' : 'Confirm Inpatient Admission'}
+              </h2>
               <p className="text-xs text-base-content/60">
-                Ward confirmation and bed assignment
+                {editMode
+                  ? 'Update the admission reason before billing.'
+                  : 'Ward confirmation and bed assignment'}
               </p>
             </div>
           </div>
@@ -485,8 +591,16 @@ const ConfirmAdmissionModal = ({
                 <p className="font-medium">{item.displayId || item.admission?.patientId || '—'}</p>
               </div>
               <div>
-                <p className="text-xs text-base-content/60">Admission initiated by doctor ID</p>
-                <p className="font-medium break-all">{item.admission?.doctorId || '—'}</p>
+                <p className="text-xs text-base-content/60">Admission initiated by</p>
+                <p className="font-medium">
+                  {loadingDoctorName
+                    ? 'Loading doctor name...'
+                    : admissionDoctorName
+                      ? admissionDoctorName.startsWith('Dr.')
+                        ? admissionDoctorName
+                        : `Dr. ${admissionDoctorName}`
+                      : doctorNameError || 'Not recorded'}
+                </p>
               </div>
               <div>
                 <p className="text-xs text-base-content/60">Admission requested</p>
@@ -503,49 +617,60 @@ const ConfirmAdmissionModal = ({
                 <p className="text-xs font-semibold text-info">Cashier ward suggestion</p>
                 <p className="mt-1 text-sm font-medium">{item.admission.suggestedWardName}</p>
                 <p className="mt-1 text-xs text-base-content/70">
-                  This is a billing suggestion only. Select the actual ward and bed below based on current availability.
+                  {editMode
+                    ? 'This is only a billing suggestion and does not change the final ward or bed.'
+                    : 'This is a billing suggestion only. Select the actual ward and bed below based on current availability.'}
                 </p>
               </div>
             )}
 
-            {item.admission?.reason && (
+            {(editMode || item.admission?.reason) && (
               <div className="rounded-lg bg-base-200/40 p-3">
                 <p className="text-xs font-semibold text-base-content/60">Reason / diagnosis</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm">{item.admission.reason}</p>
+                {editMode ? (
+                  <textarea
+                    value={editReason}
+                    onChange={(event) => setEditReason(event.target.value)}
+                    className="textarea textarea-bordered mt-2 w-full"
+                    rows={3}
+                    maxLength={500}
+                    required
+                    aria-label="Admission reason"
+                  />
+                ) : (
+                  <p className="mt-1 whitespace-pre-wrap text-sm">{item.admission.reason}</p>
+                )}
               </div>
             )}
           </section>
 
-          <section className="rounded-xl border border-base-200 p-4">
-            <h3 className="text-sm font-bold">Admission tariffs and included care</h3>
-            {admissionPlan.length ? (
-              <div className="mt-3 space-y-3">
-                {admissionPlan.map((planItem, index) => (
-                  <article key={planItem._id || planItem.serviceChargeId || index} className="rounded-lg border border-base-200 p-3">
-                    <div className="flex flex-wrap justify-between gap-2">
-                      <p className="font-semibold">{planItem.name || 'Admission service'}</p>
-                      {planItem.amount != null && (
-                        <p className="text-sm text-base-content/70">₦{Number(planItem.amount).toLocaleString()} / day</p>
+          {!editMode && (
+            <section className="rounded-xl border border-base-200 p-4">
+              <h3 className="text-sm font-bold">Admission services &amp; instructions</h3>
+              {admissionPlan.length ? (
+                <div className="mt-3 space-y-3">
+                  {admissionPlan.map((planItem, index) => (
+                    <article key={planItem._id || planItem.serviceChargeId || index} className="rounded-lg border border-base-200 p-3">
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <p className="font-semibold">{planItem.name || 'Admission service'}</p>
+                        {planItem.amount != null && (
+                          <p className="text-sm text-base-content/70">₦{Number(planItem.amount).toLocaleString()} / day</p>
+                        )}
+                      </div>
+                      {planItem.clinicalInstructions && (
+                        <p className="mt-2 whitespace-pre-wrap text-sm">
+                          <span className="font-medium">Doctor&apos;s instructions: </span>
+                          {planItem.clinicalInstructions}
+                        </p>
                       )}
-                    </div>
-                    {planItem.clinicalInstructions && (
-                      <p className="mt-2 whitespace-pre-wrap text-sm">
-                        <span className="font-medium">Doctor&apos;s instructions: </span>
-                        {planItem.clinicalInstructions}
-                      </p>
-                    )}
-                    <AdmissionIncludedItemsList
-                      items={planItem.includedItems || []}
-                      additionalItems={planItem.additionalItems || []}
-                      coveredNotes={planItem.coveredNotes || []}
-                    />
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-2 text-sm text-base-content/60">No admission tariff has been added yet.</p>
-            )}
-          </section>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 text-sm text-base-content/60">No admission services were recorded.</p>
+              )}
+            </section>
+          )}
 
           {(item.admission?.consultationId || loadingOrders) && (
             <section className="rounded-xl border border-base-200 p-4 space-y-3">
@@ -606,7 +731,7 @@ const ConfirmAdmissionModal = ({
           )}
 
           {/* PROCEDURE COVERAGE NOTICE */}
-          {(item.admission?.isProcedureLinked || item.admission?.coveredByProcedure) && (
+          {!editMode && (item.admission?.isProcedureLinked || item.admission?.coveredByProcedure) && (
             <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 flex items-start gap-2.5">
               <FaHospital className="w-4 h-4 text-primary shrink-0 mt-0.5" />
               <div className="text-xs">
@@ -620,7 +745,7 @@ const ConfirmAdmissionModal = ({
           )}
 
           {/* PAYMENT STATUS ALERTS */}
-          {(() => {
+          {!editMode && (() => {
             const isProc = !!(item.admission?.isProcedureLinked || item.admission?.coveredByProcedure || paymentInfo.isProcedureCovered);
             const labelPrefix = isProc ? 'Procedure Package' : 'Admission';
             return (
@@ -689,6 +814,8 @@ const ConfirmAdmissionModal = ({
           })()}
 
           {/* WARD SELECTION */}
+          {!editMode && (
+          <>
           <div className="form-control w-full">
             <div className="flex justify-between items-center mb-1">
               <label className="label p-0">
@@ -830,17 +957,21 @@ const ConfirmAdmissionModal = ({
               )}
             </div>
           )}
+          </>
+          )}
 
           {/* FOOTER ACTIONS */}
           <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-3 border-t border-base-200">
-            <button
-              type="button"
-              className="btn btn-outline btn-error"
-              onClick={handleCancelAdmission}
-              disabled={isSubmitting || isCancelling}
-            >
-              {showCancelForm ? 'Keep Admission' : 'Cancel Admission'}
-            </button>
+            {!editMode && (
+              <button
+                type="button"
+                className="btn btn-outline btn-error"
+                onClick={handleCancelAdmission}
+                disabled={isSubmitting || isCancelling}
+              >
+                {showCancelForm ? 'Keep Admission' : 'Cancel Admission'}
+              </button>
+            )}
             <div className="flex justify-end gap-3">
               <button
                 type="button"
@@ -853,19 +984,19 @@ const ConfirmAdmissionModal = ({
               <button
                 type="submit"
                 className="btn btn-primary"
-                disabled={isSubmitting || isCancelling || showCancelForm || loadingData || (isFull && !isCustomBed && !customBedInput)}
+                disabled={isSubmitting || isCancelling || (!editMode && (showCancelForm || loadingData || (isFull && !isCustomBed && !customBedInput)))}
               >
                 {isSubmitting ? (
                   <>
-                    <span className="loading loading-spinner loading-xs" /> Admitting...
+                    <span className="loading loading-spinner loading-xs" /> {editMode ? 'Saving...' : 'Admitting...'}
                   </>
                 ) : (
-                  'Confirm Admission'
+                  editMode ? 'Save Admission Changes' : 'Confirm Admission'
                 )}
               </button>
             </div>
           </div>
-          {showCancelForm && (
+          {showCancelForm && !editMode && (
             <section className="space-y-3 rounded-xl border border-error/30 bg-error/5 p-4">
               <div>
                 <h3 className="text-sm font-bold text-base-content">Reason for cancellation</h3>

@@ -1,8 +1,6 @@
 import React from 'react';
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
-import AdmissionIncludedItemsList from './AdmissionIncludedItemsList';
-
-const currency = (amount) => `₦${Number(amount || 0).toLocaleString()}`;
+import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 
 const AdmissionDetailsModal = ({
   admission,
@@ -18,8 +16,6 @@ const AdmissionDetailsModal = ({
     : status === 'discharged'
       ? 'badge-neutral'
       : 'badge-warning';
-  const admissionItems = Array.isArray(admission.admissions) ? admission.admissions : [];
-
   return (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
@@ -79,67 +75,11 @@ const AdmissionDetailsModal = ({
             ))}
           </div>
 
-          {admission.reason && (
-            <section className="rounded-lg border border-base-200 bg-base-200/20 p-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-base-content/60">Reason for admission</h3>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-base-content">{admission.reason}</p>
-            </section>
-          )}
-
           <section>
             <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-base-content/70">
-              Services, covered items &amp; instructions
+              Consultation and admission details
             </h3>
-            {admissionItems.length > 0 ? (
-              <div className="space-y-3">
-                {admissionItems.map((item, index) => {
-                  const coverageDays = Math.max(
-                    1,
-                    Number(item.coverageDays ?? admission.initialCoverageDays) || 1
-                  );
-
-                  return (
-                    <article
-                      key={item._id || item.serviceChargeId || index}
-                      className="rounded-lg border border-base-200 p-4"
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <h4 className="font-semibold text-base-content">{item.name || 'Admission service'}</h4>
-                          <p className="mt-1 text-xs text-base-content/60">
-                            Coverage: {coverageDays} {coverageDays === 1 ? 'day' : 'days'}
-                          </p>
-                        </div>
-                        {showPrices && item.amount != null && (
-                          <div className="text-right text-xs text-base-content/70">
-                            <p>{currency(item.amount)} / day</p>
-                            <p className="mt-1">Doctor-entered duration does not affect the bill.</p>
-                          </div>
-                        )}
-                      </div>
-
-                      {item.clinicalInstructions && (
-                        <div className="mt-3 rounded-lg bg-primary/5 p-3">
-                          <p className="text-xs font-semibold uppercase text-base-content/60">Doctor&apos;s instructions</p>
-                          <p className="mt-1 whitespace-pre-wrap text-sm text-base-content">{item.clinicalInstructions}</p>
-                        </div>
-                      )}
-
-                      <AdmissionIncludedItemsList
-                        items={item.includedItems || []}
-                        additionalItems={item.additionalItems || []}
-                        coveredNotes={item.coveredNotes?.length ? item.coveredNotes : item.admissionCovered || []}
-                        showPrices={showPrices}
-                      />
-                    </article>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="rounded-lg border border-dashed border-base-300 p-4 text-sm italic text-base-content/50">
-                No admission services or covered items were recorded.
-              </p>
-            )}
+            <AdmissionClinicalSummaryTab admission={admission} showPrices={showPrices} />
           </section>
 
           {admission.admissionNotes && (

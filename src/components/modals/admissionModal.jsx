@@ -13,10 +13,8 @@ import {
   updateAdmission,
   updateAdmissionCharges,
 } from '@/services/api/admissionApi';
-import AdmissionIncludedItemsEditor from './superadmin/AdmissionIncludedItemsEditor';
-import AdmissionAdditionalItemsEditor from './superadmin/AdmissionAdditionalItemsEditor';
 
-const createAdmissionSchema = (requireClinicalInstructions, requireCoverageDays, requireServiceChargeId) => yup.object({
+const createAdmissionSchema = (requireClinicalInstructions, requireCoverageDays, requireServiceChargeId, requireBillingDays) => yup.object({
   reason: yup.string().optional(),
   admissions: yup.array().of(
     yup.object({
@@ -35,6 +33,14 @@ const createAdmissionSchema = (requireClinicalInstructions, requireCoverageDays,
       clinicalInstructions: requireClinicalInstructions
         ? yup.string().trim().required('Document what the patient needs for this item')
         : yup.string().trim().optional(),
+      billingDays: requireBillingDays
+        ? yup
+          .number()
+          .typeError('Days to bill must be a number')
+          .integer('Days to bill must be a whole number')
+          .min(1, 'Bill each item for at least one day')
+          .required('Days to bill are required')
+        : yup.number().optional(),
     })
   ).min(1, 'At least one item is required'),
 });
@@ -67,7 +73,7 @@ const AdmissionModal = ({
 
   const itemWrapperRef = useRef(null);
   const validationSchema = useMemo(
-    () => createAdmissionSchema(requireClinicalInstructions && !cashierMode, !cashierMode, cashierMode),
+    () => createAdmissionSchema(requireClinicalInstructions && !cashierMode, !cashierMode, cashierMode, cashierMode),
     [requireClinicalInstructions, cashierMode]
   );
 
@@ -83,7 +89,7 @@ const AdmissionModal = ({
     resolver: yupResolver(validationSchema),
     defaultValues: {
       reason: '',
-      admissions: [{ name: '', amount: 0, coverageDays: 1, clinicalInstructions: '' }],
+      admissions: [{ name: '', amount: 0, coverageDays: 1, billingDays: 1, clinicalInstructions: '' }],
     },
   });
 
@@ -214,16 +220,22 @@ const AdmissionModal = ({
   useEffect(() => {
     if (isOpen) setSuggestedWardId(admission?.suggestedWardId || '');
     if (admission && isOpen) {
-      const items = admission.admissions?.length
-        ? admission.admissions.map((item) => ({
-            ...item,
+      const savedItems = Array.isArray(admission.admissions)
+        ? admission.admissions.filter((item) => !cashierMode || item.serviceChargeId)
+        : [];
+      const items = savedItems.length
+        ? savedItems.map((item) => ({
+            name: item.name || '',
+            amount: Number(item.amount) || 0,
+            ...(item.serviceChargeId && { serviceChargeId: item.serviceChargeId }),
             coverageDays: Math.max(
               1,
               Number(item.coverageDays ?? admission.initialCoverageDays) || 1
             ),
+            billingDays: Math.max(1, Number(item.billingDays) || 1),
             clinicalInstructions: item.clinicalInstructions || '',
           }))
-        : [{ name: '', amount: 0, coverageDays: 1, clinicalInstructions: '' }];
+        : [{ name: '', amount: 0, coverageDays: 1, billingDays: 1, clinicalInstructions: '' }];
 
       replace(items);
 
@@ -234,10 +246,10 @@ const AdmissionModal = ({
     } else if (isOpen) {
       reset({
         reason: '',
-        admissions: [{ name: '', amount: 0, coverageDays: 1, clinicalInstructions: '' }],
+        admissions: [{ name: '', amount: 0, coverageDays: 1, billingDays: 1, clinicalInstructions: '' }],
       });
     }
-  }, [admission, isOpen, replace, reset]);
+  }, [admission, cashierMode, isOpen, replace, reset]);
 
   // close dropdown on outside click
   useEffect(() => {
@@ -263,11 +275,22 @@ const AdmissionModal = ({
     setIsLoading(true);
 
     try {
+      const normalizedAdmissions = data.admissions.map((item) => ({
+        name: item.name,
+        amount: Number(item.amount) || 0,
+        ...(item.serviceChargeId && { serviceChargeId: item.serviceChargeId }),
+        ...(cashierMode
+          ? { billingDays: Number(item.billingDays) || 1 }
+          : {
+              coverageDays: Number(item.coverageDays) || 1,
+              clinicalInstructions: item.clinicalInstructions,
+            }),
+      }));
       const payload = {
         patientId,
         dependantId,
         reason: data.reason,
-        admissions: data.admissions,
+        admissions: normalizedAdmissions,
       };
 
       let result;
@@ -275,13 +298,9 @@ const AdmissionModal = ({
       if (isEdit && cashierMode) {
         result = await updateAdmissionCharges(
           admission._id || admission.id,
-          data.admissions.map((item) => ({
+          normalizedAdmissions.map((item) => ({
             serviceChargeId: item.serviceChargeId,
-            ...(Array.isArray(item.includedItems) && {
-              includedItems: item.includedItems.filter((coveredItem) => coveredItem.type !== 'medication'),
-            }),
-            ...(Array.isArray(item.additionalItems) && { additionalItems: item.additionalItems }),
-            ...(Array.isArray(item.coveredNotes) && { coveredNotes: item.coveredNotes }),
+            billingDays: item.billingDays,
           })),
           selectedWardIsAvailable ? suggestedWardId : null
         );
@@ -346,11 +365,11 @@ const AdmissionModal = ({
               <h2 className="text-xl font-bold">
                 {cashierMode ? 'Add Admission Charges' : isEdit ? 'Edit Admission Plan' : 'Create Admission Plan'}
               </h2>
-              <p className="text-sm text-base-content/60">
-                {cashierMode
-                  ? 'Add admission tariffs and any included items to the initial bill.'
-                  : 'Add admission services, patient-specific items, and instructions.'}
-              </p>
+              {!cashierMode && (
+                <p className="text-sm text-base-content/60">
+                  Add admission services, patient-specific items, and instructions.
+                </p>
+              )}
             </div>
           </div>
 
@@ -364,7 +383,7 @@ const AdmissionModal = ({
           <form id="admission-form" onSubmit={handleSubmit(onSubmit)} className="mx-auto max-w-4xl space-y-5">
             {!cashierMode && <section className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-sm">
               <div className="mb-3">
-                <h3 className="font-semibold">Admission reason / diagnosis</h3>
+                <h3 className="font-semibold">What is the patient being admitted for?</h3>
                 <p className="text-xs text-base-content/60 mt-1">
                   Briefly document why the patient requires admission.
                 </p>
@@ -443,12 +462,14 @@ const AdmissionModal = ({
             <section className="space-y-4">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                 <div>
-                  <h3 className="text-lg font-bold">{cashierMode ? 'Admission charges' : 'Treatment and service plan'}</h3>
-                  <p className="text-sm text-base-content/60">
-                    {cashierMode
-                      ? 'Choose the admission tariffs to include in the first deposit.'
-                      : 'Choose admission tariffs, then document the patient’s care plan.'}
-                  </p>
+                  <h3 className="text-lg font-bold">
+                    {cashierMode ? 'Admission charges' : 'Admission services & instructions'}
+                  </h3>
+                  {!cashierMode && (
+                    <p className="text-sm text-base-content/60">
+                      Choose admission services and document patient-specific instructions for each one.
+                    </p>
+                  )}
                 </div>
                 <span className="badge badge-outline">{fields.length} plan item{fields.length === 1 ? '' : 's'}</span>
               </div>
@@ -456,40 +477,20 @@ const AdmissionModal = ({
             {/* ITEMS LIST */}
             {fields.map((item, index) => {
               const serviceChargeId = watch(`admissions.${index}.serviceChargeId`);
-              const selectedCharge = serviceCharges.find(
-                (charge) => String(charge.id || charge._id) === String(serviceChargeId)
-              );
-              const additionalItems = Array.isArray(selectedCharge?.admissionAdditionalItems)
-                ? selectedCharge.admissionAdditionalItems
-                : [];
-              const configuredItems = Array.isArray(selectedCharge?.admissionItems)
-                ? selectedCharge.admissionItems
-                : [];
-              const savedIncludedItems = watch(`admissions.${index}.includedItems`);
-              const planIncludedItems = Array.isArray(savedIncludedItems)
-                ? savedIncludedItems
-                : configuredItems;
-              const savedAdditionalItems = watch(`admissions.${index}.additionalItems`);
-              const planAdditionalItems = Array.isArray(savedAdditionalItems)
-                ? savedAdditionalItems
-                : additionalItems;
-              const coveredNames = new Set([
-                ...additionalItems.map((coveredItem) => coveredItem.name.trim().toLowerCase()),
-                ...configuredItems.map((coveredItem) => coveredItem.name.trim().toLowerCase()),
-              ]);
-              const legacyCoveredItems = Array.isArray(selectedCharge?.admissionCovered)
-                ? selectedCharge.admissionCovered.filter(
-                    (coveredItem) => !coveredNames.has(coveredItem.trim().toLowerCase())
-                  )
-                : [];
+              const durationFieldName = cashierMode
+                ? `admissions.${index}.billingDays`
+                : `admissions.${index}.coverageDays`;
+              const durationError = cashierMode
+                ? errors.admissions?.[index]?.billingDays
+                : errors.admissions?.[index]?.coverageDays;
 
               return (
                 <article key={item.id} className="rounded-2xl border border-base-300 bg-base-200/30 shadow-sm overflow-visible">
-                  <div className="p-4 sm:p-5 space-y-5">
+                  <div className={`p-4 ${cashierMode ? 'sm:p-4 space-y-3' : 'sm:p-5 space-y-5'}`}>
                     <div className="flex justify-between items-center border-b border-base-300 pb-3">
                       <div className="flex items-center gap-2">
                         <span className="badge badge-primary badge-outline">#{index + 1}</span>
-                        <h4 className="font-semibold">Admission plan item</h4>
+                        {!cashierMode && <h4 className="font-semibold">Admission plan item</h4>}
                       </div>
 
                       {fields.length > 1 && (
@@ -504,15 +505,15 @@ const AdmissionModal = ({
                       )}
                     </div>
 
-                    <div className={`grid grid-cols-1 ${cashierMode ? '' : 'lg:grid-cols-[minmax(0,1fr)_240px]'} gap-4 items-start`}>
+                    <div className={`grid grid-cols-1 ${cashierMode ? 'md:grid-cols-[minmax(0,1fr)_190px]' : 'lg:grid-cols-[minmax(0,1fr)_240px]'} gap-4 items-start`}>
                       <div className="form-control relative" ref={itemWrapperRef}>
                         <label className="label" htmlFor={`admission-item-service-${index}`}>
-                          <span className="label-text font-semibold">Admission service / tariff</span>
+                          <span className="label-text font-semibold">{cashierMode ? 'Service charge' : 'Admission service / tariff'}</span>
                         </label>
                         <input
                           id={`admission-item-service-${index}`}
                           type="text"
-                          placeholder="Search active admission services..."
+                          placeholder={cashierMode ? 'Search service charges...' : 'Search active admission services...'}
                           className="input input-bordered w-full"
                           value={
                             itemDropdownIndex === index
@@ -551,32 +552,6 @@ const AdmissionModal = ({
                                   const chargeChanged = String(chargeId) !== String(serviceChargeId);
                                   if (chargeChanged) {
                                     setValue(`admissions.${index}.clinicalInstructions`, '');
-                                    setValue(
-                                      `admissions.${index}.includedItems`,
-                                      Array.isArray(chargeItem.admissionItems)
-                                        ? chargeItem.admissionItems.map((coveredItem) => ({
-                                            ...coveredItem,
-                                            ...(coveredItem.type === 'medication' && { duration: '' }),
-                                          })).filter((coveredItem) => (
-                                            !cashierMode || coveredItem.type !== 'medication'
-                                          ))
-                                        : [],
-                                      { shouldDirty: true }
-                                    );
-                                    setValue(
-                                      `admissions.${index}.additionalItems`,
-                                      Array.isArray(chargeItem.admissionAdditionalItems)
-                                        ? chargeItem.admissionAdditionalItems.map((coveredItem) => ({ ...coveredItem }))
-                                        : [],
-                                      { shouldDirty: true }
-                                    );
-                                    setValue(
-                                      `admissions.${index}.coveredNotes`,
-                                      Array.isArray(chargeItem.admissionCovered)
-                                        ? [...chargeItem.admissionCovered]
-                                        : [],
-                                      { shouldDirty: true }
-                                    );
                                   }
                                   setValue(`admissions.${index}.name`, chargeItem.service);
                                   setValue(
@@ -599,7 +574,7 @@ const AdmissionModal = ({
                           </div>
                         )}
 
-                        {watch(`admissions.${index}.name`) && itemDropdownIndex !== index && (
+                        {!cashierMode && watch(`admissions.${index}.name`) && itemDropdownIndex !== index && (
                           <p className="mt-2 inline-flex items-center rounded-lg bg-primary/5 px-3 py-2 text-sm text-base-content/80">
                             Daily tariff: <strong className="ml-1">₦{Number(watch(`admissions.${index}.amount`) || 0).toLocaleString()}</strong>
                           </p>
@@ -612,71 +587,46 @@ const AdmissionModal = ({
                         )}
                       </div>
 
-                      {!cashierMode && <div className="form-control rounded-xl border border-base-300 bg-base-100 p-3">
+                      <div className="form-control rounded-xl border border-base-300 bg-base-100 p-3">
                         <label className="label" htmlFor={`admission-item-days-${index}`}>
-                          <span className="label-text font-semibold">Duration</span>
+                          <span className="label-text font-semibold">
+                            {cashierMode ? 'Duration (days)' : 'Duration'}
+                          </span>
                         </label>
-                        <span className="mb-2 text-xs text-base-content/60">How many days is this service needed?</span>
+                        {!cashierMode && (
+                          <span className="mb-2 text-xs text-base-content/60">
+                            How many days is this service needed?
+                          </span>
+                        )}
                         <input
                           id={`admission-item-days-${index}`}
                           type="number"
                           min="1"
                           step="1"
-                          {...register(`admissions.${index}.coverageDays`, { valueAsNumber: true })}
-                          className={`input input-bordered ${errors.admissions?.[index]?.coverageDays ? 'input-error' : ''}`}
+                          {...register(durationFieldName, { valueAsNumber: true })}
+                          className={`input input-bordered ${durationError ? 'input-error' : ''}`}
                         />
-                        {errors.admissions?.[index]?.coverageDays && (
+                        {cashierMode && watch(`admissions.${index}.name`) && (
+                          <span className="mt-2 text-xs font-medium text-base-content/70">
+                            ₦{Number(watch(`admissions.${index}.amount`) || 0).toLocaleString()}/day ×{' '}
+                            {Math.max(1, Number(watch(durationFieldName)) || 1)} days = ₦{(
+                              (Number(watch(`admissions.${index}.amount`)) || 0) *
+                              Math.max(1, Number(watch(durationFieldName)) || 1)
+                            ).toLocaleString()}
+                          </span>
+                        )}
+                        {durationError && (
                           <span className="text-error text-xs">
-                            {errors.admissions[index].coverageDays.message}
+                            {durationError.message}
                           </span>
                         )}
-                        <span className="mt-2 rounded-lg bg-primary/5 px-3 py-2 text-xs font-medium text-base-content/70">
+                        {!cashierMode && (
+                          <span className="mt-2 rounded-lg bg-primary/5 px-3 py-2 text-xs font-medium text-base-content/70">
+                            This care-plan duration does not determine the bill; billing follows actual admission duration.
                           </span>
-                      </div>}
+                        )}
+                      </div>
                     </div>
-
-                    {selectedCharge && (
-                      <section className="space-y-4 rounded-xl border border-base-300 bg-base-100 p-4">
-                        <div className="flex flex-col gap-1 border-b border-base-200 pb-3">
-                          <h5 className="font-semibold">Included items and care details</h5>
-                          <p className="text-xs text-base-content/60">
-                            Adjust this patient’s items here. Changes are saved to this admission plan, not to the shared tariff.
-                          </p>
-                        </div>
-                        {(!cashierMode || planIncludedItems.some((coveredItem) => coveredItem.type !== 'medication')) && (
-                          <AdmissionIncludedItemsEditor
-                            idPrefix={`admission-plan-${index}`}
-                            items={planIncludedItems}
-                            showMedications={!cashierMode}
-                            onChange={(items) => setValue(
-                              `admissions.${index}.includedItems`,
-                              items,
-                              { shouldDirty: true }
-                            )}
-                            disabled={isLoading}
-                          />
-                        )}
-                        <AdmissionAdditionalItemsEditor
-                          items={planAdditionalItems}
-                          onChange={(items) => setValue(
-                            `admissions.${index}.additionalItems`,
-                            items,
-                            { shouldDirty: true }
-                          )}
-                          disabled={isLoading}
-                        />
-                        {legacyCoveredItems.length > 0 && (
-                          <div className="text-xs text-base-content/60">
-                            <p className="font-medium">Other included notes</p>
-                            <ul className="mt-1 list-disc list-inside">
-                              {legacyCoveredItems.map((coveredItem) => (
-                                <li key={coveredItem}>{coveredItem}</li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </section>
-                    )}
 
                     {!cashierMode && <div className="form-control rounded-xl border border-base-300 bg-base-100 p-4">
                       <label className="label pt-0" htmlFor={`admission-item-instructions-${index}`}>
@@ -710,27 +660,29 @@ const AdmissionModal = ({
             <button
               type="button"
               className="btn btn-outline btn-primary w-full h-12 border-dashed"
-              onClick={() => append({ name: '', amount: 0, coverageDays: 1, clinicalInstructions: '' })}
+              onClick={() => append({ name: '', amount: 0, coverageDays: 1, billingDays: 1, clinicalInstructions: '' })}
             >
               <FaPlus /> Add Another Item
             </button>
 
             <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                <span className="font-semibold">Estimated initial deposit</span>
+                <span className="text-sm text-base-content/70">
+                  {cashierMode ? 'Estimated total for selected durations' : 'Total daily tariffs'}
+                </span>
                 <span>
                   ₦{(
                     (Array.isArray(watch('admissions')) ? watch('admissions') : [])
                       .reduce(
-                        (sum, item) => sum + (Number(item.amount) || 0),
+                        (sum, item) => sum + (Number(item.amount) || 0) * (
+                          cashierMode ? Math.max(1, Number(item.billingDays) || 1) : 1
+                        ),
                         0
                       )
                   ).toLocaleString()}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-base-content/60">
-                Initial estimate uses one tariff unit per selected service. Billing quantity is based on actual stay, not the doctor-entered duration.
-              </p>
+
             </div>
             </section>
           </form>
