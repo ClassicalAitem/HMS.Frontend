@@ -16,6 +16,7 @@ import { getErrorMessage } from '@/utils/errorHandler';
 import AdmissionModal from '@/components/modals/admissionModal';
 
 const getId = (r) => r?._id || r?.id;
+const getRelationId = (value) => String(value?._id || value?.id || value || '');
 
 const getAdmissionChargeKey = (admissionId, serviceChargeId, description) =>
   `adm:${admissionId}:${String(serviceChargeId || description || '').trim().toLowerCase()}`;
@@ -104,13 +105,38 @@ const PendingUnbilledItemsCard = ({
       };
 
       const pending = [];
-      setAdmissionRecords(
-        admRes.status === 'fulfilled'
-          ? unwrapList(admRes.value)
-              .filter(matchSubject)
-              .filter((a) => String(a.status || '').toLowerCase() === 'active')
-          : []
+      const activeAdmissions = admRes.status === 'fulfilled'
+        ? unwrapList(admRes.value)
+            .filter(matchSubject)
+            .filter((a) => String(a.status || '').toLowerCase() === 'active')
+        : [];
+      setAdmissionRecords(activeAdmissions);
+      const admissionByConsultationId = new Map(
+        activeAdmissions
+          .filter((admission) => admission.consultationId)
+          .map((admission) => [getRelationId(admission.consultationId), admission])
       );
+      const admissionById = new Map(
+        activeAdmissions.map((admission) => [getRelationId(getId(admission)), admission])
+      );
+      const appointments = apptRes.status === 'fulfilled' ? unwrapList(apptRes.value) : [];
+      const consultationByAppointmentId = new Map(
+        appointments
+          .filter((appointment) => appointment.consultationId)
+          .map((appointment) => [getRelationId(getId(appointment)), getRelationId(appointment.consultationId)])
+      );
+      const getAdmissionGroup = (record) => {
+        const directAdmissionId = getRelationId(record.admissionId || record.admission);
+        if (directAdmissionId && admissionById.has(directAdmissionId)) return directAdmissionId;
+
+        const consultationId = getRelationId(
+          record.consultationId ||
+          record.consultation ||
+          consultationByAppointmentId.get(getRelationId(record.appointmentId))
+        );
+        const admission = consultationId ? admissionByConsultationId.get(consultationId) : null;
+        return admission ? getRelationId(getId(admission)) : null;
+      };
       const remainingBilled = new Map(billedSubItemCounts);
       const consumeBilled = (key) => {
         const n = remainingBilled.get(key) || 0;
@@ -132,6 +158,7 @@ const PendingUnbilledItemsCard = ({
           const tests = Array.isArray(inv.tests) ? inv.tests : [];
           const isRadiology = String(inv.type || '').toLowerCase() === 'radiology';
           const code = isRadiology ? 'RAD' : 'LAB';
+          const admissionGroupId = getAdmissionGroup(inv);
 
           if (tests.length === 0) {
             const description = inv.type || (isRadiology ? 'Radiology Scan' : 'Lab Test');
@@ -143,12 +170,13 @@ const PendingUnbilledItemsCard = ({
             });
             pending.push({
               key: `inv-${invId}-0`,
-              parentType: 'investigation',
-              parentId: invId,
+              parentType: admissionGroupId ? 'admission' : 'investigation',
+              parentId: admissionGroupId || invId,
               investigationId: invId,
+              ...(admissionGroupId && { admissionId: admissionGroupId }),
               serviceChargeId: inv.serviceChargeId || resolved.serviceChargeId || null,
-              code,
-              category: isRadiology ? 'Radiology / Scan' : 'Laboratory',
+              code: admissionGroupId ? 'ADMISSION' : code,
+              category: admissionGroupId ? 'Admission' : isRadiology ? 'Radiology / Scan' : 'Laboratory',
               description,
               quantity: 1,
               price: Number(resolved.price || 0),
@@ -169,12 +197,13 @@ const PendingUnbilledItemsCard = ({
               });
               pending.push({
                 key: `inv-${invId}-${idx}`,
-                parentType: 'investigation',
-                parentId: invId,
+                parentType: admissionGroupId ? 'admission' : 'investigation',
+                parentId: admissionGroupId || invId,
                 investigationId: invId,
+                ...(admissionGroupId && { admissionId: admissionGroupId }),
                 serviceChargeId: test?.serviceChargeId || inv.serviceChargeId || resolved.serviceChargeId || null,
-                code,
-                category: isRadiology ? 'Radiology / Scan' : 'Laboratory',
+                code: admissionGroupId ? 'ADMISSION' : code,
+                category: admissionGroupId ? 'Admission' : isRadiology ? 'Radiology / Scan' : 'Laboratory',
                 description,
                 quantity: 1,
                 price: Number(resolved.price || 0),
@@ -194,6 +223,7 @@ const PendingUnbilledItemsCard = ({
         presList.forEach((p) => {
           const rxId = String(getId(p));
           const meds = Array.isArray(p.medications) ? p.medications : [];
+          const admissionGroupId = getAdmissionGroup(p);
           meds.forEach((m, idx) => {
             const description = `${m.drugName || 'Medication'} (${m.dosage || ''})`;
             if (consumeBilled(`rx:${rxId}:${description.trim().toLowerCase()}`)) return;
@@ -252,12 +282,13 @@ const PendingUnbilledItemsCard = ({
 
             pending.push({
               key: `rx-${rxId}-${idx}`,
-              parentType: 'prescription',
-              parentId: rxId,
+              parentType: admissionGroupId ? 'admission' : 'prescription',
+              parentId: admissionGroupId || rxId,
               prescriptionId: rxId,
+              ...(admissionGroupId && { admissionId: admissionGroupId }),
               serviceChargeId: p.serviceChargeId || m.serviceChargeId || null,
-              code: 'PRESCRIPTION',
-              category: 'Medication',
+              code: admissionGroupId ? 'ADMISSION' : 'PRESCRIPTION',
+              category: admissionGroupId ? 'Admission' : 'Medication',
               description,
               displayTitle: m.drugName || 'Medication',
               regimenSummary,
@@ -280,6 +311,7 @@ const PendingUnbilledItemsCard = ({
 
         surgList.forEach((s) => {
           const sId = String(getId(s));
+          const admissionGroupId = getAdmissionGroup(s);
           if (s.appointmentId) surgeryApptIds.add(String(s.appointmentId));
           if (consumeBilled(`surg:${sId}`)) return;
 
@@ -291,13 +323,14 @@ const PendingUnbilledItemsCard = ({
           });
           pending.push({
             key: `surg-${sId}`,
-            parentType: 'surgery',
-            parentId: sId,
+            parentType: admissionGroupId ? 'admission' : 'surgery',
+            parentId: admissionGroupId || sId,
+            ...(admissionGroupId && { admissionId: admissionGroupId }),
             surgeryId: sId,
             appointmentId: s.appointmentId || null,
             serviceChargeId: s.serviceChargeId || resolved.serviceChargeId || null,
-            code: s.procedureCode || 'SURGERY',
-            category: 'Procedure / Surgery',
+            code: admissionGroupId ? 'ADMISSION' : s.procedureCode || 'SURGERY',
+            category: admissionGroupId ? 'Admission' : 'Procedure / Surgery',
             description: s.procedureName || 'Surgical Procedure',
             quantity: 1,
             price: Number(resolved.price || 0),
@@ -307,7 +340,7 @@ const PendingUnbilledItemsCard = ({
       }
 
       if (apptRes.status === 'fulfilled') {
-        const apptList = unwrapList(apptRes.value)
+        const apptList = appointments
           .filter((a) => String(a.patientId) === String(patientId))
           .filter(matchSubject)
           .filter((a) => !a.isBilled && String(a.status || '').toLowerCase() !== 'cancelled')
@@ -315,6 +348,7 @@ const PendingUnbilledItemsCard = ({
 
         apptList.forEach((a) => {
           const aId = String(getId(a));
+          const admissionGroupId = getAdmissionGroup(a);
           if (consumeBilled(`appt:${aId}`)) return;
           const isProc = String(a.appointmentType || '').toLowerCase().includes('procedure') ||
             String(a.serviceType || '').toLowerCase().includes('procedure') ||
@@ -329,12 +363,13 @@ const PendingUnbilledItemsCard = ({
           });
           pending.push({
             key: `appt-${aId}`,
-            parentType: 'appointment',
-            parentId: aId,
+            parentType: admissionGroupId ? 'admission' : 'appointment',
+            parentId: admissionGroupId || aId,
+            ...(admissionGroupId && { admissionId: admissionGroupId }),
             appointmentId: aId,
             serviceChargeId: a.serviceChargeId || resolved.serviceChargeId || null,
-            code: 'PROCEDURE',
-            category: 'Procedure',
+            code: admissionGroupId ? 'ADMISSION' : 'PROCEDURE',
+            category: admissionGroupId ? 'Admission' : 'Procedure',
             description: a.appointmentType || a.serviceType || 'Clinical Procedure',
             quantity: 1,
             price: Number(resolved.price || 0),
@@ -353,6 +388,7 @@ const PendingUnbilledItemsCard = ({
           const aId = String(getId(a));
           const admItems = Array.isArray(a.admissions) ? a.admissions : [];
           if (admItems.length === 0) {
+            if (!a.serviceChargeId && !a.ward && a.price == null) return;
             const description = a.ward || 'Admission';
             if (consumeBilled(`adm:${aId}:${description.trim().toLowerCase()}`)) return;
             const resolved = resolveServiceCharge(scList, {
@@ -504,6 +540,7 @@ const PendingUnbilledItemsCard = ({
 
   const estimatedNetTotal = Math.max(0, selectedSubtotal - estimatedDiscount);
   const adjustableAdmission = admissionRecords.find(canAdjustAdmissionCharges);
+  const consultationAdmission = admissionRecords.find((admission) => admission.consultationId);
 
   const handleGenerateBill = async () => {
     if (selectedItems.length === 0) {
@@ -582,7 +619,7 @@ const PendingUnbilledItemsCard = ({
     }
   };
 
-  if (!loading && items.length === 0) {
+  if (!loading && items.length === 0 && !adjustableAdmission) {
     return null;
   }
 
@@ -607,6 +644,11 @@ const PendingUnbilledItemsCard = ({
                 ? 'Select the items to process for HMO approval, then click Generate Bill before making decisions.'
                 : 'Select the items the patient wants to pay for, then click Generate Bill before collecting payment.'}
             </p>
+            {consultationAdmission?.reason && (
+              <p className="mt-1 text-xs text-base-content/70">
+                Admission reason: {consultationAdmission.reason}
+              </p>
+            )}
           </div>
         </div>
 
@@ -818,7 +860,7 @@ const PendingUnbilledItemsCard = ({
         patientId={patientId}
         dependantId={dependantId}
         admission={admissionForChargeEdit}
-        requireClinicalInstructions={false}
+        cashierMode
         onAdmissionCreated={() => loadPendingItems()}
       />
     </div>

@@ -15,6 +15,7 @@ import { formatNigeriaDate, formatNigeriaTime, formatNigeriaDateTime } from '@/u
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
 import KolakLoader from '@/components/common/KolakLoader';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
+import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 
 const CashierAdmissionDetails = () => {
   const { admissionId } = useParams();
@@ -425,6 +426,13 @@ const CashierAdmissionDetails = () => {
           summarySubject={summarySubject}
           isViewingDependant={false}
         />
+
+        <details className="my-4 rounded-xl border border-base-300 bg-base-100 p-4">
+          <summary className="cursor-pointer font-semibold">Doctor's Clinical Summary</summary>
+          <div className="mt-4">
+            <AdmissionClinicalSummaryTab admission={admission} />
+          </div>
+        </details>
 
         {/* Procedure Coverage Banner */}
         {(admission?.coveredByProcedure || admission?.isProcedureLinked) && (

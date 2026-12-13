@@ -77,6 +77,20 @@ export const updateLabResult = async (id, payload) => {
   return response.data;
 };
 
+export const removeLabResultAttachment = async (id, fileId) => {
+  const response = await apiClient.delete(`/labResult/${id}/attachments/${fileId}`);
+  return response.data;
+};
+
+export const replaceLabResultAttachment = async (id, fileId, file) => {
+  const formData = new FormData();
+  formData.append('attachments', file);
+  const response = await apiClient.patch(`/labResult/${id}/attachments/${fileId}`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data;
+};
+
 export const getLabResultFile = async (fileId) => {
   if (!fileId) throw new Error('File ID is required');
   const response = await apiClient.get(`/labResult/file/${fileId}`, {
@@ -90,5 +104,7 @@ export default {
   getLabResultById,
   createLabResult,
   updateLabResult,
+  removeLabResultAttachment,
+  replaceLabResultAttachment,
   getLabResultFile,
 };

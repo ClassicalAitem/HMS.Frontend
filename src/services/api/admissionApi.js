@@ -65,9 +65,12 @@ export const updateAdmission = async (id, updateData) => {
   }
 }
 
-export const updateAdmissionCharges = async (id, admissions) => {
+export const updateAdmissionCharges = async (id, admissions, suggestedWardId) => {
   try {
-    const response = await apiClient.patch(`/admission/${id}/charges`, { admissions })
+    const response = await apiClient.patch(`/admission/${id}/charges`, {
+      admissions,
+      ...(suggestedWardId !== undefined && { suggestedWardId }),
+    })
     return response.data ?? {}
   } catch (err) {
     console.error('admissionAPI: updateAdmissionCharges error', err)

@@ -1,11 +1,17 @@
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { getDependantById, updateDependantStatus } from "@/services/api/dependantAPI";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { SonographerLayout } from "@/layouts/sonographer";
 import KolakLoader from "@/components/common/KolakLoader";
 import { getPatientById, updatePatientStatus } from "@/services/api/patientsAPI";
 import { getInvestigations, updateInvestigation, getInvestigationRequestByOpdPatientId, getInvestigationByPatientId } from "@/services/api/investigationRequestAPI";
-import { createLabResult, getLabResults, updateLabResult } from "@/services/api/labResultsAPI";
+import {
+  createLabResult,
+  getLabResults,
+  removeLabResultAttachment,
+  replaceLabResultAttachment,
+  updateLabResult,
+} from "@/services/api/labResultsAPI";
 import { getOpdPatientById, updateOpdPatient } from "@/services/api/opdPatientAPI";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { getAllBillings } from "@/services/api/billingAPI";
@@ -14,13 +20,54 @@ import { FaUpload, FaCheckCircle, FaArrowLeft, FaTimes, FaEye, FaXRay, FaHistory
 import { formatNigeriaDateTime, formatNigeriaDate } from "@/utils/formatDateTimeUtils";
 import PatientCardTypeInfo from "@/components/common/PatientCardTypeInfo";
 import PatientDetailsCard from "@/components/common/PatientDetailsCard";
+import ConsultationAntenatalHistory from "@/components/common/ConsultationAntenatalHistory";
 import { useAppSelector } from "@/store/hooks";
 import SendPatientModal from "@/components/modals/SendPatientModal";
+import { LabResultDetailsModal } from "@/components/modals";
 import mammoth from "mammoth";
 import DOMPurify from "dompurify";
 import { FaFileWord } from "react-icons/fa";
 import HmoStatusBadge from "@/components/common/HmoStatusBadge";
 import { enrichInvestigationTestPayment } from "@/utils/investigationVisibility";
+
+const SCAN_RESULT_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const getRecordId = (value) => {
+  if (typeof value === "string") return value;
+  return value?.id || value?._id || "";
+};
+
+const getResultAttachments = (result) => {
+  const attachments = Array.isArray(result?.attachedFiles) && result.attachedFiles.length > 0
+    ? result.attachedFiles
+    : Array.isArray(result?.form?.attachments)
+      ? result.form.attachments
+      : [];
+  return attachments.filter((file) => (
+    typeof file === "string" ||
+    file?._id ||
+    file?.id ||
+    file?.filename ||
+    file?.name ||
+    file?.url ||
+    file?.data
+  ));
+};
+
+const getScanResultForInvestigation = async (investigationId) => {
+  const response = await getLabResults({ investigationRequestId: investigationId });
+  const payload = response?.data?.data ?? response?.data ?? response;
+  const results = Array.isArray(payload) ? payload : payload ? [payload] : [];
+  return results.find((result) => (
+    getRecordId(result.investigationRequestId || result.investigationId) === String(investigationId)
+  )) || null;
+};
+
+const isScanResultEditable = (investigation) => {
+  const completedAt = new Date(investigation?.completedAt || investigation?.updatedAt || "").getTime();
+  const elapsed = Date.now() - completedAt;
+  return Number.isFinite(completedAt) && elapsed >= 0 && elapsed <= SCAN_RESULT_EDIT_WINDOW_MS;
+};
 
 const investigationStatusBadge = (status) => {
   const s = String(status || '').toLowerCase();
@@ -65,6 +112,13 @@ const SonographerIncomingDetails = () => {
   const [patient, setPatient] = useState(null);
   const [investigation, setInvestigation] = useState(null);
   const [radiologyHistory, setRadiologyHistory] = useState([]);
+  const [scanResultsByInvestigationId, setScanResultsByInvestigationId] = useState({});
+  const [scanResultLoadingByInvestigationId, setScanResultLoadingByInvestigationId] = useState({});
+  const [scanResultErrorsByInvestigationId, setScanResultErrorsByInvestigationId] = useState({});
+  const [selectedScanResult, setSelectedScanResult] = useState(null);
+  const [scanResultActionKey, setScanResultActionKey] = useState(null);
+  const [replacementTarget, setReplacementTarget] = useState(null);
+  const replacementInputRef = useRef(null);
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -267,18 +321,40 @@ useEffect(() => {
         setRadiologyHistory(historyList);
         setPendingLabCount(pendingLab.length);
 
+        const completedScans = historyList.filter(
+          (item) => String(item.status || '').toLowerCase() === 'completed'
+        );
+        const completedScanIds = completedScans.map((item) => String(item._id || item.id));
+        setScanResultsByInvestigationId({});
+        setScanResultErrorsByInvestigationId({});
+        setScanResultLoadingByInvestigationId(
+          Object.fromEntries(completedScanIds.map((id) => [id, true]))
+        );
+        Promise.all(completedScans.map(async (item) => {
+          const id = String(item._id || item.id);
+          try {
+            return { id, result: await getScanResultForInvestigation(id) };
+          } catch (error) {
+            console.warn(`Could not load scan result for investigation ${id}:`, error);
+            return { id, error: true };
+          }
+        })).then((entries) => {
+          if (!mounted) return;
+          const results = {};
+          const errors = {};
+          entries.forEach(({ id, result, error }) => {
+            if (error) errors[id] = true;
+            else if (result) results[id] = result;
+          });
+          setScanResultsByInvestigationId(results);
+          setScanResultErrorsByInvestigationId(errors);
+          setScanResultLoadingByInvestigationId({});
+        });
+
         // Check for existing lab result
         if (investigationData?._id) {
           try {
-            const labResultsResponse = await getLabResults({ investigationRequestId: investigationData._id });
-            const labResults = Array.isArray(labResultsResponse?.data)
-              ? labResultsResponse.data
-              : (labResultsResponse?.data ? [labResultsResponse.data] : []);
-
-            const existingResult = labResults.find(lr =>
-              lr.investigationRequestId === investigationData._id ||
-              lr.investigationId === investigationData._id
-            );
+            const existingResult = await getScanResultForInvestigation(investigationData._id);
 
             if (mounted && existingResult) {
               setExistingLabResult(existingResult);
@@ -303,6 +379,70 @@ useEffect(() => {
   };
 }, [patientId, location.state?.patientType, passedDependantId]);
 
+  const refreshScanResult = async (investigationId) => {
+    const result = await getScanResultForInvestigation(investigationId);
+    setScanResultsByInvestigationId((current) => ({
+      ...current,
+      [String(investigationId)]: result,
+    }));
+    setScanResultErrorsByInvestigationId((current) => {
+      const next = { ...current };
+      delete next[String(investigationId)];
+      return next;
+    });
+    if (String(investigation?._id || investigation?.id) === String(investigationId)) {
+      setExistingLabResult(result);
+    }
+    return result;
+  };
+
+  const handleRemoveScanResultAttachment = async (investigationItem, result, file) => {
+    const resultId = result?._id || result?.id;
+    const fileId = getRecordId(file);
+    if (!resultId || !fileId) {
+      toast.error("Scan result file information is missing.");
+      return;
+    }
+    if (!isScanResultEditable(investigationItem)) {
+      toast.error("The 24-hour scan result update window has expired.");
+      return;
+    }
+    if (!window.confirm("Remove this scan result file? This cannot be undone.")) return;
+
+    const actionKey = `${resultId}:${fileId}`;
+    setScanResultActionKey(actionKey);
+    try {
+      await removeLabResultAttachment(resultId, fileId);
+      await refreshScanResult(investigationItem._id || investigationItem.id);
+      toast.success("Scan result file removed.");
+    } catch (error) {
+      console.error("Failed to remove scan result file:", error);
+      toast.error(error?.response?.data?.error || error?.response?.data?.message || "Failed to remove scan result file.");
+    } finally {
+      setScanResultActionKey(null);
+    }
+  };
+
+  const handleReplaceScanResultAttachment = async (event) => {
+    const file = event.target.files?.[0];
+    const target = replacementTarget;
+    event.target.value = "";
+    if (!file || !target) return;
+
+    const actionKey = `${target.resultId}:${target.fileId}`;
+    setScanResultActionKey(actionKey);
+    try {
+      await replaceLabResultAttachment(target.resultId, target.fileId, file);
+      await refreshScanResult(target.investigationId);
+      toast.success("Scan result file replaced.");
+    } catch (error) {
+      console.error("Failed to replace scan result file:", error);
+      toast.error(error?.response?.data?.error || error?.response?.data?.message || "Failed to replace scan result file.");
+    } finally {
+      setScanResultActionKey(null);
+      setReplacementTarget(null);
+    }
+  };
 
   const handleFileChange = (event) => {
     const selectedFiles = Array.from(event.target.files || []);
@@ -371,6 +511,12 @@ useEffect(() => {
         toast.success("Scan uploaded successfully.");
       }
 
+      try {
+        await refreshScanResult(targetId);
+      } catch (error) {
+        console.warn("Scan file uploaded but refreshed result details could not be loaded:", error);
+      }
+
       // Show success state instead of navigating
       setUploadSuccess(true);
       setFiles([]);
@@ -390,7 +536,11 @@ useEffect(() => {
       setActionLoading(true);
 
       if (investigation?._id) {
-        await updateInvestigation(investigation._id, { status: 'completed' });
+        const completionResponse = await updateInvestigation(investigation._id, { status: 'completed' });
+        const completedInvestigation = completionResponse?.data?.data || completionResponse?.data || completionResponse;
+        const completedAt = completedInvestigation?.completedAt || new Date().toISOString();
+        const completedId = investigation._id || investigation.id;
+        setInvestigation((current) => ({ ...current, ...completedInvestigation, status: 'completed', completedAt }));
         
         if (patientType === 'opd' && opdPatientId) {
           try {
@@ -402,8 +552,24 @@ useEffect(() => {
 
         toast.success("Investigation marked as completed!");
         setRadiologyHistory((prev) =>
-          prev.map((inv) => (inv._id === investigation._id ? { ...inv, status: 'completed' } : inv))
+          prev.map((inv) => (
+            String(inv._id || inv.id) === String(completedId)
+              ? { ...inv, ...completedInvestigation, status: 'completed', completedAt }
+              : inv
+          ))
         );
+        if (existingLabResult) {
+          setScanResultsByInvestigationId((current) => ({
+            ...current,
+            [String(completedId)]: existingLabResult,
+          }));
+        } else {
+          try {
+            await refreshScanResult(completedId);
+          } catch (error) {
+            console.warn("Scan completed but its result details could not be loaded:", error);
+          }
+        }
 
         if (patientType === 'opd') {
           navigate('/dashboard/sonographer/incoming');
@@ -598,6 +764,13 @@ useEffect(() => {
                 isViewingDependant={isViewingDependant}
               />
 
+          <ConsultationAntenatalHistory
+            patientId={patient?.id || patient?._id || patientId}
+            patient={patient}
+            dependantId={dependantId}
+            enabled={Boolean(patient) && patientType !== "opd"}
+          />
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-1 space-y-6">
               {/* Ordered Tests / Current Order Card */}
@@ -710,23 +883,24 @@ useEffect(() => {
                   ) : (
                     <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                       {radiologyHistory.map((inv) => {
-                        const isCurrent = inv._id === investigation?._id;
+                        const invId = String(inv._id || inv.id);
+                        const isCurrent = invId === String(investigation?._id || investigation?.id);
                         const isCompleted = String(inv.status || '').toLowerCase() === 'completed';
+                        const scanResult = scanResultsByInvestigationId[invId];
+                        const resultFiles = getResultAttachments(scanResult);
+                        const canUpdateResult = isCompleted && isScanResultEditable(inv);
                         return (
                           <div
-                            key={inv._id}
+                            key={invId}
                             onClick={() => {
-                              const invId = inv._id || inv.id;
-                              if (invId !== (investigation?._id || investigation?.id)) {
+                              if (invId !== String(investigation?._id || investigation?.id)) {
                                 setInvestigation(inv);
                                 setFiles([]);
                                 setUploadSuccess(false);
                                 setExistingLabResult(null);
-                                getLabResults({ investigationRequestId: invId }).then(res => {
-                                  const results = Array.isArray(res?.data) ? res.data : (res?.data ? [res.data] : []);
-                                  const existing = results.find(lr => lr.investigationRequestId === invId || lr.investigationId === invId);
+                                getScanResultForInvestigation(invId).then(existing => {
                                   if (existing) setExistingLabResult(existing);
-                                }).catch(console.warn);
+                                }).catch((error) => console.warn("Could not load scan result:", error));
                               }
                             }}
                             className={`p-3 rounded-lg border ${isCurrent ? 'border-primary bg-primary/5 shadow-sm' : 'border-base-200 bg-base-100'} ${!isCurrent ? 'cursor-pointer hover:border-primary/50 hover:bg-base-100/80 transition-colors' : ''} ${isCompleted ? 'opacity-70' : ''}`}
@@ -753,6 +927,90 @@ useEffect(() => {
                             <p className="text-xs text-base-content/50">
                               Ordered {inv.createdAt ? formatNigeriaDateTime(inv.createdAt) : '—'}
                             </p>
+                            {isCompleted && (
+                              <div
+                                className="mt-3 border-t border-base-200 pt-3 space-y-2"
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-semibold text-base-content/70">Scan result</span>
+                                  {scanResult && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-ghost btn-xs gap-1"
+                                      onClick={() => setSelectedScanResult(scanResult)}
+                                    >
+                                      <FaEye aria-hidden="true" />
+                                      View
+                                    </button>
+                                  )}
+                                </div>
+                                {scanResultLoadingByInvestigationId[invId] ? (
+                                  <p className="text-xs text-base-content/50">Loading result...</p>
+                                ) : scanResultErrorsByInvestigationId[invId] ? (
+                                  <p className="text-xs text-error">Could not load this scan result.</p>
+                                ) : !scanResult ? (
+                                  <p className="text-xs text-base-content/50">No uploaded result found.</p>
+                                ) : resultFiles.length === 0 ? (
+                                  <p className="text-xs text-base-content/50">No report files attached.</p>
+                                ) : (
+                                  <div className="space-y-2">
+                                    {resultFiles.map((file, fileIndex) => {
+                                      const fileId = getRecordId(file);
+                                      const fileKey = `${scanResult._id || scanResult.id}:${fileId}`;
+                                      return (
+                                        <div
+                                          key={fileKey || fileIndex}
+                                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-base-100 px-2.5 py-2 border border-base-200"
+                                        >
+                                          <span className="text-xs text-base-content/80 truncate">
+                                            {file?.filename || file?.name || `Scan report ${fileIndex + 1}`}
+                                          </span>
+                                          {canUpdateResult ? (
+                                            <div className="flex items-center gap-1 shrink-0">
+                                              <button
+                                                type="button"
+                                                className="btn btn-outline btn-error btn-xs"
+                                                disabled={scanResultActionKey === fileKey}
+                                                onClick={() => handleRemoveScanResultAttachment(inv, scanResult, file)}
+                                              >
+                                                {scanResultActionKey === fileKey
+                                                  ? <span className="loading loading-spinner loading-xs" />
+                                                  : "Remove"}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                className="btn btn-outline btn-primary btn-xs"
+                                                disabled={scanResultActionKey === fileKey}
+                                                onClick={() => {
+                                                  setReplacementTarget({
+                                                    investigationId: invId,
+                                                    resultId: scanResult._id || scanResult.id,
+                                                    fileId,
+                                                  });
+                                                  replacementInputRef.current?.click();
+                                                }}
+                                              >
+                                                Replace
+                                              </button>
+                                            </div>
+                                          ) : (
+                                            <span className="text-[11px] text-base-content/45 shrink-0">
+                                              {isCompleted ? "Update window expired" : ""}
+                                            </span>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                    {canUpdateResult && (
+                                      <p className="text-[11px] text-base-content/50">
+                                        Remove or replace files within 24 hours of completing the scan.
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -943,6 +1201,19 @@ useEffect(() => {
               </div>
             </div>
           </div>
+
+      <input
+        ref={replacementInputRef}
+        type="file"
+        accept=".doc,.docx"
+        className="hidden"
+        onChange={handleReplaceScanResultAttachment}
+      />
+      <LabResultDetailsModal
+        isOpen={Boolean(selectedScanResult)}
+        onClose={() => setSelectedScanResult(null)}
+        labResult={selectedScanResult}
+      />
 
       {/* Preview Modal */}
       {showPreview && previewFile && (

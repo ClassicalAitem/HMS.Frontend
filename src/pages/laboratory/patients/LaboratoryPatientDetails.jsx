@@ -5,6 +5,7 @@ import LaboratoryLayout from '@/layouts/laboratory';
 import KolakLoader from '@/components/common/KolakLoader';
 import SendPatientModal from '@/components/modals/SendPatientModal';
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
+import ConsultationAntenatalHistory from '@/components/common/ConsultationAntenatalHistory';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { getDependantById } from '@/services/api/dependantAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
@@ -279,6 +280,13 @@ const LaboratoryPatientDetails = () => {
           subject={dependant || patient}
           isViewingDependant={Boolean(dependantId)}
           guardian={dependant ? patient : null}
+        />
+
+        <ConsultationAntenatalHistory
+          patientId={patientId}
+          patient={patient}
+          dependantId={dependantId}
+          enabled={Boolean(patient)}
         />
 
         {/* Investigation Requests Section */}

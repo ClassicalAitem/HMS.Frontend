@@ -57,6 +57,7 @@ const AdmissionIncludedItemsEditor = ({
   disabled = false,
   idPrefix = 'admission',
   showDuration = true,
+  showMedications = true,
 }) => {
   const [inventory, setInventory] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -64,6 +65,13 @@ const AdmissionIncludedItemsEditor = ({
   const [search, setSearch] = useState('');
 
   useEffect(() => {
+    if (!showMedications) {
+      setInventory([]);
+      setLoadError('');
+      setLoading(false);
+      return undefined;
+    }
+
     const query = search.trim();
     if (!query) {
       setInventory([]);
@@ -94,7 +102,7 @@ const AdmissionIncludedItemsEditor = ({
       active = false;
       clearTimeout(timeoutId);
     };
-  }, [search]);
+  }, [search, showMedications]);
 
   const linkedInventoryIds = useMemo(
     () => new Set(items.filter((item) => item.type === 'medication').map((item) => String(item.inventoryId))),
@@ -146,10 +154,13 @@ const AdmissionIncludedItemsEditor = ({
   const componentDailyTotal = items
     .filter((item) => item.type !== 'medication')
     .reduce((sum, item) => sum + (Number(item.price) || 0), 0);
+  const visibleItems = items
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => showMedications || item.type !== 'medication');
 
   return (
     <section className="space-y-3 rounded-lg border border-base-300 p-4">
-      <div className="space-y-2">
+      {showMedications && <div className="space-y-2">
         <label className="label py-0" htmlFor={`${idPrefix}-inventory-search`}>
           <span className="label-text text-sm">Add pharmacy inventory</span>
         </label>
@@ -195,11 +206,11 @@ const AdmissionIncludedItemsEditor = ({
             })}
           </div>
         )}
-      </div>
+      </div>}
 
-      {items.length > 0 && (
+      {visibleItems.length > 0 && (
         <div className="space-y-2">
-          {items.map((item, index) => (
+          {visibleItems.map(({ item, index }) => (
             <div key={`${item.type}-${item.inventoryId || index}`} className="flex items-start gap-2 rounded-md bg-base-200/50 p-3">
               <div className="min-w-0 flex-1">
                 {item.type === 'medication' ? (
@@ -399,9 +410,9 @@ const AdmissionIncludedItemsEditor = ({
             <p>
               Nursing and ward components per day: <strong>{currency(componentDailyTotal)}</strong>
             </p>
-            <p>
+            {showMedications && <p>
               Inventory reference total (one pack each): <strong>{currency(medicationReferenceTotal)}</strong>
-            </p>
+            </p>}
           </div>
         </div>
       )}
