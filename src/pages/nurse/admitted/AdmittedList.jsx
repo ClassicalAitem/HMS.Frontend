@@ -13,6 +13,7 @@ import AdmissionListTabs from '@/components/admitted/AdmissionListTabs'
 import WardBedBoard from '@/components/admitted/WardBedBoard'
 import MedicationDoseScheduleTab from '@/components/admitted/MedicationDoseScheduleTab'
 import KolakLoader from '@/components/common/KolakLoader'
+import { isAdmissionPaymentCleared } from '@/utils/admissionBilling'
 import toast from 'react-hot-toast'
 import { FaBed, FaSearch, FaNotesMedical, FaHeartbeat, FaCheckCircle, FaExclamationTriangle, FaCoins, FaClock, FaTh, FaPills } from 'react-icons/fa'
 
@@ -161,18 +162,29 @@ const AdmittedList = () => {
         const cleanBed = String(admission.bedNumber || '').trim().replace(/^bed\s*/i, '')
         const hasValidBed = cleanBed && !cleanBed.toLowerCase().includes('unassigned')
         const isConfirmedByNurse = !!(admission.confirmedAt && hasValidBed)
+        const placementBed = String(admission.placementBedNumber || '').trim().replace(/^bed\s*/i, '')
+        const hasPlacement = !!(
+          admission.placementConfirmedAt &&
+          admission.placementWardId &&
+          placementBed &&
+          !placementBed.toLowerCase().includes('unassigned')
+        )
 
         // Resolve ward name (translates raw UUID to proper human-readable ward name)
         // Any admission that the nurses have not assigned bed or ward to yet should be blank
-        const rawWardKey = String(admission.wardId || admission.ward || '')
-        const resolvedWard = isConfirmedByNurse
+        const rawWardKey = String(
+          isConfirmedByNurse
+            ? admission.wardId || admission.ward || ''
+            : admission.placementWardId || ''
+        )
+        const resolvedWard = isConfirmedByNurse || hasPlacement
           ? (wardMap.get(rawWardKey) || admission.wardName || (rawWardKey && !rawWardKey.includes('-') ? rawWardKey : null) || '')
           : ''
         const floorKey =
-          wardFloorMap.get(String(admission.wardId || '').trim().toLowerCase()) ||
-          wardFloorMap.get(String(admission.wardName || admission.ward || '').trim().toLowerCase()) ||
+          wardFloorMap.get(String(isConfirmedByNurse ? admission.wardId : admission.placementWardId || '').trim().toLowerCase()) ||
+          wardFloorMap.get(String(isConfirmedByNurse ? admission.wardName || admission.ward : resolvedWard).trim().toLowerCase()) ||
           ''
-        const finalBed = isConfirmedByNurse ? cleanBed : ''
+        const finalBed = isConfirmedByNurse ? cleanBed : hasPlacement ? placementBed : ''
 
         // Resolve linked billing & payment info for admission
         const admissionIdStr = String(admission._id || admission.id || '')
@@ -239,13 +251,11 @@ const AdmittedList = () => {
 
         let totalAmount = 0
         let totalPaid = 0
-        let isCleared = false
 
         if (matchedBills.length > 0) {
           matchedBills.forEach(bill => {
             const billIdStr = String(bill.id || bill._id || '')
             totalAmount += Number(bill.totalAmount || 0)
-            if (bill.isCleared) isCleared = true
             const receipts = allReceipts.filter(r => String(r.billingId || '') === billIdStr)
             totalPaid += receipts.reduce((sum, r) => sum + (Number(r.amountPaid) || 0), 0)
           })
@@ -263,7 +273,10 @@ const AdmittedList = () => {
         }
 
         let status = 'unbilled'
-        if (isCleared || (totalAmount > 0 && totalPaid >= totalAmount) || !!admission.paidAt) {
+        if (
+          (totalAmount > 0 && totalPaid >= totalAmount) ||
+          isAdmissionPaymentCleared(admission, matchedBills)
+        ) {
           status = 'paid'
         } else if (totalPaid > 0) {
           status = 'partial'
@@ -296,6 +309,7 @@ const AdmittedList = () => {
           floorKey,
           bedNumber: finalBed,
           isConfirmed: isConfirmedByNurse,
+          hasPlacement,
           admittedAt: admission.confirmedAt || admission.admittedAt || admission.createdAt,
           lastVitalsTime: latestVitalInfo?.createdAt || null,
           relationshipType: isDependant ? source?.relationshipType : null,
@@ -306,7 +320,7 @@ const AdmittedList = () => {
         }
       }
 
-      // Admissions with an assigned bed are currently admitted; admissions without an assigned bed belong in pending
+      // Only final nurse confirmation makes an admission active in a ward.
       const pendingItems = activeAdmissions.filter(a => {
         const b = String(a.bedNumber || '').trim().replace(/^bed\s*/i, '')
         return !a.confirmedAt || !b || b.toLowerCase().includes('unassigned')
@@ -612,6 +626,9 @@ const AdmittedList = () => {
                                   Bed {item.bedNumber}
                                 </span>
                               )}
+                              {item.hasPlacement && !item.isConfirmed && (
+                                <span className="badge badge-info badge-xs">Proposed · not reserved</span>
+                              )}
                             </div>
                           ) : null}
                         </td>
@@ -688,7 +705,11 @@ const AdmittedList = () => {
                               className="btn btn-sm btn-primary rounded-xl gap-1.5 font-medium shadow-sm hover:scale-[1.02] active:scale-[0.98] transition-all"
                             >
                               <FaBed className="w-3.5 h-3.5" />
-                              Assign Bed & Admit
+                              {item.hasPlacement
+                                ? item.paymentInfo?.status === 'paid'
+                                  ? 'Finalize Admission'
+                                  : 'Review Placement'
+                                : 'Review & Set Placement'}
                             </button>
                           ) : (
                             <button
@@ -862,13 +883,20 @@ const PendingCard = ({ item, onConfirm }) => {
         )}
         {item.ward && <p><span className="font-semibold text-base-content">Ward:</span> {item.ward}</p>}
         {item.bedNumber && <p><span className="font-semibold text-base-content">Bed:</span> {item.bedNumber}</p>}
+        {item.hasPlacement && !item.isConfirmed && (
+          <span className="badge badge-info badge-xs">Proposed · not reserved</span>
+        )}
       </div>
       <button
         onClick={onConfirm}
         className="btn btn-primary btn-sm w-full rounded-xl gap-2 font-medium shadow-sm hover:scale-[1.01] active:scale-[0.99] transition-all"
       >
         <FaBed className="w-3.5 h-3.5" />
-        Assign Bed & Admit
+        {item.hasPlacement
+          ? item.paymentInfo?.status === 'paid'
+            ? 'Finalize Admission'
+            : 'Review Placement'
+          : 'Review & Set Placement'}
       </button>
     </div>
   )

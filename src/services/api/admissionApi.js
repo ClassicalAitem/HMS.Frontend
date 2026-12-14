@@ -98,9 +98,22 @@ export const updateAdmissionCharges = async (id, admissions, suggestedWardId) =>
   }
 }
 
-export const confirmAdmission = async (id, { wardId, bedNumber } = {}) => {
+export const confirmAdmissionPlacement = async (id, { wardId, bedNumber } = {}) => {
   try {
-    const response = await apiClient.patch(`/admission/${id}/confirm`, { wardId, bedNumber })
+    const response = await apiClient.patch(`/admission/${id}/placement`, { wardId, bedNumber })
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: confirmAdmissionPlacement error', err)
+    throw err
+  }
+}
+
+export const confirmAdmission = async (id, { emergencyOverride = false, emergencyReason } = {}) => {
+  try {
+    const response = await apiClient.patch(`/admission/${id}/confirm`, {
+      emergencyOverride,
+      ...(emergencyReason && { emergencyReason }),
+    })
     return response.data ?? {}
   } catch (err) {
     console.error('admissionAPI: confirmAdmission error', err)
@@ -208,6 +221,7 @@ export default {
   updateAdmission,
   updateAdmissionCharges,
   confirmAdmission,
+  confirmAdmissionPlacement,
   cancelAdmission,
   dischargeAdmission,
   createAdmission,

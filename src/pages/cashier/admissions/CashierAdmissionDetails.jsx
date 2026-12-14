@@ -17,6 +17,16 @@ import KolakLoader from '@/components/common/KolakLoader';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 
+const hasPlacementReview = (admission) => {
+  const bedNumber = String(admission?.placementBedNumber || admission?.bedNumber || '').trim()
+  return Boolean(
+    (admission?.placementConfirmedAt || admission?.confirmedAt) &&
+    (admission?.placementWardId || admission?.wardId || admission?.wardName || admission?.ward) &&
+    bedNumber &&
+    !bedNumber.toLowerCase().includes('unassigned')
+  )
+}
+
 const CashierAdmissionDetails = () => {
   const { admissionId } = useParams();
   const navigate = useNavigate();
@@ -56,6 +66,7 @@ const CashierAdmissionDetails = () => {
       const admRes = await admissionApi.getAdmissionById(admissionId);
       const admData = admRes?.data || admRes;
       setAdmission(admData);
+      if (!hasPlacementReview(admData)) return;
 
       if (admData.patientId) {
         dispatch(fetchPatientById(admData.patientId));
@@ -409,6 +420,24 @@ const CashierAdmissionDetails = () => {
     );
   }
 
+  if (admission && !hasPlacementReview(admission)) {
+    return (
+      <CashierLayout>
+        <section className="mx-auto max-w-2xl space-y-4 p-4 sm:p-8">
+          <button className="btn btn-ghost btn-sm" onClick={() => navigate('/cashier/admissions')}>
+            ← Back to Admissions
+          </button>
+          <div role="alert" className="alert alert-warning">
+            <span>
+              Billing is unavailable until a nurse reviews the doctor&apos;s admission plan and provides a proposed ward and bed.
+              This placement is for cashier billing only; it does not reserve the bed or admit the patient.
+            </span>
+          </div>
+        </section>
+      </CashierLayout>
+    );
+  }
+
   return (
     <CashierLayout>
       <div className="mb-8">
@@ -426,6 +455,12 @@ const CashierAdmissionDetails = () => {
           summarySubject={summarySubject}
           isViewingDependant={false}
         />
+
+        {!admission?.confirmedAt && admission?.placementConfirmedAt && (
+          <div role="status" className="alert alert-info text-sm">
+            The nurse has proposed a ward and bed for billing. The bed is not reserved; after payment, the nurse must finalize admission.
+          </div>
+        )}
 
         <details className="my-4 rounded-xl border border-base-300 bg-base-100 p-4">
           <summary className="cursor-pointer font-semibold">Doctor's Clinical Summary</summary>

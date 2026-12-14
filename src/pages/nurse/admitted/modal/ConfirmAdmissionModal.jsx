@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaTimes, FaHospital, FaBed, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import { cancelAdmission, confirmAdmission, getAdmissions, updateAdmission } from '@/services/api/admissionApi';
+import {
+  cancelAdmission,
+  confirmAdmission,
+  confirmAdmissionPlacement,
+  getAdmissions,
+  updateAdmission,
+} from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
 import { getPrescriptionsForConsultation } from '@/services/api/prescriptionsAPI';
 import { getInvestigationByConsultationId } from '@/services/api/investigationAPI';
@@ -55,6 +61,8 @@ const ConfirmAdmissionModal = ({
   const [customBedInput, setCustomBedInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [emergencyReason, setEmergencyReason] = useState('');
+  const [showEmergencyForm, setShowEmergencyForm] = useState(false);
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [cancellationReasonCode, setCancellationReasonCode] = useState('');
   const [cancellationReason, setCancellationReason] = useState('');
@@ -196,6 +204,8 @@ const ConfirmAdmissionModal = ({
       setShowCancelForm(false);
       setCancellationReasonCode('');
       setCancellationReason('');
+      setShowEmergencyForm(false);
+      setEmergencyReason('');
     }
   }, [isOpen]);
 
@@ -259,7 +269,9 @@ const ConfirmAdmissionModal = ({
     if (!item) return;
 
     if (editMode) return;
-    const recWardId = item.admission?.suggestedWardId || item.admission?.wardId;
+    const recWardId = item.admission?.placementWardId ||
+      item.admission?.suggestedWardId ||
+      item.admission?.wardId;
     const recWardName = item.admission?.suggestedWardName || item.admission?.ward;
 
     const matchedWard = wards.find(
@@ -276,7 +288,11 @@ const ConfirmAdmissionModal = ({
       setWardId('');
     }
 
-    setSelectedBed(item.admission?.bedNumber || '');
+    setSelectedBed(
+      item.admission?.placementBedNumber ||
+      item.admission?.bedNumber ||
+      ''
+    );
     setIsCustomBed(false);
     setCustomBedInput('');
   }, [editMode, item, wards]);
@@ -458,12 +474,12 @@ const ConfirmAdmissionModal = ({
     const cleanBed = finalBed.replace(/^bed\s*/i, '');
     setIsSubmitting(true);
     try {
-      await confirmAdmission(admissionId, {
+      await confirmAdmissionPlacement(admissionId, {
         wardId,
         bedNumber: cleanBed || finalBed,
       });
       toast.success(
-        `${item.name} admitted successfully to ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed})`
+        `Placement details sent to cashier for ${item.name}: ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed}). The bed is not reserved and admission is not final.`
       );
       onConfirmed?.();
       onClose();
@@ -471,7 +487,36 @@ const ConfirmAdmissionModal = ({
       toast.error(
         err?.response?.data?.error ||
           err?.response?.data?.message ||
-          'Failed to admit patient'
+        'Failed to confirm placement for cashier'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleFinalizeAdmission = async (emergencyOverride = false) => {
+    if (!admissionId) {
+      toast.error('No admission record found for this patient');
+      return;
+    }
+    if (emergencyOverride && !emergencyReason.trim()) {
+      toast.error('Enter the clinical reason for this emergency admission');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await confirmAdmission(admissionId, {
+        emergencyOverride,
+        ...(emergencyOverride && { emergencyReason: emergencyReason.trim() }),
+      });
+      toast.success(`${item.name} has been admitted to the ward.`);
+      onConfirmed?.();
+      onClose();
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.error ||
+        error?.response?.data?.message ||
+        'Failed to finalize admission'
       );
     } finally {
       setIsSubmitting(false);
@@ -562,12 +607,12 @@ const ConfirmAdmissionModal = ({
             </div>
             <div>
               <h2 className="text-lg font-bold">
-                {editMode ? 'Edit Admission Details' : 'Confirm Inpatient Admission'}
+                {editMode ? 'Edit Admission Details'                 : 'Review Admission Placement'}
               </h2>
               <p className="text-xs text-base-content/60">
                 {editMode
                   ? 'Update the admission reason before billing.'
-                  : 'Ward confirmation and bed assignment'}
+                  : 'Review the doctor’s plan and share a suitable ward and bed with cashier'}
               </p>
             </div>
           </div>
@@ -619,7 +664,7 @@ const ConfirmAdmissionModal = ({
                 <p className="mt-1 text-xs text-base-content/70">
                   {editMode
                     ? 'This is only a billing suggestion and does not change the final ward or bed.'
-                    : 'This is a billing suggestion only. Select the actual ward and bed below based on current availability.'}
+                    : 'The nurse confirms a suitable placement for cashier billing. This is not a final admission and does not reserve the bed.'}
                 </p>
               </div>
             )}
@@ -774,7 +819,7 @@ const ConfirmAdmissionModal = ({
                       <span className="block text-[11px] opacity-90 mt-0.5">
                         Paid: ₦{paymentInfo.paidAmount.toLocaleString()} of ₦
                         {paymentInfo.totalAmount.toLocaleString()} (Remaining: ₦
-                        {paymentInfo.outstandingAmount.toLocaleString()}). You may proceed to admit this patient.
+                        {paymentInfo.outstandingAmount.toLocaleString()}). The placement can be sent to cashier; final admission follows payment unless this is an emergency.
                       </span>
                     </div>
                   </div>
@@ -791,7 +836,7 @@ const ConfirmAdmissionModal = ({
                         {paymentInfo.totalAmount > 0
                           ? paymentInfo.totalAmount.toLocaleString()
                           : 'Pending'}
-                        . You can still assign a bed and admit the patient at clinical discretion.
+                        . Confirm the proposed placement for cashier billing; this does not admit the patient.
                       </span>
                     </div>
                   </div>
@@ -803,8 +848,8 @@ const ConfirmAdmissionModal = ({
                       <span className="font-bold">{labelPrefix} Not Yet Billed</span>
                       <span className="block text-[11px] opacity-90 mt-0.5">
                         {isProc
-                          ? 'No procedure bill has been submitted to Cashier or HMO yet. You can still assign a bed and admit the patient at clinical discretion.'
-                          : 'No bill has been submitted to Cashier or HMO yet. You can still assign a bed and admit the patient at clinical discretion.'}
+                          ? 'No procedure bill has been submitted to Cashier or HMO yet. Confirm a suitable proposed placement so cashier can prepare the bill.'
+                          : 'No bill has been submitted to Cashier or HMO yet. Confirm a suitable proposed placement so cashier can prepare the bill.'}
                       </span>
                     </div>
                   </div>
@@ -927,7 +972,7 @@ const ConfirmAdmissionModal = ({
                     <option value="__custom__">+ Enter custom bed identifier...</option>
                   </select>
                   <span className="text-[11px] text-base-content/60 block mt-1">
-                    Once picked and confirmed, this bed will be deducted from the available beds list.
+                    This proposed bed is not reserved. Availability will be checked again when the patient is finally admitted.
                   </span>
                 </div>
               ) : (
@@ -988,14 +1033,88 @@ const ConfirmAdmissionModal = ({
               >
                 {isSubmitting ? (
                   <>
-                    <span className="loading loading-spinner loading-xs" /> {editMode ? 'Saving...' : 'Admitting...'}
+                    <span className="loading loading-spinner loading-xs" /> {editMode ? 'Saving...' : 'Saving placement...'}
                   </>
                 ) : (
-                  editMode ? 'Save Admission Changes' : 'Confirm Admission'
+                  editMode
+                    ? 'Save Admission Changes'
+                    : item.admission?.placementConfirmedAt
+                      ? 'Update Placement for Cashier'
+                      : 'Confirm Placement for Cashier'
                 )}
               </button>
             </div>
           </div>
+          {!editMode && item.admission?.placementConfirmedAt && (
+            <section className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
+              <div>
+                <h3 className="text-sm font-bold text-base-content">Final admission</h3>
+                <p className="text-xs text-base-content/60">
+                  The selected bed is only proposed until admission is finalized. Current payment status: {paymentInfo.status}.
+                </p>
+              </div>
+              {paymentInfo.status === 'paid' ? (
+                <button
+                  type="button"
+                  className="btn btn-success btn-sm"
+                  onClick={() => handleFinalizeAdmission(false)}
+                  disabled={isSubmitting || isCancelling}
+                >
+                  {isSubmitting ? <span className="loading loading-spinner loading-xs" /> : null}
+                  Admit Patient
+                </button>
+              ) : (
+                <>
+                  {!showEmergencyForm ? (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-warning btn-sm"
+                      onClick={() => setShowEmergencyForm(true)}
+                      disabled={isSubmitting || isCancelling}
+                    >
+                      Emergency Admit Without Payment
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <textarea
+                        aria-label="Emergency admission reason"
+                        value={emergencyReason}
+                        onChange={(event) => setEmergencyReason(event.target.value)}
+                        placeholder="Document why this patient must be admitted before payment"
+                        className="textarea textarea-bordered w-full"
+                        rows={3}
+                        maxLength={500}
+                        disabled={isSubmitting}
+                        required
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => {
+                            setShowEmergencyForm(false);
+                            setEmergencyReason('');
+                          }}
+                          disabled={isSubmitting}
+                        >
+                          Back
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-warning btn-sm"
+                          onClick={() => handleFinalizeAdmission(true)}
+                          disabled={isSubmitting || !emergencyReason.trim()}
+                        >
+                          {isSubmitting ? <span className="loading loading-spinner loading-xs" /> : null}
+                          Confirm Emergency Admission
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          )}
           {showCancelForm && !editMode && (
             <section className="space-y-3 rounded-xl border border-error/30 bg-error/5 p-4">
               <div>
