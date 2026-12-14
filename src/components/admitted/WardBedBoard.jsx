@@ -2,11 +2,8 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppSelector } from '@/store/hooks';
 import { getAllWards } from '@/services/api/wardAPI';
-import { getAdmissions } from '@/services/api/admissionApi';
+import { getAdmissions, getNursingStatistics } from '@/services/api/admissionApi';
 import { PacStatusBadge } from '@/components/common';
-import { getAllSurgeries } from '@/services/api/surgeryAPI';
-import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI';
-import { getTimedServiceStatistics } from '@/services/api/timedServiceAPI';
 import {
   FaBaby,
   FaBed,
@@ -38,11 +35,6 @@ const admissionWardId = (admission) => {
     ''
   );
 };
-
-const normalizedStatuses = (value) =>
-  (Array.isArray(value) ? value : [value])
-    .filter(Boolean)
-    .map((status) => String(status).toLowerCase().replace(/[\s-]+/g, '_'));
 
 const toDateInputValue = (date) => {
   const year = date.getFullYear();
@@ -95,31 +87,6 @@ const resolveDateRange = (preset, customStart, customEnd) => {
   };
 };
 
-const isDateInRange = (value, range) => {
-  if (!value || !range) return false;
-  const date = new Date(value);
-  return !Number.isNaN(date.getTime()) && date >= range.start && date < range.end;
-};
-
-const hasOutstandingBalance = (admission, bills, receipts) => {
-  const admissionId = String(admission?._id || admission?.id || '');
-  const matchedBills = bills.filter((bill) => {
-    if (admission.billId && String(bill.id || bill._id) === String(admission.billId)) return true;
-    return Array.isArray(bill.itemDetails) &&
-      bill.itemDetails.some((item) => String(item.admissionId || '') === admissionId);
-  });
-
-  return matchedBills.some((bill) => {
-    if (bill.isCleared) return false;
-    const billId = String(bill.id || bill._id || '');
-    const paid = receipts
-      .filter((receipt) => String(receipt.billingId || '') === billId)
-      .reduce((sum, receipt) => sum + (Number(receipt.amountPaid) || 0), 0);
-    const total = Number(bill.totalAmount) || 0;
-    return total > paid;
-  });
-};
-
 const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = [] }) => {
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
@@ -127,13 +94,9 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
 
   const [wards, setWards] = useState([]);
   const [admissions, setAdmissions] = useState([]);
-  const [wardAdmissions, setWardAdmissions] = useState([]);
-  const [surgeries, setSurgeries] = useState(null);
-  const [billings, setBillings] = useState(null);
-  const [receipts, setReceipts] = useState(null);
-  const [therapyStats, setTherapyStats] = useState(null);
-  const [therapyStatsLoading, setTherapyStatsLoading] = useState(false);
-  const [therapyStatsError, setTherapyStatsError] = useState(false);
+  const [statisticsData, setStatisticsData] = useState(null);
+  const [statisticsLoading, setStatisticsLoading] = useState(false);
+  const [statisticsError, setStatisticsError] = useState(false);
   const [datePreset, setDatePreset] = useState('this-month');
   const [customStart, setCustomStart] = useState(() => {
     const today = new Date();
@@ -151,23 +114,15 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
     () => resolveDateRange(datePreset, customStart, customEnd),
     [datePreset, customStart, customEnd]
   );
-  const wardAdmissionIds = useMemo(
-    () => wardAdmissions.map((admission) => String(admission._id || admission.id || '')).filter(Boolean),
-    [wardAdmissions]
-  );
-
   const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      const [wardsRes, admissionsRes, surgeriesRes, billingsRes, receiptsRes] = await Promise.allSettled([
+      const [wardsRes, admissionsRes] = await Promise.allSettled([
         getAllWards(),
         getAdmissions(),
-        getAllSurgeries(),
-        getAllBillings({ skipErrorToast: true }),
-        getAllReceipts({ skipErrorToast: true }),
       ]);
 
-      [wardsRes, admissionsRes, surgeriesRes, billingsRes, receiptsRes].forEach((result) => {
+      [wardsRes, admissionsRes].forEach((result) => {
         if (result.status === 'rejected') {
           console.error('WardBedBoard: Failed to load statistics data:', result.reason);
         }
@@ -183,21 +138,8 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
       const scopedWardList = (Array.isArray(wardsList) ? wardsList : []).filter((ward) =>
         floorWardIdSet.has(String(ward.id || ward._id))
       );
-      const allSurgeries = surgeriesRes.status === 'fulfilled'
-        ? unwrapList(surgeriesRes.value, 'surgeries')
-        : null;
-      const allBillings = billingsRes.status === 'fulfilled'
-        ? unwrapList(billingsRes.value, 'billings')
-        : null;
-      const allReceipts = receiptsRes.status === 'fulfilled'
-        ? unwrapList(receiptsRes.value, 'receipts')
-        : null;
 
       setWards(scopedWardList);
-      setWardAdmissions(scopedAdmissions);
-      setSurgeries(allSurgeries);
-      setBillings(allBillings);
-      setReceipts(allReceipts);
       // Filter for active (not discharged) admissions with a confirmed bed
       const activeConfirmed = scopedAdmissions.filter(
         (a) =>
@@ -215,46 +157,38 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
 
   useEffect(() => {
     let active = true;
-    setTherapyStatsError(false);
+    setStatisticsError(false);
 
     if (!dateRange) {
-      setTherapyStats(null);
-      setTherapyStatsLoading(false);
+      setStatisticsData(null);
+      setStatisticsLoading(false);
       return () => {
         active = false;
       };
     }
 
-    if (wardAdmissionIds.length === 0) {
-      setTherapyStats({ oxygen: 0, phototherapy: 0, incubator: 0, nebulization: 0 });
-      setTherapyStatsLoading(false);
-      return () => {
-        active = false;
-      };
-    }
-
-    setTherapyStats(null);
-    setTherapyStatsLoading(true);
-    getTimedServiceStatistics({
-      admissionIds: wardAdmissionIds,
+    setStatisticsData(null);
+    setStatisticsLoading(true);
+    getNursingStatistics({
       startDate: dateRange.start.toISOString(),
       endDate: dateRange.end.toISOString(),
     })
-      .then((stats) => {
-        if (active) setTherapyStats(stats);
+      .then((response) => {
+        const stats = response?.data?.data ?? response?.data ?? response;
+        if (active) setStatisticsData(stats);
       })
       .catch((error) => {
-        console.error('WardBedBoard: Failed to load filtered therapy statistics:', error);
-        if (active) setTherapyStatsError(true);
+        console.error('WardBedBoard: Failed to load overall nursing statistics:', error);
+        if (active) setStatisticsError(true);
       })
       .finally(() => {
-        if (active) setTherapyStatsLoading(false);
+        if (active) setStatisticsLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, [dateRange, wardAdmissionIds]);
+  }, [dateRange]);
 
   useEffect(() => {
     loadData();
@@ -307,172 +241,26 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
     return admissions.filter((a) => a.dischargeReady).length;
   }, [admissions]);
 
-  const statistics = useMemo(() => {
-    const periodAdmissions = dateRange
-      ? wardAdmissions.filter((admission) =>
-          isDateInRange(admission.confirmedAt || admission.admittedAt || admission.createdAt, dateRange)
-        )
-      : [];
-    const periodDischarges = dateRange
-      ? wardAdmissions.filter((admission) =>
-          (String(admission.status || '').toLowerCase() === 'discharged' || admission.dischargedAt) &&
-          isDateInRange(admission.dischargedAt, dateRange)
-        )
-      : [];
-    const periodSurgeries = dateRange
-      ? surgeries?.filter((surgery) =>
-          String(surgery.status || '').toLowerCase() === 'completed' &&
-          isDateInRange(surgery.updatedAt || surgery.scheduledDate || surgery.createdAt, dateRange)
-        ) ?? null
-      : null;
-    const wardAdmissionIdSet = new Set(
-      wardAdmissions.map((admission) => String(admission._id || admission.id || ''))
-    );
-    const linkedSurgeryIds = new Set(
-      wardAdmissions.map((admission) => String(admission.surgeryId || '')).filter(Boolean)
-    );
-    const wardSurgeries = surgeries?.filter((surgery) =>
-      wardAdmissionIdSet.has(String(surgery.admissionId || '')) ||
-      linkedSurgeryIds.has(String(surgery._id || surgery.id || ''))
-    ) ?? null;
-    const completedSurgeries = periodSurgeries?.filter((surgery) =>
-      wardSurgeries?.some((wardSurgery) =>
-        String(wardSurgery._id || wardSurgery.id || '') === String(surgery._id || surgery.id || '')
-      )
-    ) ?? null;
-    const deliverySurgeries = completedSurgeries?.filter((surgery) => {
-      const procedure = `${surgery.procedureName || ''} ${surgery.procedure || ''}`.toLowerCase();
-      return (Array.isArray(surgery.babyAssessment) && surgery.babyAssessment.length > 0) ||
-        /delivery|birth|caesarean|cesarean|c[\s-]?section|\blscs\b|spontaneous vaginal|\bsvd\b/.test(procedure);
-    }) ?? null;
-
-    return [
-      { label: 'Admitted Patients', value: dateRange ? periodAdmissions.length : '—', detail: 'Admissions in selected period', icon: FaBed, color: 'text-primary' },
-      { label: 'Discharged', value: dateRange ? periodDischarges.length : '—', detail: 'Discharges in selected period', icon: FaSignOutAlt, color: 'text-success' },
-      { label: 'Total Beds', value: totalCapacity, detail: 'Current ward capacity', icon: FaBed, color: 'text-info' },
-      { label: 'Vacant Beds', value: vacantBeds, detail: 'Currently available', icon: FaCheckCircle, color: 'text-success' },
-      {
-        label: 'Total Babies',
-        value: deliverySurgeries
-          ? deliverySurgeries.reduce((sum, surgery) => sum + (Array.isArray(surgery.babyAssessment) ? surgery.babyAssessment.length : 0), 0)
-          : '—',
-        detail: 'Recorded in selected period',
-        icon: FaBaby,
-        color: 'text-secondary',
-      },
-      { label: 'Surgeries', value: completedSurgeries?.length ?? '—', detail: 'Completed in selected period', icon: FaProcedures, color: 'text-primary' },
-      {
-        label: 'C-section',
-        value: deliverySurgeries?.filter((surgery) =>
-          /caesarean|cesarean|c[\s-]?section|\blscs\b/.test(`${surgery.procedureName || ''} ${surgery.procedure || ''}`.toLowerCase())
-        ).length ?? '—',
-        detail: 'Completed in selected period',
-        icon: FaProcedures,
-        color: 'text-secondary',
-      },
-      {
-        label: 'Spontaneous Vaginal',
-        value: deliverySurgeries?.filter((surgery) =>
-          /spontaneous vaginal|normal vaginal|\bsvd\b/.test(`${surgery.procedureName || ''} ${surgery.procedure || ''}`.toLowerCase())
-        ).length ?? '—',
-        detail: 'Completed in selected period',
-        icon: FaHeartbeat,
-        color: 'text-secondary',
-      },
-      {
-        label: 'Oxygen Therapy',
-        value: therapyStatsLoading ? '—' : therapyStats?.oxygen ?? '—',
-        detail: therapyStatsError ? 'Therapy data unavailable' : 'Sessions started in selected period',
-        icon: FaLungs,
-        color: 'text-info',
-      },
-      {
-        label: 'Phototherapy',
-        value: therapyStatsLoading ? '—' : therapyStats?.phototherapy ?? '—',
-        detail: therapyStatsError ? 'Therapy data unavailable' : 'Sessions started in selected period',
-        icon: FaSun,
-        color: 'text-warning',
-      },
-      {
-        label: 'Incubator Care',
-        value: therapyStatsLoading ? '—' : therapyStats?.incubator ?? '—',
-        detail: therapyStatsError ? 'Therapy data unavailable' : 'Sessions started in selected period',
-        icon: FaBaby,
-        color: 'text-secondary',
-      },
-      {
-        label: 'Nebulization',
-        value: therapyStatsLoading ? '—' : therapyStats?.nebulization ?? '—',
-        detail: therapyStatsError ? 'Therapy data unavailable' : 'Sessions started in selected period',
-        icon: FaHeartbeat,
-        color: 'text-info',
-      },
-      {
-        label: 'Discharge Against Medical Advice',
-        value: periodDischarges.filter((admission) =>
-          /\bagainst medical advice\b|\bama\b/i.test(admission.dischargeNotes || '')
-        ).length,
-        detail: 'Recorded in selected period',
-        icon: FaSignOutAlt,
-        color: 'text-warning',
-      },
-      {
-        label: 'Referral After Verification',
-        value: dateRange ? wardAdmissions.filter((admission) => {
-          const statuses = [
-            ...normalizedStatuses(admission.status),
-            ...normalizedStatuses(admission.patient?.status),
-            ...normalizedStatuses(admission.dependant?.status),
-          ];
-          return (
-            (statuses.includes('referred') || /\breferr(?:al|ed|ing)\b/i.test(admission.dischargeNotes || '')) &&
-            isDateInRange(admission.dischargedAt || admission.updatedAt || admission.createdAt, dateRange)
-          );
-        }).length : '—',
-        detail: 'Referrals in selected period',
-        icon: FaExchangeAlt,
-        color: 'text-info',
-      },
-      {
-        label: 'Awaiting Bill Settlement',
-        value: billings && receipts
-          ? admissions.filter((admission) => hasOutstandingBalance(admission, billings, receipts)).length
-          : '—',
-        detail: 'Current outstanding balances',
-        icon: FaFileInvoiceDollar,
-        color: 'text-warning',
-      },
-      {
-        label: 'Deaths',
-        value: dateRange ? wardAdmissions.filter((admission) => {
-          const statuses = [
-            ...normalizedStatuses(admission.status),
-            ...normalizedStatuses(admission.patient?.status),
-            ...normalizedStatuses(admission.dependant?.status),
-          ];
-          return (
-            (statuses.includes('deceased') || /\bdeceased\b|\bdeath\b|\bdied\b/i.test(admission.dischargeNotes || '')) &&
-            isDateInRange(admission.dischargedAt || admission.updatedAt || admission.createdAt, dateRange)
-          );
-        }).length : '—',
-        detail: 'Recorded in selected period',
-        icon: FaSkull,
-        color: 'text-error',
-      },
-    ];
-  }, [
-    admissions,
-    billings,
-    dateRange,
-    receipts,
-    totalCapacity,
-    therapyStatsError,
-    therapyStatsLoading,
-    vacantBeds,
-    therapyStats,
-    wardAdmissions,
-    surgeries,
-  ]);
+  const statisticValue = (key) =>
+    statisticsLoading || statisticsError || !statisticsData ? '—' : statisticsData[key] ?? 0;
+  const statistics = [
+    { label: 'Admitted Patients', value: statisticValue('admitted'), detail: 'Admissions in selected period', icon: FaBed, color: 'text-primary' },
+    { label: 'Discharged', value: statisticValue('discharged'), detail: 'Discharges in selected period', icon: FaSignOutAlt, color: 'text-success' },
+    { label: 'Total Beds', value: statisticValue('totalBeds'), detail: 'Current hospital capacity', icon: FaBed, color: 'text-info' },
+    { label: 'Vacant Beds', value: statisticValue('vacantBeds'), detail: 'Currently available hospital-wide', icon: FaCheckCircle, color: 'text-success' },
+    { label: 'Total Babies', value: statisticValue('totalBabies'), detail: 'Recorded in selected period', icon: FaBaby, color: 'text-secondary' },
+    { label: 'Surgeries', value: statisticValue('surgeries'), detail: 'Completed in selected period', icon: FaProcedures, color: 'text-primary' },
+    { label: 'C-section', value: statisticValue('cSections'), detail: 'Completed in selected period', icon: FaProcedures, color: 'text-secondary' },
+    { label: 'Spontaneous Vaginal', value: statisticValue('spontaneousVaginal'), detail: 'Completed in selected period', icon: FaHeartbeat, color: 'text-secondary' },
+    { label: 'Oxygen Therapy', value: statisticValue('oxygen'), detail: statisticsError ? 'Statistics unavailable' : 'Sessions started in selected period', icon: FaLungs, color: 'text-info' },
+    { label: 'Phototherapy', value: statisticValue('phototherapy'), detail: statisticsError ? 'Statistics unavailable' : 'Sessions started in selected period', icon: FaSun, color: 'text-warning' },
+    { label: 'Incubator Care', value: statisticValue('incubator'), detail: statisticsError ? 'Statistics unavailable' : 'Sessions started in selected period', icon: FaBaby, color: 'text-secondary' },
+    { label: 'Nebulization', value: statisticValue('nebulization'), detail: statisticsError ? 'Statistics unavailable' : 'Sessions started in selected period', icon: FaHeartbeat, color: 'text-info' },
+    { label: 'Discharge Against Medical Advice', value: statisticValue('dischargeAgainstMedicalAdvice'), detail: 'Recorded in selected period', icon: FaSignOutAlt, color: 'text-warning' },
+    { label: 'Referral After Verification', value: statisticValue('referrals'), detail: 'Referrals in selected period', icon: FaExchangeAlt, color: 'text-info' },
+    { label: 'Awaiting Bill Settlement', value: statisticValue('awaitingBillSettlement'), detail: 'Current outstanding balances', icon: FaFileInvoiceDollar, color: 'text-warning' },
+    { label: 'Deaths', value: statisticValue('deaths'), detail: 'Recorded in selected period', icon: FaSkull, color: 'text-error' },
+  ];
 
   const filteredWards = useMemo(() => {
     if (selectedWardId === 'all') return wards;
@@ -497,7 +285,7 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
           <div>
             <h3 className="font-bold text-lg text-base-content">Nursing Statistics</h3>
             <p className="text-xs text-base-content/60">
-              Admissions, discharges, procedures, and therapies use the selected period. Bed capacity and unpaid bills are current.
+              Hospital-wide totals: admissions, discharges, procedures, and therapies use the selected period. Bed capacity and unpaid bills are current.
             </p>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-end gap-2">

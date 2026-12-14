@@ -10,6 +10,26 @@ export const getAdmissions = async (params = {}) => {
   }
 }
 
+export const getAdmissionHistory = async (params = {}) => {
+  try {
+    const response = await apiClient.get('/admission/history', { params })
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: getAdmissionHistory error', err)
+    throw err
+  }
+}
+
+export const getNursingStatistics = async (params = {}) => {
+  try {
+    const response = await apiClient.get('/admission/nursing-statistics', { params })
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: getNursingStatistics error', err)
+    throw err
+  }
+}
+
 export const getAdmissionsForConsultation = async (consultationId) => {
   try {
     const response = await apiClient.get(`/admission/consultation/${consultationId}`)
@@ -179,6 +199,8 @@ export const scheduleMedicationDoses = async (admissionId, payload) => {
 
 export default {
   getAdmissions,
+  getAdmissionHistory,
+  getNursingStatistics,
   getAdmissionsForConsultation,
   getAdmissionsByAntenatalId,
   getAdmissionById,

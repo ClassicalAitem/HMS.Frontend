@@ -1,14 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { SuperAdminLayout } from '@/layouts/superadmin'
-import { getPatients } from '@/services/api/patientsAPI'
-import { getDependants } from '@/services/api/dependantAPI'
-import { getAdmissions } from '@/services/api/admissionApi'
+import { cancelAdmission, getAdmissions } from '@/services/api/admissionApi'
 import { getAllWards } from '@/services/api/wardAPI'
-import { getVitals } from '@/services/api/vitalsAPI'
-import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI'
-import usersAPI from '@/services/api/usersAPI'
 import { formatNigeriaDateTimeShort, formatNigeriaDate } from '@/utils/formatDateTimeUtils'
+import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab'
 import toast from 'react-hot-toast'
 import {
   FaBed,
@@ -24,129 +20,46 @@ import {
   FaHospital,
 } from 'react-icons/fa'
 
-const getDoctorId = (admission) => {
-  const doctorId = admission?.doctorId
-  if (typeof doctorId === 'object') return doctorId?.id || doctorId?._id || null
-  return doctorId || admission?.doctor?.id || admission?.doctor?._id || null
-}
-
-const getDoctorName = (response) => {
-  const user = response?.data?.data ?? response?.data ?? response
-  if (!user) return null
-  if (user.name) return user.name
-  const name = `${user.firstName || ''} ${user.lastName || ''}`.trim()
-  return name || null
-}
-
 const SuperAdminAdmittedList = () => {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
-  const [activeTab, setActiveTab] = useState('admitted') // 'admitted' | 'pending' | 'discharged'
+  const [activeTab, setActiveTab] = useState('admitted')
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
 
   const [pending, setPending] = useState([])
   const [admitted, setAdmitted] = useState([])
   const [discharged, setDischarged] = useState([])
+  const [cancelled, setCancelled] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [admissionToCancel, setAdmissionToCancel] = useState(null)
+  const [cancellationReasonCode, setCancellationReasonCode] = useState('')
+  const [cancellationReason, setCancellationReason] = useState('')
+  const [isCancelling, setIsCancelling] = useState(false)
 
   const loadData = async () => {
     try {
       setLoading(true)
       setError(null)
 
-      const [patientsRes, dependantsRes, admissionsRes, vitalsRes, billingsRes, receiptsRes, wardsRes] =
+      const [admissionsRes, wardsRes] =
         await Promise.allSettled([
-          getPatients(),
-          getDependants(),
           getAdmissions(),
-          getVitals(),
-          getAllBillings({ skipErrorToast: true }),
-          getAllReceipts({ skipErrorToast: true }),
           getAllWards(),
         ])
+
+      if (admissionsRes.status === 'rejected') throw admissionsRes.reason
 
       const rawWards = wardsRes.status === 'fulfilled' ? (wardsRes.value?.data ?? wardsRes.value ?? []) : []
       const wardList = Array.isArray(rawWards) ? rawWards : (rawWards?.wards ?? [])
       const wardMap = new Map(wardList.map(w => [String(w._id || w.id), w.name]))
 
-      const patients =
-        patientsRes.status === 'fulfilled'
-          ? Array.isArray(patientsRes.value?.data)
-            ? patientsRes.value.data
-            : []
-          : []
-
-      const dependants =
-        dependantsRes.status === 'fulfilled'
-          ? (() => {
-              const raw = dependantsRes.value?.data?.data ?? dependantsRes.value?.data ?? []
-              return Array.isArray(raw) ? raw : raw?.dependants ?? []
-            })()
-          : []
-
       const allAdmissions =
-        admissionsRes.status === 'fulfilled'
-          ? (() => {
-              const raw = admissionsRes.value?.data ?? admissionsRes.value ?? []
-              return Array.isArray(raw) ? raw : []
-            })()
-          : []
-
-      const allVitals =
-        vitalsRes.status === 'fulfilled'
-          ? (() => {
-              const raw = vitalsRes.value?.data ?? vitalsRes.value ?? []
-              return Array.isArray(raw) ? raw : []
-            })()
-          : []
-
-      const allBillings =
-        billingsRes.status === 'fulfilled'
-          ? (() => {
-              const raw = billingsRes.value?.data?.data ?? billingsRes.value?.data ?? []
-              return Array.isArray(raw) ? raw : []
-            })()
-          : []
-
-      const allReceipts =
-        receiptsRes.status === 'fulfilled'
-          ? (() => {
-              const raw = receiptsRes.value?.data?.data ?? receiptsRes.value?.data ?? []
-              return Array.isArray(raw) ? raw : []
-            })()
-          : []
-
-      // Map billings and receipts
-      const billingByAdmission = {}
-      allBillings.forEach((b) => {
-        const aId = b.admissionId || b.admission?.id
-        if (aId) {
-          if (!billingByAdmission[aId]) billingByAdmission[aId] = []
-          billingByAdmission[aId].push(b)
-        }
-      })
-
-      const receiptsByBilling = {}
-      allReceipts.forEach((r) => {
-        const bId = r.billingId || r.billing?.id
-        if (bId) {
-          if (!receiptsByBilling[bId]) receiptsByBilling[bId] = []
-          receiptsByBilling[bId].push(r)
-        }
-      })
-
-      // Latest vitals per patient / dependant
-      const vitalsByPatient = {}
-      allVitals.forEach((v) => {
-        const pId = v.dependantId || v.patientId
-        if (!pId) return
-        const existing = vitalsByPatient[pId]
-        if (!existing || new Date(v.createdAt) > new Date(existing.createdAt)) {
-          vitalsByPatient[pId] = v
-        }
-      })
+        (() => {
+          const raw = admissionsRes.value?.data ?? admissionsRes.value ?? []
+          return Array.isArray(raw) ? raw : []
+        })()
 
       // Sort admissions by date descending
       const sortedAdmissions = [...allAdmissions].sort(
@@ -155,21 +68,10 @@ const SuperAdminAdmittedList = () => {
           new Date(a.admittedAt || a.admissionDate || a.createdAt || 0)
       )
 
-      const doctorIds = [...new Set(sortedAdmissions.map(getDoctorId).filter(Boolean))]
-      const doctorResults = await Promise.allSettled(
-        doctorIds.map((doctorId) => usersAPI.getUserById(doctorId)),
-      )
-      const doctorNames = {}
-      doctorResults.forEach((result, index) => {
-        if (result.status === 'fulfilled') {
-          const name = getDoctorName(result.value)
-          if (name) doctorNames[doctorIds[index]] = name
-        }
-      })
-
       const pendingList = []
       const admittedList = []
       const dischargedList = []
+      const cancelledList = []
 
       sortedAdmissions.forEach((adm) => {
         // Resolve ward name & bed number cleanly
@@ -184,36 +86,19 @@ const SuperAdminAdmittedList = () => {
 
         const admission = {
           ...adm,
-          doctorName: adm.doctorName || doctorNames[doctorId] || null,
+          doctorName:
+            adm.doctorName ||
+            adm.doctor?.name ||
+            `${adm.doctor?.firstName || ''} ${adm.doctor?.lastName || ''}`.trim() ||
+            null,
           wardName: resolvedWard,
           bedNumber: finalBed,
         }
         const isDep = !!adm.dependantId
-        let person = null
-        let primaryPatient = null
-
-        if (isDep) {
-          person = dependants.find((d) => d.id === admission.dependantId)
-          primaryPatient = patients.find(
-            (p) => p.id === admission.patientId || p.id === person?.patientId
-          )
-        } else {
-          person = patients.find((p) => p.id === admission.patientId)
-        }
+        const person = isDep ? admission.dependant : admission.patient
+        const primaryPatient = isDep ? admission.patient || person?.patient : null
 
         if (!person) return
-
-        const idKey = isDep ? admission.dependantId : admission.patientId
-        const vitals = vitalsByPatient[idKey] || null
-
-        // Calculate billing status
-        const admBills = billingByAdmission[admission.id] || []
-        const totalBilled = admBills.reduce((acc, b) => acc + (Number(b.totalAmount) || 0), 0)
-        let totalPaid = 0
-        admBills.forEach((b) => {
-          const rList = receiptsByBilling[b.id] || []
-          totalPaid += rList.reduce((acc, r) => acc + (Number(r.amountPaid) || 0), 0)
-        })
 
         const item = {
           admission,
@@ -231,14 +116,11 @@ const SuperAdminAdmittedList = () => {
                 cardType: primaryPatient?.cardType,
               }
             : person,
-          vitals,
-          totalBilled,
-          totalPaid,
-          isFullyPaid: totalBilled > 0 && totalPaid >= totalBilled,
-          hasBalance: totalBilled > totalPaid,
         }
 
-        if (adm.status === 'discharged') {
+        if (adm.status === 'cancelled') {
+          cancelledList.push(item)
+        } else if (adm.status === 'discharged') {
           dischargedList.push(item)
         } else if (!adm.confirmedAt || adm.status === 'pending' || !hasAssignedBed) {
           pendingList.push(item)
@@ -250,6 +132,7 @@ const SuperAdminAdmittedList = () => {
       setPending(pendingList)
       setAdmitted(admittedList)
       setDischarged(dischargedList)
+      setCancelled(cancelledList)
     } catch (err) {
       console.error('SuperAdminAdmittedList error:', err)
       setError('Failed to load admissions data. Please try again.')
@@ -266,8 +149,9 @@ const SuperAdminAdmittedList = () => {
   const currentList = useMemo(() => {
     if (activeTab === 'admitted') return admitted
     if (activeTab === 'pending') return pending
-    return discharged
-  }, [activeTab, admitted, pending, discharged])
+    if (activeTab === 'discharged') return discharged
+    return cancelled
+  }, [activeTab, admitted, pending, discharged, cancelled])
 
   const filteredList = useMemo(() => {
     if (!search.trim()) return currentList
@@ -310,6 +194,65 @@ const SuperAdminAdmittedList = () => {
     setCurrentPage(1)
   }
 
+  const handleCancelAdmission = async () => {
+    if (!admissionToCancel || !cancellationReasonCode) {
+      toast.error('Select a reason for cancelling this admission')
+      return
+    }
+    const reason = cancellationReasonCode === 'patient_refusal'
+      ? 'Patient refusal'
+      : cancellationReason.trim()
+    if (!reason) {
+      toast.error('Enter the reason for cancelling this admission')
+      return
+    }
+    if (reason.length > 500) {
+      toast.error('Cancellation reason cannot exceed 500 characters')
+      return
+    }
+
+    setIsCancelling(true)
+    try {
+      const admissionId = admissionToCancel.admission.id || admissionToCancel.admission._id
+      await cancelAdmission(admissionId, {
+        cancellationReasonCode,
+        cancellationReason: reason,
+      })
+      const cancelledItem = {
+        ...admissionToCancel,
+        admission: {
+          ...admissionToCancel.admission,
+          status: 'cancelled',
+          cancelledAt: new Date().toISOString(),
+          cancellationReasonCode,
+          cancellationReason: reason,
+        },
+      }
+      setPending((items) => items.filter((item) =>
+        String(item.admission.id || item.admission._id) !== String(admissionId)
+      ))
+      setCancelled((items) => [cancelledItem, ...items])
+      setAdmissionToCancel(null)
+      setCancellationReasonCode('')
+      setCancellationReason('')
+      setActiveTab('cancelled')
+      setCurrentPage(1)
+      toast.success(
+        cancellationReasonCode === 'patient_refusal'
+          ? 'Admission cancelled; patient returned to the doctor queue for re-verification'
+          : 'Admission cancelled'
+      )
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.error ||
+          err?.response?.data?.message ||
+          'Failed to cancel admission'
+      )
+    } finally {
+      setIsCancelling(false)
+    }
+  }
+
   const handleViewPatient = (patient, admission) => {
     const isDependant = !!patient.dependantId
     const primaryPatientId = isDependant ? patient.primaryPatientId : patient.id
@@ -342,7 +285,7 @@ const SuperAdminAdmittedList = () => {
         {/* Page Header */}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-bold text-base-content sm:text-2xl flex items-center gap-2">
                 <FaBed className="text-primary" /> Inpatient Admissions & Records
               </h1>
@@ -407,7 +350,7 @@ const SuperAdminAdmittedList = () => {
               <div>
                 <p className="text-xs font-medium text-base-content/60">Total Hospital Admissions</p>
                 <p className="text-2xl font-bold text-base-content mt-1">
-                  {admitted.length + pending.length + discharged.length}
+                  {admitted.length + pending.length + discharged.length + cancelled.length}
                 </p>
                 <p className="text-[11px] text-base-content/50 mt-0.5">Lifetime Clinical Records</p>
               </div>
@@ -433,6 +376,19 @@ const SuperAdminAdmittedList = () => {
               Currently Admitted
               <span className={`badge badge-sm ml-1 ${activeTab === 'admitted' ? 'badge-neutral text-white' : 'badge-primary'}`}>
                 {admitted.length}
+              </span>
+            </button>
+            <button
+              onClick={() => handleTabChange('cancelled')}
+              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+                activeTab === 'cancelled'
+                  ? 'bg-primary text-primary-content shadow-sm'
+                  : 'text-base-content/70 hover:bg-base-200'
+              }`}
+            >
+              Cancelled
+              <span className={`badge badge-sm ml-1 ${activeTab === 'cancelled' ? 'badge-neutral text-white' : 'badge-error'}`}>
+                {cancelled.length}
               </span>
             </button>
 
@@ -467,6 +423,17 @@ const SuperAdminAdmittedList = () => {
                 {discharged.length}
               </span>
             </button>
+            <button
+              onClick={() => handleTabChange('history')}
+              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+                activeTab === 'history'
+                  ? 'bg-primary text-primary-content shadow-sm'
+                  : 'text-base-content/70 hover:bg-base-200'
+              }`}
+            >
+              <FaHistory className="w-4 h-4" />
+              All Admission History
+            </button>
           </div>
 
           {/* Search Box */}
@@ -486,7 +453,9 @@ const SuperAdminAdmittedList = () => {
         </div>
 
         {/* Content List */}
-        {loading ? (
+        {activeTab === 'history' ? (
+          <AdmissionHistoryTab userRole="superadmin" />
+        ) : loading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {Array.from({ length: 4 }).map((_, idx) => (
               <div key={idx} className="card bg-base-100 border border-base-300 p-5 space-y-3">
@@ -517,13 +486,15 @@ const SuperAdminAdmittedList = () => {
                 ? 'There are currently no patients admitted to hospital wards.'
                 : activeTab === 'pending'
                 ? 'There are no pending ward allocation requests awaiting nurse processing.'
-                : 'No discharged inpatient records found in history.'}
+                : activeTab === 'discharged'
+                ? 'No discharged inpatient records found in history.'
+                : 'No cancelled admission records found.'}
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {paginatedList.map((item) => {
-              const { patient, admission: adm, vitals } = item
+              const { patient, admission: adm } = item
               const isDep = !!patient.dependantId
               const fullName = `${patient.firstName || ''} ${patient.middleName || ''} ${patient.lastName || ''}`.trim()
               const doctorName =
@@ -533,10 +504,11 @@ const SuperAdminAdmittedList = () => {
               const wardName = adm.wardName || adm.ward?.name || ''
               const bedNum = adm.bedNumber ? `Bed ${adm.bedNumber}` : ''
               const isDischarged = adm.status === 'discharged'
+              const isCancelled = adm.status === 'cancelled'
 
               return (
                 <div
-                  key={adm.id}
+                  key={adm.id || adm._id}
                   className="card bg-base-100 border border-base-300 hover:border-primary/50 transition-all shadow-sm flex flex-col justify-between"
                 >
                   <div className="p-5 space-y-4">
@@ -557,6 +529,7 @@ const SuperAdminAdmittedList = () => {
                                 Dependant ({patient.relationshipType || 'Family'})
                               </span>
                             )}
+
                           </div>
                           <p className="text-xs text-base-content/60 font-mono mt-0.5">
                             ID: {patient.hospitalId || '—'}
@@ -572,14 +545,18 @@ const SuperAdminAdmittedList = () => {
                       <div className="shrink-0 text-right">
                         <span
                           className={`badge badge-sm font-semibold ${
-                            isDischarged
+                            isCancelled
+                              ? 'badge-error'
+                              : isDischarged
                               ? 'badge-success'
                               : adm.confirmedAt
                               ? 'badge-primary'
                               : 'badge-warning'
                           }`}
                         >
-                          {isDischarged
+                          {isCancelled
+                            ? 'Cancelled'
+                            : isDischarged
                             ? 'Discharged'
                             : adm.confirmedAt
                             ? 'Admitted'
@@ -621,13 +598,34 @@ const SuperAdminAdmittedList = () => {
                       {isDischarged && adm.dischargedAt && (
                         <span>Discharged: {formatNigeriaDate(adm.dischargedAt)}</span>
                       )}
+                      {isCancelled && adm.cancelledAt && (
+                        <span>Cancelled: {formatNigeriaDate(adm.cancelledAt)}</span>
+                      )}
+                      {isCancelled && adm.cancellationReason && (
+                        <span className="block">Reason: {adm.cancellationReason}</span>
+                      )}
                     </div>
-                    <button
-                      onClick={() => handleViewPatient(patient, adm)}
-                      className="btn btn-sm btn-primary gap-2"
-                    >
-                      <FaNotesMedical className="w-3.5 h-3.5" /> View Inpatient Record
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {activeTab === 'pending' && adm.status === 'active' && !adm.confirmedAt && (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline btn-error"
+                          onClick={() => {
+                            setAdmissionToCancel(item)
+                            setCancellationReasonCode('')
+                            setCancellationReason('')
+                          }}
+                        >
+                          Cancel Admission
+                        </button>
+                      )}
+                      <button
+                        onClick={() => handleViewPatient(patient, adm)}
+                        className="btn btn-sm btn-primary gap-2"
+                      >
+                        <FaNotesMedical className="w-3.5 h-3.5" /> View Inpatient Record
+                      </button>
+                    </div>
                   </div>
                 </div>
               )
@@ -655,6 +653,86 @@ const SuperAdminAdmittedList = () => {
             >
               Next
             </button>
+          </div>
+        )}
+
+        {admissionToCancel && (
+          <div
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+            onClick={(event) => {
+              if (event.target === event.currentTarget && !isCancelling) setAdmissionToCancel(null)
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="cancel-admission-title"
+              className="w-full max-w-lg rounded-xl bg-base-100 p-5 shadow-xl"
+            >
+              <h2 id="cancel-admission-title" className="text-lg font-bold">
+                Cancel admission
+              </h2>
+              <p className="mt-1 text-sm text-base-content/70">
+                Cancel the pending admission for {admissionToCancel.patient.firstName} {admissionToCancel.patient.lastName}.
+              </p>
+              <label className="form-control mt-4">
+                <span className="label-text mb-1">Reason</span>
+                <select
+                  className="select select-bordered"
+                  value={cancellationReasonCode}
+                  onChange={(event) => {
+                    setCancellationReasonCode(event.target.value)
+                    setCancellationReason('')
+                  }}
+                  disabled={isCancelling}
+                >
+                  <option value="">Select a reason</option>
+                  <option value="patient_refusal">Patient refusal</option>
+                  <option value="other">Other reason</option>
+                </select>
+              </label>
+              {cancellationReasonCode === 'patient_refusal' && (
+                <p className="mt-2 text-xs text-info">
+                  The patient will return to the doctor queue for re-verification.
+                </p>
+              )}
+              {cancellationReasonCode === 'other' && (
+                <label className="form-control mt-3">
+                  <span className="label-text mb-1">Cancellation details</span>
+                  <textarea
+                    className="textarea textarea-bordered"
+                    rows={3}
+                    maxLength={500}
+                    value={cancellationReason}
+                    onChange={(event) => setCancellationReason(event.target.value)}
+                    disabled={isCancelling}
+                    placeholder="Enter the reason for cancellation"
+                  />
+                </label>
+              )}
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setAdmissionToCancel(null)}
+                  disabled={isCancelling}
+                >
+                  Keep admission
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-error"
+                  onClick={handleCancelAdmission}
+                  disabled={
+                    isCancelling ||
+                    !cancellationReasonCode ||
+                    (cancellationReasonCode === 'other' && !cancellationReason.trim())
+                  }
+                >
+                  {isCancelling ? 'Cancelling...' : 'Confirm cancellation'}
+                </button>
+              </div>
+            </section>
           </div>
         )}
       </div>

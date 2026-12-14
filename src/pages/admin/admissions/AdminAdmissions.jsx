@@ -15,12 +15,15 @@ import { getAdmissions } from "@/services/api/admissionApi";
 import { getAllWards } from "@/services/api/wardAPI";
 import { exportRowsToCsv } from "../reports/adminReportUtils";
 import { formatNigeriaDate } from "@/utils/formatDateTimeUtils";
+import AdmissionHistoryTab from "@/components/admitted/AdmissionHistoryTab";
+import AdmissionListTabs from "@/components/admitted/AdmissionListTabs";
 
 const AdminAdmissions = () => {
   const [admissions, setAdmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [activeTab, setActiveTab] = useState("current");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 12;
 
@@ -179,6 +182,18 @@ const AdminAdmissions = () => {
           </button>
         </div>
 
+        <AdmissionListTabs
+          selectedTab={activeTab}
+          onSelect={setActiveTab}
+          currentKey="current"
+          currentLabel="Admission Register"
+          currentCount={admissions.length}
+        />
+
+        {activeTab === "history" ? (
+          <AdmissionHistoryTab userRole="admin" />
+        ) : (
+          <>
         {/* Counter Cards */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div className="p-4 rounded-xl bg-base-100 border border-base-200 shadow-sm">
@@ -348,6 +363,8 @@ const AdminAdmissions = () => {
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
     </AdminLayout>
   );

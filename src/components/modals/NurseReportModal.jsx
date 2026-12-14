@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import {
   FaTimes,
   FaClipboardList,
@@ -45,10 +45,12 @@ const NurseReportModal = ({
   wardName = 'General Ward',
   bedNumber = '',
   onReportSaved,
+  readOnly = false,
 }) => {
-  const [activeTab, setActiveTab] = useState('write') // 'write' | 'history' | 'timeline'
+  const [activeTab, setActiveTab] = useState(readOnly ? 'history' : 'write')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [loadError, setLoadError] = useState('')
   const [summaryData, setSummaryData] = useState(null)
   const [pastReports, setPastReports] = useState([])
 
@@ -57,35 +59,47 @@ const NurseReportModal = ({
   const [title, setTitle] = useState('')
   const [reportText, setReportText] = useState('')
 
+  const loadData = useCallback(async () => {
+    try {
+      setLoading(true)
+      setLoadError('')
+      const requests = readOnly
+        ? [getNurseReports(admissionId)]
+        : [getAdmissionSummaryData(admissionId), getNurseReports(admissionId)]
+      const results = await Promise.allSettled(requests)
+      const summaryRes = readOnly ? null : results[0]
+      const reportsRes = readOnly ? results[0] : results[1]
+
+      if (summaryRes?.status === 'fulfilled') {
+        const sData = summaryRes.value?.data ?? summaryRes.value ?? {}
+        setSummaryData(sData)
+      } else if (readOnly) {
+        setSummaryData(null)
+      }
+
+      if (reportsRes?.status === 'fulfilled') {
+        const rList = reportsRes.value?.data ?? reportsRes.value ?? []
+        setPastReports(Array.isArray(rList) ? rList : [])
+      } else {
+        setLoadError('Unable to load nursing reports. Please try again.')
+      }
+      if (summaryRes?.status === 'rejected') {
+        setLoadError('Unable to load admission summary. Please try again.')
+      }
+    } catch (err) {
+      console.warn('Failed to load nursing report summary', err)
+      setLoadError('Unable to load nursing reports. Please try again.')
+    } finally {
+      setLoading(false)
+    }
+  }, [admissionId, readOnly])
+
   useEffect(() => {
     if (isOpen && admissionId) {
       loadData()
     }
-  }, [isOpen, admissionId])
-
-  const loadData = async () => {
-    try {
-      setLoading(true)
-      const [summaryRes, reportsRes] = await Promise.allSettled([
-        getAdmissionSummaryData(admissionId),
-        getNurseReports(admissionId),
-      ])
-
-      if (summaryRes.status === 'fulfilled') {
-        const sData = summaryRes.value?.data ?? summaryRes.value ?? {}
-        setSummaryData(sData)
-      }
-
-      if (reportsRes.status === 'fulfilled') {
-        const rList = reportsRes.value?.data ?? reportsRes.value ?? []
-        setPastReports(Array.isArray(rList) ? rList : [])
-      }
-    } catch (err) {
-      console.warn('Failed to load nursing report summary', err)
-    } finally {
-      setLoading(false)
-    }
-  }
+    if (isOpen) setActiveTab(readOnly ? 'history' : 'write')
+  }, [isOpen, admissionId, readOnly, loadData])
 
   // Compile auto-summary from gathered patient clinical activities
   const handleGenerateSummary = () => {
@@ -223,6 +237,7 @@ ${roundsSection}
   }
 
   const handleSaveReport = async () => {
+    if (readOnly) return
     if (!reportText.trim()) {
       return toast.error('Please write or generate report content before saving')
     }
@@ -364,17 +379,19 @@ ${roundsSection}
 
         {/* Tab Navigation */}
         <div className="bg-base-100 px-4 pt-3 border-b border-base-200 flex items-center gap-2 overflow-x-auto">
-          <button
-            onClick={() => setActiveTab('write')}
-            className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'write'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-base-content/60 hover:text-base-content'
-            }`}
-          >
-            <FaClipboardList className="w-4 h-4" />
-            Write / Draft Report
-          </button>
+          {!readOnly && (
+            <button
+              onClick={() => setActiveTab('write')}
+              className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+                activeTab === 'write'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-base-content/60 hover:text-base-content'
+              }`}
+            >
+              <FaClipboardList className="w-4 h-4" />
+              Write / Draft Report
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('history')}
@@ -388,17 +405,19 @@ ${roundsSection}
             Report History ({pastReports.length})
           </button>
 
-          <button
-            onClick={() => setActiveTab('timeline')}
-            className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
-              activeTab === 'timeline'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-base-content/60 hover:text-base-content'
-            }`}
-          >
-            <FaHeartbeat className="w-4 h-4" />
-            Patient Care Summary Data
-          </button>
+          {!readOnly && (
+            <button
+              onClick={() => setActiveTab('timeline')}
+              className={`pb-2.5 px-3 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+                activeTab === 'timeline'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-base-content/60 hover:text-base-content'
+              }`}
+            >
+              <FaHeartbeat className="w-4 h-4" />
+              Patient Care Summary Data
+            </button>
+          )}
         </div>
 
         {/* Modal Body */}
@@ -412,6 +431,12 @@ ${roundsSection}
             </div>
           ) : (
             <>
+              {loadError && (
+                <div role="alert" className="alert alert-error">
+                  <span>{loadError}</span>
+                  <button className="btn btn-sm" onClick={loadData}>Retry</button>
+                </div>
+              )}
               {/* TAB 1: WRITE REPORT */}
               {activeTab === 'write' && (
                 <div className="space-y-4">
@@ -545,7 +570,7 @@ ${roundsSection}
               {/* TAB 2: PAST REPORTS */}
               {activeTab === 'history' && (
                 <div className="space-y-4">
-                  {pastReports.length === 0 ? (
+                  {pastReports.length === 0 && !loadError ? (
                     <div className="py-16 text-center space-y-3 bg-base-200/30 rounded-2xl border border-dashed border-base-300">
                       <div className="w-12 h-12 rounded-full bg-base-300 text-base-content/40 flex items-center justify-center mx-auto">
                         <FaClipboardList className="w-6 h-6" />
@@ -557,12 +582,14 @@ ${roundsSection}
                         Nurses on duty can write and save shift handover reports, progress notes, and
                         care summaries.
                       </p>
-                      <button
-                        onClick={() => setActiveTab('write')}
-                        className="btn btn-sm btn-primary rounded-xl font-semibold gap-2"
-                      >
-                        <FaClipboardList className="w-3.5 h-3.5" /> Write First Report
-                      </button>
+                      {!readOnly && (
+                        <button
+                          onClick={() => setActiveTab('write')}
+                          className="btn btn-sm btn-primary rounded-xl font-semibold gap-2"
+                        >
+                          <FaClipboardList className="w-3.5 h-3.5" /> Write First Report
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <div className="space-y-4">

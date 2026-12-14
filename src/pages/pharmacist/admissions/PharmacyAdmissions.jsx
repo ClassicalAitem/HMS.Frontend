@@ -5,6 +5,8 @@ import KolakLoader from '@/components/common/KolakLoader';
 import api from '@/services/api/apiClient';
 import { getAllWards } from '@/services/api/wardAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
+import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab';
+import AdmissionListTabs from '@/components/admitted/AdmissionListTabs';
 import toast from 'react-hot-toast';
 import { FaBed, FaUserInjured } from 'react-icons/fa';
 
@@ -13,6 +15,7 @@ const PharmacyAdmissions = () => {
   const [admissions, setAdmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState('current');
 
   const fetchAdmissions = async () => {
     try {
@@ -29,8 +32,13 @@ const PharmacyAdmissions = () => {
       const rawData = res.status === 'fulfilled' ? (res.value?.data?.data || res.value?.data || []) : [];
       const data = Array.isArray(rawData) ? rawData : [];
 
-      // Filter to all active admissions (both confirmed beds and post-op / awaiting bed confirmation)
-      const activeList = data.filter((a) => a.status !== 'discharged');
+      const activeList = data.filter((admission) => {
+        const bed = String(admission.bedNumber || '').trim().replace(/^bed\s*/i, '');
+        return String(admission.status || '').toLowerCase() === 'active' &&
+          !!admission.confirmedAt &&
+          !!bed &&
+          !bed.toLowerCase().includes('unassigned');
+      });
 
       // Resolve missing parent patients for dependants
       const missingPatientIds = Array.from(new Set(
@@ -102,6 +110,18 @@ const PharmacyAdmissions = () => {
           </div>
         </div>
 
+        <AdmissionListTabs
+          selectedTab={activeTab}
+          onSelect={setActiveTab}
+          currentKey="current"
+          currentLabel="Currently Admitted"
+          currentCount={admissions.length}
+        />
+
+        {activeTab === 'history' ? (
+          <AdmissionHistoryTab userRole="pharmacist" />
+        ) : (
+          <>
         {loading ? (
           <div className="flex justify-center items-center py-16">
             <KolakLoader />
@@ -202,6 +222,8 @@ const PharmacyAdmissions = () => {
                 </div>
               </div>
             )}
+          </>
+        )}
           </>
         )}
       </div>

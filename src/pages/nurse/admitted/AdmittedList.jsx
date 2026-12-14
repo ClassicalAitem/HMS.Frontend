@@ -8,6 +8,8 @@ import { getVitals } from '@/services/api/vitalsAPI'
 import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import ConfirmAdmissionModal from '@/pages/nurse/admitted/modal/ConfirmAdmissionModal'
+import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab'
+import AdmissionListTabs from '@/components/admitted/AdmissionListTabs'
 import WardBedBoard from '@/components/admitted/WardBedBoard'
 import MedicationDoseScheduleTab from '@/components/admitted/MedicationDoseScheduleTab'
 import KolakLoader from '@/components/common/KolakLoader'
@@ -416,13 +418,23 @@ const AdmittedList = () => {
               </div>
             </div>
 
+                <AdmissionListTabs
+                  selectedTab={activeTab === 'history' ? 'history' : 'admitted'}
+                  onSelect={(tab) => setActiveTab(tab)}
+                  currentKey="admitted"
+                  currentLabel="Ward Admissions"
+                  currentCount={admitted.length}
+                />
+
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-base-100 p-4 rounded-2xl border border-base-200 shadow-sm">
               <div>
                 <label htmlFor="nurse-floor-filter" className="text-sm font-bold text-base-content">
                   Select floor
                 </label>
                 <p className="text-xs text-base-content/60">
-                  Patient lists and medication doses are limited to the selected floor.
+                  {activeTab === 'history'
+                    ? 'Admission history includes all floors.'
+                    : 'Patient lists and medication doses are limited to the selected floor.'}
                 </p>
               </div>
               <select
@@ -441,7 +453,9 @@ const AdmittedList = () => {
               </select>
             </div>
 
-            {selectedFloor ? (
+            {activeTab === 'history' ? (
+              <AdmissionHistoryTab userRole="nurse" />
+            ) : selectedFloor ? (
             <>
             {/* Segmented Filter Pills & Search */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-base-100 p-2.5 sm:p-3 rounded-2xl border border-base-200 shadow-sm">
