@@ -17,6 +17,15 @@ import AdmissionModal from '@/components/modals/admissionModal';
 
 const getId = (r) => r?._id || r?.id;
 const getRelationId = (value) => String(value?._id || value?.id || value || '');
+const hasPlacementReview = (admission) => {
+  const bedNumber = String(admission?.placementBedNumber || admission?.bedNumber || '').trim();
+  return Boolean(
+    (admission?.placementConfirmedAt || admission?.confirmedAt) &&
+    (admission?.placementWardId || admission?.wardId || admission?.wardName || admission?.ward) &&
+    bedNumber &&
+    !bedNumber.toLowerCase().includes('unassigned')
+  );
+};
 
 const getAdmissionChargeKey = (admissionId, serviceChargeId, description) =>
   `adm:${admissionId}:${String(serviceChargeId || description || '').trim().toLowerCase()}`;
@@ -454,8 +463,17 @@ const PendingUnbilledItemsCard = ({
         });
       }
 
-      setItems(pending);
-      setSelectedKeys(new Set(pending.map((it) => it.key)));
+      const pendingWithAdmissionStatus = pending.map((item) => {
+        const admission = item.admissionId ? admissionById.get(String(item.admissionId)) : null;
+        return {
+          ...item,
+          awaitingPlacementReview: Boolean(admission && !hasPlacementReview(admission)),
+        };
+      });
+      setItems(pendingWithAdmissionStatus);
+      setSelectedKeys(new Set(
+        pendingWithAdmissionStatus.filter((item) => !item.awaitingPlacementReview).map((item) => item.key)
+      ));
     } catch (err) {
       console.error('Failed to load pending unbilled items:', err);
     } finally {
@@ -466,6 +484,7 @@ const PendingUnbilledItemsCard = ({
   const canAdjustAdmissionCharges = (admission) =>
     !isHmoMode &&
     String(admission.status || '').toLowerCase() === 'active' &&
+    hasPlacementReview(admission) &&
     !admission.isBilled &&
     !admission.billId;
 
@@ -511,18 +530,20 @@ const PendingUnbilledItemsCard = ({
     loadPendingItems();
   }, [loadPendingItems]);
 
-  const allSelected = items.length > 0 && selectedKeys.size === items.length;
-  const someSelected = selectedKeys.size > 0 && selectedKeys.size < items.length;
+  const billableItems = items.filter((item) => !item.awaitingPlacementReview);
+  const allBillableSelected = billableItems.length > 0 && billableItems.every((item) => selectedKeys.has(item.key));
+  const someSelected = selectedKeys.size > 0 && !allBillableSelected;
 
   const toggleSelectAll = () => {
-    if (allSelected) {
+    if (allBillableSelected) {
       setSelectedKeys(new Set());
     } else {
-      setSelectedKeys(new Set(items.map((it) => it.key)));
+      setSelectedKeys(new Set(billableItems.map((it) => it.key)));
     }
   };
 
   const toggleItem = (key) => {
+    if (items.find((item) => item.key === key)?.awaitingPlacementReview) return;
     setSelectedKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -532,7 +553,7 @@ const PendingUnbilledItemsCard = ({
   };
 
   const selectedItems = useMemo(
-    () => items.filter((it) => selectedKeys.has(it.key)),
+    () => items.filter((it) => !it.awaitingPlacementReview && selectedKeys.has(it.key)),
     [items, selectedKeys]
   );
 
@@ -740,7 +761,8 @@ const PendingUnbilledItemsCard = ({
                         <input
                           type="checkbox"
                           className="checkbox checkbox-primary checkbox-sm"
-                          checked={allSelected}
+                          checked={allBillableSelected}
+                          disabled={billableItems.length === 0}
                           ref={(el) => {
                             if (el) el.indeterminate = someSelected;
                           }}
@@ -760,7 +782,7 @@ const PendingUnbilledItemsCard = ({
                 </thead>
                 <tbody>
                   {items.map((it) => {
-                    const checked = selectedKeys.has(it.key);
+                    const checked = !it.awaitingPlacementReview && selectedKeys.has(it.key);
                     const lineTotal = Number(it.price || 0) * Number(it.quantity || 1);
                     return (
                       <tr
@@ -773,6 +795,7 @@ const PendingUnbilledItemsCard = ({
                             type="checkbox"
                             className="checkbox checkbox-primary checkbox-sm"
                             checked={checked}
+                            disabled={it.awaitingPlacementReview}
                             onChange={() => toggleItem(it.key)}
                           />
                         </td>
@@ -783,6 +806,11 @@ const PendingUnbilledItemsCard = ({
                           <div className="font-medium text-base-content">
                             {it.displayTitle || it.description}
                           </div>
+                          {it.awaitingPlacementReview && (
+                            <span className="badge badge-warning badge-xs mt-0.5">
+                              Waiting for nurse placement review
+                            </span>
+                          )}
                           {it.regimenSummary && (
                             <div className="text-xs text-base-content/60 mt-0.5">
                               {it.regimenSummary}
