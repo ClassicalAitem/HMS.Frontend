@@ -5,6 +5,8 @@ import { getAdmissions } from '@/services/api/admissionApi'
 import { getAllWards } from '@/services/api/wardAPI'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
+import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab'
+import AdmissionListTabs from '@/components/admitted/AdmissionListTabs'
 import KolakLoader from '@/components/common/KolakLoader'
 import toast from 'react-hot-toast'
 import { FaBed, FaSearch, FaNotesMedical } from 'react-icons/fa'
@@ -12,6 +14,7 @@ import { FaBed, FaSearch, FaNotesMedical } from 'react-icons/fa'
 const HmoAdmissions = () => {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
+  const [activeTab, setActiveTab] = useState('current')
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
 
@@ -184,6 +187,18 @@ const HmoAdmissions = () => {
           </div>
         </div>
 
+        <AdmissionListTabs
+          selectedTab={activeTab}
+          onSelect={setActiveTab}
+          currentKey="current"
+          currentLabel="Currently Admitted"
+          currentCount={admitted.length}
+        />
+
+        {activeTab === 'history' ? (
+          <AdmissionHistoryTab userRole="hmo" />
+        ) : (
+          <>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-base-100 p-2.5 sm:p-3 rounded-2xl border border-base-200 shadow-sm">
           <div className="inline-flex items-center p-2 rounded-xl text-sm font-semibold text-base-content">
             Total Admitted: {admitted.length}
@@ -339,6 +354,8 @@ const HmoAdmissions = () => {
                 : 'There are currently no active admitted patients.'}
             </p>
           </div>
+        )}
+          </>
         )}
       </section>
     </HmoLayout>

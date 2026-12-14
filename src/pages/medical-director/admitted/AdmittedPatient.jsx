@@ -6,7 +6,7 @@ import MDSidebar from '@/components/medical-director/dashboard/Sidebar'
 import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
 import NurseReportModal from '@/components/modals/NurseReportModal'
 import DischargePatientModal from '@/components/modals/DischargePatientModal'
-import { getAdmissionByPatientId } from '@/services/api/admissionApi'
+import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi'
 import { getVitalsByPatient, normalizeVitalsResponse } from '@/services/api/vitalsAPI'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { getDependantById } from '@/services/api/dependantAPI'
@@ -45,6 +45,7 @@ const MDAdmittedPatient = () => {
   const dependantId = location?.state?.dependantId || null
   const dependantSnapshot = location?.state?.dependantSnapshot || null
   const isViewingDependant = !!dependantId
+  const admissionIdFromRoute = new URLSearchParams(location.search).get('admissionId')
 
   const [loading, setLoading] = useState(true)
   const [patient, setPatient] = useState(null)
@@ -140,6 +141,12 @@ const MDAdmittedPatient = () => {
   const loadAdmission = async () => {
     try {
       setLoading(true)
+      if (admissionIdFromRoute) {
+        const response = await getAdmissionById(admissionIdFromRoute)
+        const exactAdmission = response?.data?.data ?? response?.data ?? response
+        if (exactAdmission) setAdmission(exactAdmission)
+        return
+      }
       const res = await getAdmissionByPatientId(patientId, {
         ...(dependantId ? { dependantId } : {}),
       })
@@ -164,7 +171,7 @@ const MDAdmittedPatient = () => {
 
   useEffect(() => {
     loadAdmission()
-  }, [patientId, dependantId])
+  }, [patientId, dependantId, admissionIdFromRoute])
 
   // Load vitals
   const loadVitals = async () => {
@@ -566,6 +573,7 @@ const MDAdmittedPatient = () => {
         patientName={summarySubject.fullName}
         wardName={wardName}
         bedNumber={admission?.bedNumber}
+        readOnly
         onReportSaved={loadAdmission}
       />
 

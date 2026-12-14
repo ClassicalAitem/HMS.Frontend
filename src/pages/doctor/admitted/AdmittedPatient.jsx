@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { Header } from '@/components/common'
 import DoctorSidebar from '@/components/doctor/dashboard/Sidebar'
-import { getAdmissionByPatientId } from '@/services/api/admissionApi'
+import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi'
 import { getVitalsByPatient, normalizeVitalsResponse } from '@/services/api/vitalsAPI'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { getDependantById } from '@/services/api/dependantAPI'
@@ -42,6 +42,7 @@ const DRAdmittedPatient = () => {
   const dependantId = location?.state?.dependantId || null
   const dependantSnapshot = location?.state?.dependantSnapshot || null
   const isViewingDependant = !!dependantId
+  const admissionIdFromRoute = new URLSearchParams(location.search).get('admissionId')
 
   const [loading, setLoading] = useState(true)
   const [patient, setPatient] = useState(null)
@@ -134,6 +135,12 @@ const DRAdmittedPatient = () => {
   const loadAdmission = async () => {
     try {
       setLoading(true)
+      if (admissionIdFromRoute) {
+        const response = await getAdmissionById(admissionIdFromRoute)
+        const exactAdmission = response?.data?.data ?? response?.data ?? response
+        if (exactAdmission) setAdmission(exactAdmission)
+        return
+      }
       const res = await getAdmissionByPatientId(patientId, {
         ...(dependantId ? { dependantId } : {}),
       })
@@ -158,7 +165,7 @@ const DRAdmittedPatient = () => {
 
   useEffect(() => {
     loadAdmission()
-  }, [patientId, dependantId])
+  }, [patientId, dependantId, admissionIdFromRoute])
 
   // Load vitals
   const loadVitals = async () => {

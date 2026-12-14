@@ -2,27 +2,24 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Header } from '@/components/common'
 import MedicalDirectorSidebar from '@/components/medical-director/dashboard/Sidebar'
-import { getPatients, getPatientById } from '@/services/api/patientsAPI'
-import { getDependants } from '@/services/api/dependantAPI'
 import { getAdmissions } from '@/services/api/admissionApi'
 import { getAllWards } from '@/services/api/wardAPI'
 import { getVitals } from '@/services/api/vitalsAPI'
-import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import toast from 'react-hot-toast'
+import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab'
 import MedicationDoseScheduleTab from '@/components/admitted/MedicationDoseScheduleTab'
-import { FaBed, FaSearch, FaUserInjured, FaNotesMedical, FaHeartbeat, FaCheckCircle, FaExclamationTriangle, FaCoins, FaClock, FaPills } from 'react-icons/fa'
+import { FaBed, FaSearch, FaUserInjured, FaNotesMedical, FaPills, FaHistory } from 'react-icons/fa'
 
 const MDAdmittedList = () => {
   const navigate = useNavigate()
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [sidebarMounted, setSidebarMounted] = useState(false)
   const [search, setSearch] = useState('')
-  const [activeTab, setActiveTab] = useState('admitted') // 'admitted' | 'pending'
+  const [activeTab, setActiveTab] = useState('admitted')
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
 
-  const [pending, setPending] = useState([])
   const [admitted, setAdmitted] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -37,11 +34,9 @@ const MDAdmittedList = () => {
       setLoading(true)
       setError(null)
 
-      const [admissionsRes, vitalsRes, billingsRes, receiptsRes, wardsRes] = await Promise.allSettled([
+      const [admissionsRes, vitalsRes, wardsRes] = await Promise.allSettled([
         getAdmissions(),
         getVitals(),
-        getAllBillings({ skipErrorToast: true }),
-        getAllReceipts({ skipErrorToast: true }),
         getAllWards(),
       ])
 
@@ -63,40 +58,14 @@ const MDAdmittedList = () => {
           })()
         : []
 
-      const allBillings = billingsRes.status === 'fulfilled'
-        ? (() => {
-            const raw = billingsRes.value?.data?.data ?? billingsRes.value?.data ?? []
-            return Array.isArray(raw) ? raw : (raw?.billings ?? [])
-          })()
-        : []
-
-      const allReceipts = receiptsRes.status === 'fulfilled'
-        ? (() => {
-            const raw = receiptsRes.value?.data?.data ?? receiptsRes.value?.data ?? []
-            return Array.isArray(raw) ? raw : (raw?.receipts ?? [])
-          })()
-        : []
-
       if (admissionsRes.status === 'rejected') console.error('MDAdmittedList: getAdmissions failed', admissionsRes.reason)
-      const activeAdmissions = allAdmissions.filter(a => a.status !== 'discharged')
-
-      // Resolve missing parent patients for dependants so their Patient ID is always available
-      const missingPatientIds = Array.from(new Set(
-        activeAdmissions
-          .filter(a => a.dependantId && (!a.patient?.hospitalId && !a.dependant?.patient?.hospitalId))
-          .map(a => a.patientId)
-          .filter(Boolean)
-      ))
-      const patientMap = new Map()
-      if (missingPatientIds.length > 0) {
-        const fetched = await Promise.allSettled(missingPatientIds.map(id => getPatientById(id)))
-        fetched.forEach(res => {
-          if (res.status === 'fulfilled') {
-            const p = res.value?.data?.data ?? res.value?.data
-            if (p && (p.id || p._id)) patientMap.set(String(p.id || p._id), p)
-          }
-        })
-      }
+      const activeAdmissions = allAdmissions.filter((admission) => {
+        const bed = String(admission.bedNumber || '').trim().replace(/^bed\s*/i, '')
+        return String(admission.status || '').toLowerCase() === 'active' &&
+          !!admission.confirmedAt &&
+          !!bed &&
+          !bed.toLowerCase().includes('unassigned')
+      })
 
       // Map latest vitals per patient/dependant ID
       const vitalsMap = new Map()
@@ -113,10 +82,10 @@ const MDAdmittedList = () => {
       const buildItem = (admission) => {
         const isDependant = !!admission.dependantId
         const source = isDependant ? admission.dependant : admission.patient
-        const parentPatient = isDependant ? (admission.patient || admission.dependant?.patient || patientMap.get(String(admission.patientId))) : null
+        const parentPatient = isDependant ? (admission.patient || admission.dependant?.patient) : null
         const parentHospitalId = isDependant
-          ? (parentPatient?.hospitalId || admission.patient?.hospitalId || admission.dependant?.patient?.hospitalId || patientMap.get(String(admission.patientId))?.hospitalId)
-          : (source?.hospitalId || admission.patient?.hospitalId || patientMap.get(String(admission.patientId))?.hospitalId)
+          ? (parentPatient?.hospitalId || admission.patient?.hospitalId || admission.dependant?.patient?.hospitalId)
+          : (source?.hospitalId || admission.patient?.hospitalId)
         const displayId = parentHospitalId || '—'
 
         const targetId = admission.dependantId || admission.patientId
@@ -135,73 +104,6 @@ const MDAdmittedList = () => {
           : ''
         const finalBed = isConfirmedByNurse ? cleanBed : ''
 
-        // Resolve linked billing & payment info for admission
-        const admissionIdStr = String(admission._id || admission.id || '')
-        const patientIdStr = String(admission.patientId || '')
-        const dependantIdStr = admission.dependantId ? String(admission.dependantId) : null
-
-        let matchedBills = []
-        if (admission.billId) {
-          const bDirect = allBillings.find(b => String(b.id || b._id) === String(admission.billId))
-          if (bDirect) matchedBills.push(bDirect)
-        }
-        if (matchedBills.length === 0) {
-          const itemMatched = allBillings.filter(b =>
-            Array.isArray(b.itemDetails) && b.itemDetails.some(it => String(it.admissionId || '') === admissionIdStr)
-          )
-          if (itemMatched.length > 0) matchedBills.push(...itemMatched)
-        }
-        if (matchedBills.length === 0 && admission.consultationId) {
-          const consultBills = allBillings.filter(b => {
-            const bPatient = String(b.patientId || b.patient?.id || b.patient?._id || '')
-            const bDep = b.dependantId ? String(b.dependantId) : null
-            const sameSubject = dependantIdStr ? bDep === dependantIdStr : bPatient === patientIdStr
-            return sameSubject && Array.isArray(b.itemDetails) && b.itemDetails.some(it =>
-              it.code === 'admission' || it.code === 'bed' || String(it.admissionId || '') === admissionIdStr
-            )
-          })
-          if (consultBills.length > 0) matchedBills.push(...consultBills)
-        }
-
-        let totalAmount = 0
-        let totalPaid = 0
-        let isCleared = false
-
-        if (matchedBills.length > 0) {
-          matchedBills.forEach(bill => {
-            const billIdStr = String(bill.id || bill._id || '')
-            totalAmount += Number(bill.totalAmount || 0)
-            if (bill.isCleared) isCleared = true
-            const receipts = allReceipts.filter(r => String(r.billingId || '') === billIdStr)
-            totalPaid += receipts.reduce((sum, r) => sum + (Number(r.amountPaid) || 0), 0)
-          })
-        }
-
-        if (totalAmount === 0 && Array.isArray(admission.admissions) && admission.admissions.length > 0) {
-          const estimated = admission.admissions.reduce((sum, it) => sum + (Number(it.amount) || 0), 0)
-          if (estimated > 0 && !admission.isBilled) totalAmount = estimated
-        }
-
-        let status = 'unbilled'
-        if (isCleared || (totalAmount > 0 && totalPaid >= totalAmount) || !!admission.paidAt) {
-          status = 'paid'
-        } else if (totalPaid > 0) {
-          status = 'partial'
-        } else if (totalAmount > 0 || admission.isBilled || (admission.billId && matchedBills.length > 0)) {
-          status = 'unpaid'
-        } else {
-          status = 'unbilled'
-        }
-
-        const outstandingAmount = Math.max(0, totalAmount - totalPaid)
-        const paymentInfo = {
-          status,
-          totalAmount,
-          paidAmount: totalPaid,
-          outstandingAmount,
-          isCleared: status === 'paid',
-        }
-
         return {
           type: isDependant ? 'dependant' : 'patient',
           key: `admission-${admission._id || admission.id}`,
@@ -217,24 +119,11 @@ const MDAdmittedList = () => {
           relationshipType: isDependant ? source?.relationshipType : null,
           parentPatient,
           admission,
-          paymentInfo,
           raw: source,
         }
       }
 
-      // Admissions with an assigned bed are currently admitted; admissions without an assigned bed belong in pending
-      const pendingItems = activeAdmissions.filter(a => {
-        const b = String(a.bedNumber || '').trim().replace(/^bed\s*/i, '')
-        return !a.confirmedAt || !b || b.toLowerCase().includes('unassigned')
-      }).map(buildItem)
-
-      const admittedItems = activeAdmissions.filter(a => {
-        const b = String(a.bedNumber || '').trim().replace(/^bed\s*/i, '')
-        return !!a.confirmedAt && !!b && !b.toLowerCase().includes('unassigned')
-      }).map(buildItem)
-
-      setPending(pendingItems)
-      setAdmitted(admittedItems)
+      setAdmitted(activeAdmissions.map(buildItem))
     } catch (err) {
       console.error('Failed to load admissions', err)
       setError('Failed to load admitted patients directory')
@@ -246,7 +135,7 @@ const MDAdmittedList = () => {
 
   useEffect(() => { loadData() }, [])
 
-  const list = activeTab === 'pending' ? pending : admitted
+  const list = admitted
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -376,17 +265,6 @@ const MDAdmittedList = () => {
                   Admitted ({admitted.length})
                 </button>
                 <button
-                  onClick={() => setActiveTab('pending')}
-                  className={`tab tab-sm sm:tab-md rounded-lg font-medium transition-all ${
-                    activeTab === 'pending'
-                      ? 'tab-active !bg-primary !text-white shadow-xs'
-                      : 'text-base-content/70 hover:text-base-content'
-                  }`}
-                >
-                  <FaClock className="w-3.5 h-3.5 mr-1.5" />
-                  Pending ({pending.length})
-                </button>
-                <button
                   onClick={() => setActiveTab('medication-schedule')}
                   className={`tab tab-sm sm:tab-md rounded-lg font-medium transition-all ${
                     activeTab === 'medication-schedule'
@@ -396,6 +274,17 @@ const MDAdmittedList = () => {
                 >
                   <FaPills className="w-3.5 h-3.5 mr-1.5" />
                   Next Medication Doses
+                </button>
+                <button
+                  onClick={() => setActiveTab('history')}
+                  className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 flex-1 sm:flex-none whitespace-nowrap ${
+                    activeTab === 'history'
+                      ? 'bg-primary text-primary-content shadow-sm'
+                      : 'text-base-content/70 hover:text-base-content'
+                  }`}
+                >
+                  <FaHistory className="w-3.5 h-3.5" />
+                  History
                 </button>
               </div>
 
@@ -413,7 +302,9 @@ const MDAdmittedList = () => {
             </div>
 
             {/* Content Table / Cards */}
-            {activeTab === 'medication-schedule' ? (
+            {activeTab === 'history' ? (
+              <AdmissionHistoryTab userRole="medical-director" />
+            ) : activeTab === 'medication-schedule' ? (
               <MedicationDoseScheduleTab
                 userRole="medical-director"
                 onNavigateToAdmission={(item) => openAdmission(item)}
@@ -422,7 +313,7 @@ const MDAdmittedList = () => {
               <div className="bg-base-100 rounded-2xl p-12 text-center shadow-sm border border-base-200 space-y-3">
                 <FaBed className="w-12 h-12 text-base-content/20 mx-auto" />
                 <h3 className="font-semibold text-base-content text-base">
-                  {search ? 'No patients match your search' : activeTab === 'pending' ? 'No pending admissions' : 'No patients currently admitted'}
+                  {search ? 'No patients match your search' : 'No patients currently admitted'}
                 </h3>
                 <p className="text-xs text-base-content/50 max-w-sm mx-auto">
                   {search ? 'Try adjusting your search terms' : 'Admitted inpatient records will appear here once assigned to a ward.'}
@@ -438,7 +329,7 @@ const MDAdmittedList = () => {
                         <th>Patient</th>
                         <th>Ward & Bed</th>
                         <th>Admitted Date</th>
-                        <th>Billing & Payment</th>
+                        <th>Admission Status</th>
                         <th className="text-right">Action</th>
                       </tr>
                     </thead>
@@ -483,21 +374,15 @@ const MDAdmittedList = () => {
                             </span>
                           </td>
                           
-                          <td>
-                            <PaymentStatusBadge paymentInfo={item.paymentInfo} />
-                          </td>
+                          <td><span className="badge badge-success badge-xs">Admitted</span></td>
                           <td className="text-right">
-                            {activeTab === 'pending' ? (
-                              <span className="text-xs text-base-content/40 italic">Awaiting Bed</span>
-                            ) : (
-                              <button
-                                onClick={() => openAdmission(item)}
-                                className="btn btn-primary btn-xs sm:btn-sm rounded-lg font-medium gap-1.5 shadow-2xs"
-                              >
-                                <FaNotesMedical className="w-3 h-3" />
-                                Review Patient
-                              </button>
-                            )}
+                            <button
+                              onClick={() => openAdmission(item)}
+                              className="btn btn-primary btn-xs sm:btn-sm rounded-lg font-medium gap-1.5 shadow-2xs"
+                            >
+                              <FaNotesMedical className="w-3 h-3" />
+                              Review Patient
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -507,13 +392,9 @@ const MDAdmittedList = () => {
 
                 {/* Mobile Cards */}
                 <div className="grid grid-cols-1 gap-3 md:hidden">
-                  {paginated.map((item) =>
-                    activeTab === 'pending' ? (
-                      <PendingCard key={item.key} item={item} />
-                    ) : (
-                      <AdmittedCard key={item.key} item={item} onOpen={() => openAdmission(item)} />
-                    )
-                  )}
+                  {paginated.map((item) => (
+                    <AdmittedCard key={item.key} item={item} onOpen={() => openAdmission(item)} />
+                  ))}
                 </div>
 
                 {/* Pagination */}
@@ -549,102 +430,6 @@ const MDAdmittedList = () => {
           </div>
         </div>
       </div>
-    </div>
-  )
-}
-
-const PaymentStatusBadge = ({ paymentInfo }) => {
-  if (!paymentInfo) return <span className="badge badge-ghost badge-xs font-semibold text-base-content/60">Unbilled</span>
-  const { status, totalAmount = 0, paidAmount = 0 } = paymentInfo
-
-  if (status === 'paid') {
-    return (
-      <div className="inline-flex items-center gap-1.5">
-        <span className="badge badge-success badge-xs text-white font-semibold gap-1">
-          <FaCheckCircle className="w-2.5 h-2.5" /> Paid
-        </span>
-        {totalAmount > 0 && (
-          <span className="text-[11px] text-base-content/60 font-medium">₦{totalAmount.toLocaleString()}</span>
-        )}
-      </div>
-    )
-  }
-
-  if (status === 'partial') {
-    return (
-      <div className="inline-flex flex-col items-start gap-0.5">
-        <span className="badge badge-warning badge-xs font-semibold gap-1">
-          <FaCoins className="w-2.5 h-2.5" /> Partial
-        </span>
-        <span className="text-[10px] text-warning font-semibold">
-          ₦{paidAmount.toLocaleString()} / ₦{totalAmount.toLocaleString()}
-        </span>
-      </div>
-    )
-  }
-
-  if (status === 'unpaid') {
-    return (
-      <div className="inline-flex items-center gap-1.5">
-        <span className="badge badge-error badge-xs font-semibold gap-1">
-          <FaExclamationTriangle className="w-2.5 h-2.5" /> Unpaid
-        </span>
-        {totalAmount > 0 && (
-          <span className="text-[11px] text-error font-medium">₦{totalAmount.toLocaleString()}</span>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <span className="badge badge-ghost badge-xs font-semibold text-base-content/60 gap-1">
-      <FaClock className="w-2.5 h-2.5" /> Unbilled
-    </span>
-  )
-}
-
-const PendingCard = ({ item }) => {
-  const paymentInfo = item.paymentInfo
-  return (
-    <div className="bg-base-100 rounded-2xl shadow-sm border border-base-200 p-4 space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-bold text-sm text-base-content truncate">{item.name}</p>
-          {item.displayId && item.displayId !== '—' && (
-            <p className="text-[11px] text-base-content/60 font-mono">ID: {item.displayId}</p>
-          )}
-          <p className="text-xs text-base-content/50">
-            {item.relationshipType ? `${item.relationshipType} of ${item.parentPatient?.firstName || 'Principal'}` : 'Principal Patient'}
-          </p>
-        </div>
-        {paymentInfo?.status === 'paid' && (
-          <span className="badge badge-success badge-xs text-white font-semibold gap-1 shrink-0">
-            <FaCheckCircle className="w-2.5 h-2.5" /> Paid
-          </span>
-        )}
-        {paymentInfo?.status === 'partial' && (
-          <span className="badge badge-warning badge-xs font-semibold gap-1 shrink-0">
-            <FaCoins className="w-2.5 h-2.5" /> Partial
-          </span>
-        )}
-        {paymentInfo?.status === 'unpaid' && (
-          <span className="badge badge-error badge-xs font-semibold gap-1 shrink-0">
-            <FaExclamationTriangle className="w-2.5 h-2.5" /> Unpaid
-          </span>
-        )}
-        {paymentInfo?.status === 'unbilled' && (
-          <span className="badge badge-ghost badge-xs font-semibold text-base-content/60 gap-1 shrink-0">
-            <FaClock className="w-2.5 h-2.5" /> Unbilled
-          </span>
-        )}
-      </div>
-      <div className="text-xs text-base-content/70 space-y-1">
-        <p><span className="font-semibold text-base-content">Ward:</span> {item.ward}</p>
-        {item.bedNumber && <p><span className="font-semibold text-base-content">Bed:</span> {item.bedNumber}</p>}
-      </div>
-      <p className="text-xs text-base-content/40 italic text-center pt-1 border-t border-base-200">
-        Awaiting nurse confirmation & bed assignment
-      </p>
     </div>
   )
 }

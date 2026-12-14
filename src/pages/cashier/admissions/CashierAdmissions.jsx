@@ -6,6 +6,8 @@ import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI'
 import { getAllWards } from '@/services/api/wardAPI'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
+import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab'
+import AdmissionListTabs from '@/components/admitted/AdmissionListTabs'
 import toast from 'react-hot-toast'
 import { FaBed, FaSearch, FaCoins, FaCheckCircle, FaExclamationTriangle, FaClock, FaReceipt } from 'react-icons/fa'
 import KolakLoader from '@/components/common/KolakLoader'
@@ -13,6 +15,7 @@ import KolakLoader from '@/components/common/KolakLoader'
 const CashierAdmissions = () => {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
+  const [activeTab, setActiveTab] = useState('current')
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
 
@@ -343,6 +346,18 @@ const CashierAdmissions = () => {
           </div>
         </div>
 
+        <AdmissionListTabs
+          selectedTab={activeTab}
+          onSelect={setActiveTab}
+          currentKey="current"
+          currentLabel="Current / Pending"
+          currentCount={admitted.length}
+        />
+
+        {activeTab === 'history' ? (
+          <AdmissionHistoryTab userRole="cashier" />
+        ) : (
+          <>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-base-100 p-2.5 sm:p-3 rounded-2xl border border-base-200 shadow-sm min-w-0">
           <div className="inline-flex items-center p-2 rounded-xl text-sm font-semibold text-base-content">
             Total Admitted: {admitted.length}
@@ -497,6 +512,8 @@ const CashierAdmissions = () => {
                 : 'There are currently no active admitted patients.'}
             </p>
           </div>
+        )}
+          </>
         )}
       </section>
     </CashierLayout>
