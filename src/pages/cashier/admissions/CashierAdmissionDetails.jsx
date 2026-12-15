@@ -9,6 +9,7 @@ import apiClient from '@/services/api/apiClient';
 import admissionApi from '@/services/api/admissionApi';
 import { getBillingsByAdmissionId, getAllReceipts, createReceipt } from '@/services/api/billingAPI';
 import { getInvestigationByPatientId } from '@/services/api/investigationRequestAPI';
+import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import { ReceiptModal, AdjustDiscountModal } from '@/components/modals';
 import { formatNigeriaDate, formatNigeriaTime, formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
@@ -17,6 +18,8 @@ import KolakLoader from '@/components/common/KolakLoader';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
+import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
+import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
 
 const hasPlacementReview = (admission) => {
   const bedNumber = String(admission?.placementBedNumber || admission?.bedNumber || '').trim()
@@ -112,9 +115,10 @@ const CashierAdmissionDetails = () => {
         let unbilledIvs = [];
         let unbilledTreatments = [];
 
-        const [labsResult, chargesResult] = await Promise.allSettled([
+        const [labsResult, chargesResult, prescriptionsResult] = await Promise.allSettled([
           getInvestigationByPatientId(admData.patientId),
           getServiceCharges(),
+          getPrescriptionByPatientId(admData.patientId),
         ]);
         if (labsResult.status === 'rejected') throw labsResult.reason;
         if (chargesResult.status === 'rejected') throw chargesResult.reason;
@@ -123,6 +127,13 @@ const CashierAdmissionDetails = () => {
         const rawLabs = Array.isArray(labsRes?.data ?? labsRes) ? (labsRes?.data ?? labsRes) : [];
         const rawCharges = chargesRes?.data?.data ?? chargesRes?.data ?? chargesRes;
         const serviceCharges = Array.isArray(rawCharges) ? rawCharges : rawCharges?.data || [];
+        const rawPrescriptions = prescriptionsResult.status === 'fulfilled'
+          ? prescriptionsResult.value?.data?.data ?? prescriptionsResult.value?.data ?? prescriptionsResult.value ?? []
+          : [];
+        const prescriptions = Array.isArray(rawPrescriptions) ? rawPrescriptions : [];
+        if (prescriptionsResult.status === 'rejected') {
+          console.error('CashierAdmissionDetails: failed to load prescription availability', prescriptionsResult.reason);
+        }
         const findCharge = (name, chargeId) => {
           if (chargeId) {
             const matchingCharge = serviceCharges.find(charge => String(charge.id || charge._id) === String(chargeId));
@@ -211,7 +222,10 @@ const CashierAdmissionDetails = () => {
           });
         });
 
-        setLedgerItems([...masterBillItems]);
+        setLedgerItems(masterBillItems.map((item) => ({
+          ...item,
+          ...getPrescriptionAvailabilityForBillingItem(item, prescriptions),
+        })));
         setUnbilledGroups({
           labs: unbilledLabs,
           ivs: unbilledIvs,
@@ -633,7 +647,15 @@ const CashierAdmissionDetails = () => {
                               <tbody>
                                 {bill.itemDetails.map((item, idx) => (
                                   <tr key={idx}>
-                                    <td>{item.description}</td>
+                                    <td>
+                                      <p>{item.description}</p>
+                                      {item.prescriptionId && (
+                                        <MedicationAvailabilityBadge
+                                          availability={item.availability}
+                                          pharmacistVerified={item.pharmacistVerified}
+                                        />
+                                      )}
+                                    </td>
                                     <td><span className="badge badge-xs badge-outline">{item.category || 'N/A'}</span></td>
                                     <td className="text-xs text-base-content/70">
                                       {item.createdAt ? formatNigeriaDateTime(item.createdAt) : (bill.pseudo ? 'Unbilled' : formatNigeriaDateTime(bill.createdAt))}

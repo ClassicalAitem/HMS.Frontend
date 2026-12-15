@@ -17,6 +17,8 @@ import { getConsultations } from '@/services/api/consultationAPI';
 import { getAnteNatalRecordByPatientId, unwrapAnteNatalRecords } from '@/services/api/anteNatalAPI';
 import { ReceiptModal, AdjustDiscountModal, ConsultationDetailModal, AntenatalDetailModal } from '@/components/modals';
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
+import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
+import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
 import SendPatientModal from '@/components/modals/SendPatientModal';
 import { formatNigeriaDate, formatNigeriaTime, formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
@@ -924,10 +926,19 @@ const CashierPatientDetails = () => {
                                         .join(' • ');
                                     }
                                   }
+                                  const availability = item.prescriptionId
+                                    ? getPrescriptionAvailabilityForBillingItem(item, surgeryPrescriptions)
+                                    : null;
                                   return (
                                   <tr key={index} className="border-b border-base-300 hover:bg-base-100">
                                     <td className="px-4 py-3">
                                       <div>{item.description}</div>
+                                      {availability && (
+                                        <MedicationAvailabilityBadge
+                                          availability={availability.availability}
+                                          pharmacistVerified={availability.pharmacistVerified}
+                                        />
+                                      )}
                                       {regimenText && (
                                         <div className="text-xs text-base-content/60 mt-0.5">
                                           {regimenText}

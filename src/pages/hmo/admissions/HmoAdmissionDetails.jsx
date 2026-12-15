@@ -40,6 +40,8 @@ import {
 import { getLabResults } from '@/services/api/labResultsAPI';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { AppointmentDetailsModal, ConsultationDetailModal } from '@/components/modals';
+import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
+import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
 
 
 // Detect injection-route medications defensively across possible field names,
@@ -146,7 +148,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
     const loadAll = async () => {
       setLoading(true);
       try {
-        const [patientRes, billingsRes, vitalsRes, labRes, hmosRes] = await Promise.allSettled([
+        const [patientRes, billingsRes, vitalsRes, labRes, hmosRes, prescriptionsRes] = await Promise.allSettled([
           snapshot
             ? Promise.resolve({ data: snapshot })
             : getPatientById(patientId),
@@ -154,6 +156,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
           getVitalsByPatient(patientId),
           getLabResults({ patientId }),
           apiClient.get(`/hmo`, { params: { patientId } }),
+          getPrescriptionByPatientId(patientId),
         ]);
 
         const hmoRaw = hmosRes.status === 'fulfilled' ? (hmosRes.value?.data?.data ?? hmosRes.value?.data ?? []) : [];
@@ -183,13 +186,26 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
           const raw =
             billingsRes.value?.data?.data ?? billingsRes.value?.data ?? [];
           const list = Array.isArray(raw) ? raw : [];
+          const rawPrescriptions = prescriptionsRes.status === 'fulfilled'
+            ? prescriptionsRes.value?.data?.data ?? prescriptionsRes.value?.data ?? prescriptionsRes.value ?? []
+            : [];
+          const prescriptions = Array.isArray(rawPrescriptions) ? rawPrescriptions : [];
+          if (prescriptionsRes.status === 'rejected') {
+            console.error('HmoAdmissionDetails: failed to load prescription availability', prescriptionsRes.reason);
+          }
 
           const relevantBills = list.filter((bill) => {
             const matchesSubject = isViewingDependant
               ? bill.dependantId === dependantId
               : !bill.dependantId;
             return matchesSubject;
-          });
+          }).map((bill) => ({
+            ...bill,
+            itemDetails: (bill.itemDetails || []).map((item) => ({
+              ...item,
+              ...getPrescriptionAvailabilityForBillingItem(item, prescriptions),
+            })),
+          }));
           setRawBillings(relevantBills);
 
           const pendingBillings = relevantBills
@@ -785,6 +801,12 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
                                   <p className="font-medium">
                                     {item.description}
                                   </p>
+                                  {item.prescriptionId && (
+                                    <MedicationAvailabilityBadge
+                                      availability={item.availability}
+                                      pharmacistVerified={item.pharmacistVerified}
+                                    />
+                                  )}
                                   {(() => {
                                     const d = itemDecisions[bill.id]?.[idx];
                                     if (d?.status === 'approved')
