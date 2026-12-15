@@ -13,6 +13,7 @@ import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import { getAllWards } from '@/services/api/wardAPI';
 import { ReceiptModal, AdjustDiscountModal } from '@/components/modals';
+import SendPatientModal from '@/components/modals/SendPatientModal';
 import { formatNigeriaDate, formatNigeriaTime, formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
 import KolakLoader from '@/components/common/KolakLoader';
@@ -538,6 +539,27 @@ const CashierAdmissionDetails = () => {
             Admission Ledger
           </h2>
           <div className="flex flex-wrap gap-2">
+            {admission?.patientId && (
+              <SendPatientModal
+                patientId={admission.patientId}
+                patient={currentPatient || admission.patient}
+                defaultDependantId={admission.dependantId || null}
+                defaultDependantLabel={summarySubject.fullName}
+                lockSubject
+                buttonLabel="Send Patient"
+                onUpdated={() => navigate('/cashier/admissions')}
+                allowedRoles={[
+                  'nurse',
+                  'doctor',
+                  'medical-director',
+                  'pharmacist',
+                  'medical-laboratory',
+                  'labtechnician',
+                  'hmo',
+                  'sonographer',
+                ]}
+              />
+            )}
             {admission?.patientId && (
               <button
                 className="btn btn-ghost btn-sm"
