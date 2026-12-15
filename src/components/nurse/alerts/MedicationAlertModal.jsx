@@ -58,7 +58,8 @@ const MedicationAlertModal = ({
         prescriptionId: alert.prescriptionId,
         medicationId: alert.medicationId,
         medicationIndex: alert.medicationIndex,
-        doseGiven: 1,
+        dispenseSlotId: alert.dispenseSlotId,
+        doseGiven: Number(alert.dispensedDose) || 1,
         notes: `Administered via Inpatient Alert Modal (${alert.slotName || alert.scheduledTime})${
           quickAdminNotes.trim() ? ` - ${quickAdminNotes.trim()}` : ''
         }`,
@@ -202,7 +203,11 @@ const MedicationAlertModal = ({
 
                   {/* Scheduled Time Badge */}
                   <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
-                    {isDueNow ? (
+                    {!alert.dispenseSlotId ? (
+                      <span className="badge badge-ghost badge-sm sm:badge-md font-semibold py-2 sm:py-2.5 px-2.5">
+                        Awaiting pharmacy issue
+                      </span>
+                    ) : isDueNow ? (
                       <span className="badge badge-error badge-sm sm:badge-md font-bold text-white shadow-xs gap-1 py-2 sm:py-2.5 px-2.5">
                         <FaClock className="w-3 h-3" />
                         {alert.minutesUntilDue < 0
@@ -306,7 +311,7 @@ const MedicationAlertModal = ({
                         type="button"
                         onClick={() => handleConfirmAdminister(alert)}
                         className="btn btn-xs sm:btn-sm btn-primary rounded-lg font-semibold gap-1.5"
-                        disabled={administeringId === alert.alertId}
+                        disabled={administeringId === alert.alertId || !alert.dispenseSlotId}
                       >
                         {administeringId === alert.alertId ? (
                           <>
@@ -335,14 +340,14 @@ const MedicationAlertModal = ({
                       <span>View Inpatient Record</span>
                     </button>
 
-                    <button
+                    {alert.dispenseSlotId && <button
                       type="button"
                       onClick={() => setActiveAdministerAlert(alert)}
                       className="btn btn-xs sm:btn-sm btn-primary rounded-xl gap-1.5 font-bold shadow-xs text-white"
                     >
                       <FaCheckCircle className="w-3.5 h-3.5" />
                       <span>Administer Now</span>
-                    </button>
+                    </button>}
                   </div>
                 )}
               </div>

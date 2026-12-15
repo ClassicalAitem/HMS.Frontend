@@ -14,36 +14,84 @@ import {
   updateAdmissionCharges,
 } from '@/services/api/admissionApi';
 
-const createAdmissionSchema = (requireClinicalInstructions, requireCoverageDays, requireServiceChargeId, requireBillingDays) => yup.object({
-  reason: yup.string().optional(),
-  admissions: yup.array().of(
-    yup.object({
-      name: yup.string().required('Item is required'),
-      serviceChargeId: requireServiceChargeId
-        ? yup.string().required('Select an admission tariff')
-        : yup.string().optional(),
-      coverageDays: requireCoverageDays
-        ? yup
-          .number()
-          .typeError('Days to use must be a number')
-          .integer('Days to use must be a whole number')
-          .min(1, 'Use each item for at least one day')
-          .required('Days to use are required')
-        : yup.number().optional(),
-      clinicalInstructions: requireClinicalInstructions
-        ? yup.string().trim().required('Document what the patient needs for this item')
-        : yup.string().trim().optional(),
-      billingDays: requireBillingDays
-        ? yup
-          .number()
-          .typeError('Days to bill must be a number')
-          .integer('Days to bill must be a whole number')
-          .min(1, 'Bill each item for at least one day')
-          .required('Days to bill are required')
-        : yup.number().optional(),
-    })
-  ).min(1, 'At least one item is required'),
+const createAdmissionSchema = (
+  requireClinicalInstructions,
+  requireCoverageDays,
+  requireServiceChargeId,
+  requireBillingDays,
+  requireAdmissionItems,
+  requireReason
+) => yup.object({
+  reason: requireReason
+    ? yup.string().trim().required('Enter what the patient is being admitted for')
+    : yup.string().optional(),
+  admissions: requireAdmissionItems
+    ? yup.array().of(
+        yup.object({
+          name: yup.string().required('Item is required'),
+          serviceChargeId: requireServiceChargeId
+            ? yup.string().required('Select an admission tariff')
+            : yup.string().optional(),
+          coverageDays: requireCoverageDays
+            ? yup
+              .number()
+              .typeError('Days to use must be a number')
+              .integer('Days to use must be a whole number')
+              .min(1, 'Use each item for at least one day')
+              .required('Days to use are required')
+            : yup.number().optional(),
+          clinicalInstructions: requireClinicalInstructions
+            ? yup.string().trim().required('Document what the patient needs for this item')
+            : yup.string().trim().optional(),
+          billingDays: requireBillingDays
+            ? yup
+              .number()
+              .typeError('Days to bill must be a number')
+              .integer('Days to bill must be a whole number')
+              .min(1, 'Bill each item for at least one day')
+              .required('Days to bill are required')
+            : yup.number().optional(),
+        })
+      ).min(1, 'At least one item is required')
+    : yup.array().optional(),
 });
+
+const hasContent = (value) =>
+  value !== null && value !== undefined && String(value).trim() !== '';
+
+const AntenatalSummarySection = ({ title, records = [] }) => {
+  const rows = Array.isArray(records) ? records : records ? [records] : [];
+  const entries = rows.flatMap((record) =>
+    Object.entries(record || {}).filter(([key, value]) =>
+      key !== '_id' &&
+      key !== 'id' &&
+      key !== '__v' &&
+      hasContent(value)
+    )
+  );
+
+  if (!entries.length) return null;
+
+  return (
+    <section className="rounded-xl border border-base-300 p-4">
+      <h4 className="mb-3 text-sm font-bold">{title}</h4>
+      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+        {entries.map(([key, value], index) => (
+          <div key={`${key}-${index}`}>
+            <dt className="text-xs capitalize text-base-content/50">{key.replace(/([A-Z])/g, ' $1')}</dt>
+            <dd className="whitespace-pre-wrap font-medium text-base-content/80">
+              {Array.isArray(value)
+                ? value.map((item) => typeof item === 'object' ? JSON.stringify(item) : item).join(', ')
+                : typeof value === 'object'
+                  ? JSON.stringify(value)
+                  : String(value)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+};
 
 const AdmissionModal = ({
   isOpen,
@@ -56,8 +104,17 @@ const AdmissionModal = ({
   onAdmissionCreated,
   requireClinicalInstructions = true,
   cashierMode = false,
+  antenatalRecord,
+  antenatalPrescriptions = [],
+  antenatalInvestigations = [],
+  loadingAntenatalOrders = false,
 }) => {
   const isEdit = !!admission;
+  const isAntenatalConfirmation = Boolean(antenatalId && !cashierMode && !isEdit);
+  const antenatalReason = [
+    antenatalRecord?.diagnosis || antenatalRecord?.complaints?.[0]?.diagnosis,
+    antenatalRecord?.complaint || antenatalRecord?.complaints?.[0]?.complaint,
+  ].filter(Boolean).join(' — ');
 
   const [isLoading, setIsLoading] = useState(false);
   const [serviceCharges, setServiceCharges] = useState([]);
@@ -73,8 +130,15 @@ const AdmissionModal = ({
 
   const itemWrapperRef = useRef(null);
   const validationSchema = useMemo(
-    () => createAdmissionSchema(requireClinicalInstructions && !cashierMode, !cashierMode, cashierMode, cashierMode),
-    [requireClinicalInstructions, cashierMode]
+    () => createAdmissionSchema(
+      requireClinicalInstructions && !cashierMode,
+      !cashierMode && !isAntenatalConfirmation,
+      cashierMode,
+      cashierMode,
+      !isAntenatalConfirmation,
+      isAntenatalConfirmation
+    ),
+    [requireClinicalInstructions, cashierMode, isAntenatalConfirmation]
   );
 
   const {
@@ -172,8 +236,8 @@ const AdmissionModal = ({
       }
     };
 
-    if (isOpen) loadCharges();
-  }, [isOpen]);
+    if (isOpen && !isAntenatalConfirmation) loadCharges();
+  }, [isOpen, isAntenatalConfirmation]);
 
   useEffect(() => {
     if (!isOpen || !cashierMode) return undefined;
@@ -245,11 +309,11 @@ const AdmissionModal = ({
       });
     } else if (isOpen) {
       reset({
-        reason: '',
+        reason: isAntenatalConfirmation ? antenatalReason : '',
         admissions: [{ name: '', amount: 0, coverageDays: 1, billingDays: 1, clinicalInstructions: '' }],
       });
     }
-  }, [admission, cashierMode, isOpen, replace, reset]);
+  }, [admission, antenatalReason, cashierMode, isAntenatalConfirmation, isOpen, replace, reset]);
 
   // close dropdown on outside click
   useEffect(() => {
@@ -275,7 +339,7 @@ const AdmissionModal = ({
     setIsLoading(true);
 
     try {
-      const normalizedAdmissions = data.admissions.map((item) => ({
+      const normalizedAdmissions = (isAntenatalConfirmation ? [] : data.admissions).map((item) => ({
         name: item.name,
         amount: Number(item.amount) || 0,
         ...(item.serviceChargeId && { serviceChargeId: item.serviceChargeId }),
@@ -313,7 +377,7 @@ const AdmissionModal = ({
         toast.success('Admission updated successfully');
       } else if (antenatalId) {
         result = await createAdmission({ ...payload, status: 'active' }, antenatalId, 'antenatal');
-        toast.success('Patient admitted successfully');
+        toast.success('Antenatal admission request submitted for nurse placement review');
       } else {
         result = await createAdmission({ ...payload, status: 'active' }, consultationId, 'consultation');
         toast.success('Patient admitted successfully');
@@ -363,11 +427,19 @@ const AdmissionModal = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-xl font-bold">
-                {cashierMode ? 'Add Admission Charges' : isEdit ? 'Edit Admission Plan' : 'Create Admission Plan'}
+                {cashierMode
+                  ? 'Add Admission Charges'
+                  : isEdit
+                    ? 'Edit Admission Plan'
+                    : isAntenatalConfirmation
+                      ? 'Confirm Antenatal Admission'
+                      : 'Create Admission Plan'}
               </h2>
               {!cashierMode && (
                 <p className="text-sm text-base-content/60">
-                  Add admission services, patient-specific items, and instructions.
+                  {isAntenatalConfirmation
+                    ? 'Review the selected antenatal visit and linked orders before submitting the admission request.'
+                    : 'Add admission services, patient-specific items, and instructions.'}
                 </p>
               )}
             </div>
@@ -392,10 +464,82 @@ const AdmissionModal = ({
                 id="admission-reason"
                 {...register('reason')}
                 className="textarea textarea-bordered w-full min-h-24"
-                placeholder="Document the reason for admission and initial diagnosis"
+                placeholder="Document the reason for admission"
                 rows={3}
               />
+              {errors.reason && <span className="mt-1 block text-xs text-error">{errors.reason.message}</span>}
             </section>}
+
+            {isAntenatalConfirmation && (
+              <section className="space-y-4 rounded-2xl border border-secondary/30 bg-secondary/5 p-4 sm:p-5">
+                <div>
+                  <h3 className="font-semibold">Antenatal information for admission review</h3>
+                  <p className="mt-1 text-xs text-base-content/60">
+                    This selected antenatal visit and its orders will be linked to the admission for the care team and cashier.
+                  </p>
+                </div>
+                <AntenatalSummarySection
+                  title="Present pregnancy"
+                  records={antenatalRecord?.presentPregnancyHistories || []}
+                />
+                <AntenatalSummarySection title="Complaints and diagnosis" records={[
+                  ...(antenatalRecord?.complaints || []),
+                  ...(antenatalRecord?.complaint || antenatalRecord?.diagnosis
+                    ? [{ complaint: antenatalRecord.complaint, complaintHistory: antenatalRecord.complaintHistory, diagnosis: antenatalRecord.diagnosis }]
+                    : []),
+                ]} />
+                <AntenatalSummarySection title="Medical history" records={antenatalRecord?.medicalHistories || []} />
+                <AntenatalSummarySection title="Family history" records={antenatalRecord?.familyHistories || []} />
+                <AntenatalSummarySection title="Obstetric history" records={antenatalRecord?.obstetricHistories || []} />
+                <AntenatalSummarySection title="Routine tests" records={antenatalRecord?.routineTest || []} />
+                <AntenatalSummarySection title="Antenatal examinations" records={antenatalRecord?.anteNatalExamination || []} />
+
+                <section className="rounded-xl border border-base-300 p-4">
+                  <h4 className="mb-3 text-sm font-bold">Linked prescriptions</h4>
+                  {loadingAntenatalOrders ? (
+                    <p className="text-sm text-base-content/60">Loading antenatal orders...</p>
+                  ) : antenatalPrescriptions.length ? (
+                    <ul className="space-y-2 text-sm">
+                      {antenatalPrescriptions.flatMap((prescription, prescriptionIndex) =>
+                        (prescription.medications || []).map((medication, medicationIndex) => (
+                          <li key={`${prescription._id || prescriptionIndex}-${medicationIndex}`} className="rounded-lg bg-base-200/50 p-3">
+                            <span className="font-semibold">{medication.drugName || 'Medication'}</span>
+                            <span className="ml-2 text-base-content/70">
+                              {[medication.dosage, medication.frequency, medication.duration, medication.instructions]
+                                .filter(Boolean).join(' · ') || 'No regimen details'}
+                            </span>
+                          </li>
+                        ))
+                      )}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-base-content/60">No prescriptions are linked to this antenatal visit.</p>
+                  )}
+                </section>
+
+                <section className="rounded-xl border border-base-300 p-4">
+                  <h4 className="mb-3 text-sm font-bold">Linked laboratory and scan orders</h4>
+                  {loadingAntenatalOrders ? (
+                    <p className="text-sm text-base-content/60">Loading antenatal orders...</p>
+                  ) : antenatalInvestigations.length ? (
+                    <ul className="space-y-2 text-sm">
+                      {antenatalInvestigations.map((investigation, index) => (
+                        <li key={investigation._id || investigation.id || index} className="rounded-lg bg-base-200/50 p-3">
+                          <span className="font-semibold capitalize">{investigation.type || 'Investigation'}</span>
+                          <span className="ml-2 text-base-content/70">
+                            {(investigation.tests || []).map((test) =>
+                              typeof test === 'string' ? test : test?.name || test?.code
+                            ).filter(Boolean).join(', ') || investigation.name || 'Order details unavailable'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-base-content/60">No laboratory or scan orders are linked to this antenatal visit.</p>
+                  )}
+                </section>
+              </section>
+            )}
 
             {cashierMode && (
               <section className="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5 shadow-sm">
@@ -459,7 +603,7 @@ const AdmissionModal = ({
               </section>
             )}
 
-            <section className="space-y-4">
+            {!isAntenatalConfirmation && <section className="space-y-4">
               <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                   <h3 className="text-lg font-bold">
@@ -684,7 +828,7 @@ const AdmissionModal = ({
               </div>
 
             </div>
-            </section>
+            </section>}
           </form>
         </div>
 
@@ -704,7 +848,9 @@ const AdmissionModal = ({
               ? 'Saving...'
               : cashierMode
                 ? 'Save Admission Charges'
-                : isEdit
+                : isAntenatalConfirmation
+                  ? 'Confirm Admission'
+                  : isEdit
                   ? 'Update Admission'
                   : 'Admit Patient'}
           </button>

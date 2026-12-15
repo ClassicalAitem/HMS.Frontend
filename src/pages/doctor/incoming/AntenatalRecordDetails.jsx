@@ -1645,6 +1645,10 @@ const handleOrderCreated = () => {
         patientId={patientId}
         dependantId={selectedRecord?.dependantId || selectedRecord?.dependant?._id || selectedRecord?.dependant?.id}
         antenatalId={getAntenatalRecordId(selectedRecord)}
+        antenatalRecord={selectedRecord}
+        antenatalPrescriptions={prescriptions}
+        antenatalInvestigations={labRequests}
+        loadingAntenatalOrders={loadingTreatmentData}
       />
       <LabResultDetailsModal
         isOpen={isLabResultModalOpen}

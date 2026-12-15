@@ -89,6 +89,7 @@ const LabAdmittedPatientDetails = () => {
   const dependantId = location.state?.dependantId;
   const admission = location.state?.admission;
   const admissionConsultationId = admission?.consultationId || admission?.consultation?.id || admission?.consultation;
+  const admissionAntenatalId = admission?.antenatalId || admission?.antenatalRecord?.id || admission?.antenatalRecord?._id;
   const currentAdmissionId = getId(admission?._id || admission?.id || location.state?.admissionId);
   const [patient, setPatient] = useState(null);
   const [dependant, setDependant] = useState(null);
@@ -154,11 +155,14 @@ const LabAdmittedPatientDetails = () => {
             const requestPatientId = getId(request.patientId || request.patient);
             const reqConsultationId = getId(request.consultationId || request.consultation);
             const reqAdmissionId = getId(request.admissionId || request.admission);
+            const reqAntenatalId = getId(request.antenatalId);
 
-            if (currentAdmissionId && reqAdmissionId && reqAdmissionId === currentAdmissionId) {
-              // Tied to this admission, keep it
-            } else if (admissionConsultationId && reqConsultationId && reqConsultationId !== getId(admissionConsultationId)) {
-              return false;
+            if (currentAdmissionId && (admissionConsultationId || admissionAntenatalId)) {
+              const matchesAdmission =
+                reqAdmissionId === currentAdmissionId ||
+                (admissionConsultationId && reqConsultationId === getId(admissionConsultationId)) ||
+                (admissionAntenatalId && reqAntenatalId === getId(admissionAntenatalId));
+              if (!matchesAdmission) return false;
             }
 
             const matchesSubject = dependantId
@@ -197,7 +201,7 @@ const LabAdmittedPatientDetails = () => {
     return () => {
       active = false;
     };
-  }, [admissionConsultationId, currentAdmissionId, dependantId, patientId]);
+  }, [admissionAntenatalId, admissionConsultationId, currentAdmissionId, dependantId, patientId]);
 
   const subject = dependant || patient;
   const fullName = subject?.fullName || `${subject?.firstName || ''} ${subject?.lastName || ''}`.trim() || 'Patient';

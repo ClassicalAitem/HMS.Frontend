@@ -520,19 +520,27 @@ const CashierPatientDetails = () => {
       );
 
       setIsReceiptModalOpen(false);
-      try {
-        const receiptsRes = await getAllReceiptByPatientId(patientId);
-        const receiptsData = receiptsRes?.data?.data || receiptsRes?.data || [];
-        setReceipts(filterSubjectRecords(Array.isArray(receiptsData) ? receiptsData : []));
-
-        const billingsRes = await getAllBillings({ patientId });
-        const billingsData = billingsRes?.data?.data || billingsRes?.data || [];
-        setBillings(filterSubjectRecords(Array.isArray(billingsData) ? billingsData : []));
-      } catch (refreshError) {
-        console.error('Error refreshing data:', refreshError);
-      }
+      await refreshPaymentData();
     } catch (error) {
       console.error('Error submitting receipt:', error);
+    }
+  };
+
+  const refreshPaymentData = async () => {
+    try {
+      const receiptsRes = await getAllReceiptByPatientId(patientId);
+      const receiptsData = receiptsRes?.data?.data || receiptsRes?.data || [];
+      setReceipts(filterSubjectRecords(Array.isArray(receiptsData) ? receiptsData : []));
+
+      const billingsRes = await getAllBillings({ patientId });
+      const billingsData = billingsRes?.data?.data || billingsRes?.data || [];
+      setBillings(filterSubjectRecords(Array.isArray(billingsData) ? billingsData : []));
+
+      const creditData = await getPatientCredits(patientId);
+      setPatientCredits(Array.isArray(creditData?.entries) ? creditData.entries : []);
+      setTotalCredit(Number(creditData?.totalCredit) || 0);
+    } catch (refreshError) {
+      console.error('Error refreshing data:', refreshError);
     }
   };
 
@@ -732,6 +740,7 @@ const CashierPatientDetails = () => {
           dependantId={dependantId}
           billings={billings}
           onBillGenerated={fetchBillings}
+          excludeAdmissionItems
         />
 
         {/* Outstanding Bills */}
@@ -1416,6 +1425,7 @@ const CashierPatientDetails = () => {
           billing={selectedBilling}
           patientId={patientId}
           onSubmit={handleReceiptSubmit}
+          onCreditApplied={refreshPaymentData}
         />
 
         {/* Adjust Discount Modal */}

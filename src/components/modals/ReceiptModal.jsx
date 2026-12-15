@@ -3,8 +3,9 @@ import { FaTimes } from 'react-icons/fa';
 import { toast } from 'react-hot-toast';
 import { useAppSelector } from '../../store/hooks';
 import { getDiscountDisplay } from '@/utils/discountUtils';
+import { applyPatientCreditToBill, getPatientCredits } from '@/services/api/patientCreditAPI';
 
-const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, onSubmit }) => {
+const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, onSubmit, onCreditApplied }) => {
   const activeBilling = billing || bill;
   const user = useAppSelector((state) => state.auth.user);
   const userFullName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '';
@@ -20,16 +21,25 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
   });
 
   const [selectedItems, setSelectedItems] = useState([]);
-  const [applyDiscount, setApplyDiscount] = useState(true);
+  // A discount on the bill was approved by the Medical Director / Super Admin; the cashier cannot switch it off.
+  const applyDiscount = Number(activeBilling?.discountAmount) > 0;
+  const [excessHandling, setExcessHandling] = useState('credit');
+  const [creditBalance, setCreditBalance] = useState(0);
+  const [applyingCredit, setApplyingCredit] = useState(false);
+  const canHoldCredit = Boolean(activeBilling?.patientId || (!activeBilling?.opdPatientId && patientId));
 
-  // When modal opens, default discount to ON if activeBilling has discountAmount > 0
   useEffect(() => {
-    if (isOpen && activeBilling) {
-      setApplyDiscount(Number(activeBilling.discountAmount) > 0);
-    } else if (!isOpen) {
-      setApplyDiscount(false);
+    let active = true;
+    setExcessHandling(canHoldCredit ? 'credit' : 'change');
+    if (isOpen && canHoldCredit && (activeBilling?.patientId || patientId)) {
+      getPatientCredits(activeBilling?.patientId || patientId)
+        .then((data) => { if (active) setCreditBalance(Number(data?.totalCredit) || 0); })
+        .catch(() => { if (active) setCreditBalance(0); });
+    } else {
+      setCreditBalance(0);
     }
-  }, [isOpen, activeBilling]);
+    return () => { active = false; };
+  }, [isOpen, activeBilling?.id, activeBilling?.patientId, patientId, canHoldCredit]);
 
   // Initialize selected items (unpaid items)
   useEffect(() => {
@@ -51,14 +61,20 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
       const discountVal = (applyDiscount && Number(activeBilling.discountAmount) > 0)
         ? Number(activeBilling.discountAmount)
         : 0;
-      const netAmount = Math.max(0, grossTotal - discountVal);
+      const outstanding = activeBilling.outstandingBill !== undefined && activeBilling.outstandingBill !== null
+        ? Math.max(0, Number(activeBilling.outstandingBill))
+        : Infinity;
+      const netAmount = Math.min(Math.max(0, grossTotal - discountVal), outstanding);
       setFormData(prev => ({ ...prev, amountPaid: netAmount.toString() }));
     } else if ((!activeBilling?.itemDetails || activeBilling.itemDetails.length === 0) && isOpen && activeBilling) {
       const grossTotal = Number(activeBilling.totalAmount || activeBilling.subtotalAmount || 0);
       const discountVal = (applyDiscount && Number(activeBilling.discountAmount) > 0)
         ? Number(activeBilling.discountAmount)
         : 0;
-      const netAmount = Math.max(0, grossTotal - discountVal);
+      const outstanding = activeBilling.outstandingBill !== undefined && activeBilling.outstandingBill !== null
+        ? Math.max(0, Number(activeBilling.outstandingBill))
+        : Infinity;
+      const netAmount = Math.min(Math.max(0, grossTotal - discountVal), outstanding);
       setFormData(prev => ({ ...prev, amountPaid: netAmount.toString() }));
     } else if (selectedItems.length === 0 && isOpen && activeBilling) {
       setFormData(prev => ({ ...prev, amountPaid: '' }));
@@ -88,12 +104,10 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
     onSubmit({
       ...formData,
       paidItemIndices: selectedItems,
-      applyDiscount,
-      discountAmount: applyDiscount ? Number(activeBilling?.discountAmount || 0) : 0,
+      excessHandling,
     });
     onClose();
     // Reset form
-    setApplyDiscount(false);
     setFormData({
       amountPaid: '',
       paymentMethod: 'Select payment method',
@@ -108,7 +122,6 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
   const handleCancel = () => {
     onClose();
     // Reset form
-    setApplyDiscount(false);
     setFormData({
       amountPaid: '',
       paymentMethod: 'Select payment method',
@@ -128,7 +141,29 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
   const discountVal = (applyDiscount && Number(activeBilling?.discountAmount) > 0)
     ? Number(activeBilling.discountAmount)
     : 0;
-  const netPayable = Math.max(0, grossTotal - discountVal);
+  const itemsNet = Math.max(0, grossTotal - discountVal);
+  const billBalance = activeBilling && activeBilling.outstandingBill !== undefined && activeBilling.outstandingBill !== null
+    ? Math.max(0, Number(activeBilling.outstandingBill))
+    : itemsNet;
+  const netPayable = Math.min(itemsNet, billBalance);
+  const tendered = Number(formData.amountPaid) || 0;
+  const excess = Math.max(0, tendered - billBalance);
+  const creditToUse = Math.floor(Math.min(creditBalance, billBalance));
+
+  const handlePayFromCredit = async () => {
+    if (!billingId || creditToUse <= 0) return;
+    setApplyingCredit(true);
+    try {
+      const result = await applyPatientCreditToBill(billingId);
+      toast.success(`₦${Number(result?.used || creditToUse).toLocaleString()} paid from patient credit`);
+      onCreditApplied?.(result);
+      handleCancel();
+    } catch (error) {
+      toast.error(error?.response?.data?.message || error?.response?.data?.error || 'Could not pay from credit');
+    } finally {
+      setApplyingCredit(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
@@ -217,51 +252,39 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
               </div>
             )}
 
-            {/* Medical Director Discount Toggle Switch */}
-            {Number(activeBilling?.discountAmount) > 0 && (
-              <div className="p-3.5 bg-warning/10 border border-warning/30 rounded-xl space-y-2 transition-all">
+            {/* Approved discount (read-only for the cashier) */}
+            {applyDiscount && (
+              <div className="p-3.5 bg-warning/10 border border-warning/30 rounded-xl space-y-1">
                 <div className="flex items-center justify-between gap-4">
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-base-content flex items-center gap-1.5">
-                        🏷️ {(() => {
-                          const discInfo = getDiscountDisplay(activeBilling);
-                          return discInfo?.title || 'Discount';
-                        })()}
-                      </span>
-                      <span className="badge badge-warning font-bold text-xs">
-                        -₦{Number(activeBilling.discountAmount).toLocaleString()}
-                      </span>
-                    </div>
-                    <p className="text-xs text-base-content/70">
-                      {activeBilling.discountReason ? `Reason: ${activeBilling.discountReason}` : 'Discount granted by Super Admin / Medical Director'}
-                    </p>
-                  </div>
-                  <div className="form-control shrink-0">
-                    <label className="label cursor-pointer p-0 flex flex-col items-center gap-1">
-                      <input
-                        type="checkbox"
-                        className="toggle toggle-warning toggle-md"
-                        checked={applyDiscount}
-                        onChange={(e) => setApplyDiscount(e.target.checked)}
-                      />
-                      <span className="text-[10px] font-bold text-base-content/70">
-                        {applyDiscount ? 'DISCOUNT ON' : 'DISCOUNT OFF'}
-                      </span>
-                    </label>
-                  </div>
+                  <span className="font-bold text-sm text-base-content">
+                    🏷️ {getDiscountDisplay(activeBilling)?.title || 'Approved Discount'}
+                  </span>
+                  <span className="badge badge-warning font-bold text-xs">
+                    -₦{Number(activeBilling.discountAmount).toLocaleString()}
+                  </span>
                 </div>
+                <p className="text-xs text-base-content/70">
+                  {activeBilling.discountReason ? `Reason: ${activeBilling.discountReason}. ` : ''}
+                  Approved by {activeBilling.discountApprovedBy || activeBilling.discountApprovedRole || 'the Medical Director / Super Admin'}.
+                </p>
+              </div>
+            )}
 
-                {applyDiscount ? (
-                  <div className="pt-2 border-t border-warning/20 text-xs text-success font-medium flex items-center gap-1.5">
-                    <span>✓</span>
-                    <span>Discount applied! Total payable is reduced and outstanding balance will automatically clear to ₦0.</span>
-                  </div>
-                ) : (
-                  <div className="pt-2 border-t border-warning/20 text-xs text-base-content/60">
-                    Switch toggle ON to deduct ₦{Number(activeBilling.discountAmount).toLocaleString()} from payable bill.
-                  </div>
-                )}
+            {/* Patient credit */}
+            {creditBalance > 0 && billBalance > 0 && (
+              <div className="p-3.5 bg-success/10 border border-success/30 rounded-xl flex items-center justify-between gap-3">
+                <div className="text-xs">
+                  <span className="block font-bold text-sm text-base-content">Credit on file: ₦{creditBalance.toLocaleString()}</span>
+                  <span className="text-base-content/70">Money the patient overpaid before.</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-success btn-sm"
+                  disabled={applyingCredit || creditToUse <= 0}
+                  onClick={handlePayFromCredit}
+                >
+                  {applyingCredit ? 'Applying…' : `Pay ₦${creditToUse.toLocaleString()} from credit`}
+                </button>
               </div>
             )}
 
@@ -278,7 +301,7 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
                 </div>
               )}
               <div className="text-right">
-                <span className="text-base-content/60 block">Net Payable</span>
+                <span className="text-base-content/60 block">Balance Due</span>
                 <span className="font-bold text-base text-primary">₦{netPayable.toLocaleString()}</span>
               </div>
             </div>
@@ -307,6 +330,36 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
                 <span className="block w-full px-4 py-3 border rounded-lg bg-base-200">Self</span>
               </div>
             </div>
+
+            {excess > 0 && (
+              <div className="p-3 rounded-lg border border-info/40 bg-info/10 space-y-2 text-sm">
+                <p className="font-semibold">
+                  ₦{tendered.toLocaleString()} received for a ₦{billBalance.toLocaleString()} balance — ₦{excess.toLocaleString()} extra.
+                </p>
+                <p className="text-xs text-base-content/70">Only ₦{billBalance.toLocaleString()} is recorded against this bill.</p>
+                <div className="flex flex-wrap gap-4">
+                  <label className={`flex items-center gap-2 ${canHoldCredit ? 'cursor-pointer' : 'opacity-50'}`}>
+                    <input
+                      type="radio"
+                      className="radio radio-sm radio-primary"
+                      checked={excessHandling === 'credit'}
+                      disabled={!canHoldCredit}
+                      onChange={() => setExcessHandling('credit')}
+                    />
+                    Keep ₦{excess.toLocaleString()} as patient credit
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      className="radio radio-sm radio-primary"
+                      checked={excessHandling === 'change'}
+                      onChange={() => setExcessHandling('change')}
+                    />
+                    Gave it back as change
+                  </label>
+                </div>
+              </div>
+            )}
 
             {/* payment method & destination */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

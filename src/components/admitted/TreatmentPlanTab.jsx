@@ -19,14 +19,19 @@ import { administerMedication, getMedicationAdministrations } from '@/services/a
 import { updatePrescription } from '@/services/api/prescriptionsAPI';
 import {
   dispenseMedicationSlot,
+  dispenseMedicationBatch,
+  returnMedicationBatch,
   getMedicationDispenseSlots,
   orderTreatmentConsumables,
   getTreatmentConsumables,
-  dispenseTreatmentConsumable,
+  getTreatmentConsumableNurses,
+  dispenseTreatmentConsumables,
+  returnTreatmentConsumables,
 } from '@/services/api/dispensesAPI';
 import { getInventories } from '@/services/api/inventoryAPI';
 import { getBillingsByAdmissionId } from '@/services/api/billingAPI';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
+import ConfirmationModal from '@/components/modals/ConfirmationModal';
 import ScheduleMedicationModal from './ScheduleMedicationModal';
 
 const TIME_SLOTS = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Night', 'Overnight'];
@@ -69,6 +74,9 @@ const isSameDay = (a, b) => {
     da.getDate() === db.getDate()
   );
 };
+
+const getLocalDateKey = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 const addDays = (date, n) => {
   const d = new Date(date);
@@ -119,18 +127,31 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
   const [showConsumablesModal, setShowConsumablesModal] = useState(false);
   const [selectedConsumables, setSelectedConsumables] = useState([]);
   const [consumableSearch, setConsumableSearch] = useState('');
+  const [selectedConsumableOrderIds, setSelectedConsumableOrderIds] = useState([]);
+  const [showBulkConsumablesModal, setShowBulkConsumablesModal] = useState(false);
+  const [treatmentConsumableNurses, setTreatmentConsumableNurses] = useState([]);
+  const [loadingConsumableNurses, setLoadingConsumableNurses] = useState(false);
+  const [selectedDispenseNurseId, setSelectedDispenseNurseId] = useState('');
+  const [bulkDispensingConsumables, setBulkDispensingConsumables] = useState(false);
+  const [returningConsumableOrder, setReturningConsumableOrder] = useState(null);
+  const [returningNurseId, setReturningNurseId] = useState('');
+  const [consumableReturnQuantities, setConsumableReturnQuantities] = useState({});
+  const [savingConsumableReturn, setSavingConsumableReturn] = useState(false);
   const [selectedPrescriptionId, setSelectedPrescriptionId] = useState('');
   const [consumableNotes, setConsumableNotes] = useState('');
   const [isStatOrder, setIsStatOrder] = useState(false);
   const [inventoryList, setInventoryList] = useState([]);
   const [loadingInventory, setLoadingInventory] = useState(false);
   const [submittingConsumables, setSubmittingConsumables] = useState(false);
-  const [dispensingConsumableId, setDispensingConsumableId] = useState(null);
+  const [issuingMedicationBatch, setIssuingMedicationBatch] = useState(false);
+  const [returningMedicationBatch, setReturningMedicationBatch] = useState(false);
+  const [pendingMedicationBatch, setPendingMedicationBatch] = useState(null);
 
   // Billing and HMO status state
   const [billings, setBillings] = useState([]);
   const [patientHmo, setPatientHmo] = useState(null);
   const [updatingPrescriptionId, setUpdatingPrescriptionId] = useState(null);
+  const [pendingCompletionPrescriptionId, setPendingCompletionPrescriptionId] = useState(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
@@ -158,11 +179,16 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
     ? getTreatmentMedications(activePrescriptions[0])[0]
     : null;
 
-  const handleCompleteTreatmentPlan = async (e, prescriptionId) => {
+  const handleCompleteTreatmentPlan = (e, prescriptionId) => {
     e.preventDefault();
     e.stopPropagation();
     if (!prescriptionId || updatingPrescriptionId) return;
-    if (!window.confirm('Mark this active treatment plan as completed?')) return;
+    setPendingCompletionPrescriptionId(prescriptionId);
+  };
+
+  const confirmCompleteTreatmentPlan = async () => {
+    const prescriptionId = pendingCompletionPrescriptionId;
+    if (!prescriptionId || updatingPrescriptionId) return;
     try {
       setUpdatingPrescriptionId(prescriptionId);
       const res = await updatePrescription(prescriptionId, { status: 'completed' });
@@ -180,6 +206,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
             : p
         )
       );
+      setPendingCompletionPrescriptionId(null);
       toast.success('Treatment plan marked as completed');
     } catch (error) {
       console.error('Failed to complete treatment plan:', error);
@@ -465,17 +492,87 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
     }
   };
 
-  const handleDispenseConsumables = async (orderId) => {
+  const loadTreatmentConsumableNurses = async () => {
     try {
-      setDispensingConsumableId(orderId);
-      await dispenseTreatmentConsumable(orderId);
-      toast.success('Treatment consumables dispensed successfully.');
-      fetchData();
+      setLoadingConsumableNurses(true);
+      const nurses = await getTreatmentConsumableNurses();
+      if (!Array.isArray(nurses)) throw new Error('Nurse list response was invalid');
+      setTreatmentConsumableNurses(nurses);
+      return nurses;
     } catch (error) {
-      console.error('Failed to dispense consumables:', error);
-      toast.error(error?.response?.data?.error || 'Failed to dispense consumables.');
+      console.error('Failed to load nurses for treatment consumables:', error);
+      toast.error(error?.response?.data?.error || 'Failed to load nurses.');
+      throw error;
     } finally {
-      setDispensingConsumableId(null);
+      setLoadingConsumableNurses(false);
+    }
+  };
+
+  const handleOpenBulkConsumablesModal = async () => {
+    if (!selectedConsumableOrderIds.length) return;
+    try {
+      await loadTreatmentConsumableNurses();
+      setSelectedDispenseNurseId('');
+      setShowBulkConsumablesModal(true);
+    } catch {
+      return;
+    }
+  };
+
+  const handleBulkDispenseConsumables = async (e) => {
+    e.preventDefault();
+    const orderIds = selectedPendingConsumableOrders.map((order) => getId(order));
+    if (!selectedDispenseNurseId || orderIds.length === 0) return;
+    try {
+      setBulkDispensingConsumables(true);
+      await dispenseTreatmentConsumables(orderIds, selectedDispenseNurseId);
+      toast.success(`${orderIds.length} consumable order(s) dispensed to the selected nurse.`);
+      setShowBulkConsumablesModal(false);
+      setSelectedConsumableOrderIds([]);
+      setSelectedDispenseNurseId('');
+      await fetchData();
+    } catch (error) {
+      console.error('Failed to bulk dispense treatment consumables:', error);
+      toast.error(error?.response?.data?.error || 'Failed to dispense the selected consumables.');
+    } finally {
+      setBulkDispensingConsumables(false);
+    }
+  };
+
+  const handleOpenConsumableReturn = async (order) => {
+    try {
+      await loadTreatmentConsumableNurses();
+      setReturningNurseId(getId(order.dispensedToNurseId));
+      setConsumableReturnQuantities({});
+      setReturningConsumableOrder(order);
+    } catch {
+      return;
+    }
+  };
+
+  const handleReturnConsumableItems = async (e) => {
+    e.preventDefault();
+    if (!returningConsumableOrder || !returningNurseId) return;
+    const items = Object.entries(consumableReturnQuantities)
+      .map(([itemId, quantity]) => ({ itemId, quantity: Number(quantity) }))
+      .filter((item) => Number.isFinite(item.quantity) && item.quantity > 0);
+    if (!items.length) {
+      toast.error('Enter a return quantity for at least one item.');
+      return;
+    }
+
+    try {
+      setSavingConsumableReturn(true);
+      await returnTreatmentConsumables(getId(returningConsumableOrder), returningNurseId, items);
+      toast.success('Returned consumables were added back to inventory.');
+      setReturningConsumableOrder(null);
+      setConsumableReturnQuantities({});
+      await fetchData();
+    } catch (error) {
+      console.error('Failed to return treatment consumables:', error);
+      toast.error(error?.response?.data?.error || 'Failed to record the consumable return.');
+    } finally {
+      setSavingConsumableReturn(false);
     }
   };
 
@@ -490,6 +587,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
         prescriptionId: activeSlot.prescriptionId,
         ...(activeSlot.medicationId ? { medicationId: activeSlot.medicationId } : { medicationIndex: activeSlot.medicationIndex }),
         ...(isPharmacy ? { doseDispensed: Number(doseGiven) } : { doseGiven: Number(doseGiven) }),
+        ...(!isPharmacy && activeSlot.dispenseSlotId ? { dispenseSlotId: activeSlot.dispenseSlotId } : {}),
         notes: `${isPharmacy ? 'Dispensed' : 'Administered'} ${activeSlot.slotName}, day ${activeSlot.dayIdx + 1}${notes.trim() ? ` - ${notes.trim()}` : ''}`,
         ...(isPharmacy ? { dispensedAt: new Date().toISOString() } : { administeredAt: new Date().toISOString() }),
       };
@@ -514,6 +612,104 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
     }
   };
 
+  const handleIssueTodaysMedicationBatch = async () => {
+    const today = new Date();
+    const collectionDate = getLocalDateKey(today);
+    const items = [];
+
+    activePrescriptions.forEach((prescription) => {
+      const startDate = new Date(prescription.createdAt || today);
+      startDate.setHours(0, 0, 0, 0);
+      const todayStart = new Date(today);
+      todayStart.setHours(0, 0, 0, 0);
+      const dayIdx = Math.floor((todayStart.getTime() - startDate.getTime()) / 86400000);
+      if (dayIdx < 0) return;
+
+      getTreatmentMedications(prescription).forEach(({ medication, index }) => {
+        if (dayIdx >= parseDurationDays(medication.duration)) return;
+        const scheduledTimes = Array.isArray(medication.scheduledTimes)
+          ? medication.scheduledTimes
+          : [];
+        const frequencyCount = scheduledTimes.length || getFrequencyCount(medication.frequency);
+        const dispensedToday = dispenses.filter((record) =>
+          record.prescriptionId === getId(prescription) &&
+          (getId(medication)
+            ? record.medicationId === getId(medication)
+            : record.medicationIndex === index) &&
+          isSameDay(record.dispensedAt || record.createdAt, today)
+        );
+
+        TIME_SLOTS.slice(0, frequencyCount).forEach((scheduledSlot, slotIdx) => {
+          const alreadyIssued = dispensedToday.some((record) =>
+            String(record.notes || '').includes(scheduledSlot) ||
+            String(record.notes || '').includes(`Dose ${slotIdx + 1}`)
+          );
+          if (alreadyIssued) return;
+
+          items.push({
+            prescriptionId: getId(prescription),
+            ...(getId(medication)
+              ? { medicationId: getId(medication) }
+              : { medicationIndex: index }),
+            doseDispensed: getDose(medication),
+            drugName: medication.drugName,
+            scheduledSlot,
+            scheduledTime: scheduledTimes[slotIdx] || SLOT_TIMINGS[scheduledSlot],
+            dayNumber: dayIdx + 1,
+          });
+        });
+      });
+    });
+
+    if (!items.length) {
+      toast('There are no unissued medication doses scheduled for today.');
+      return;
+    }
+    setPendingMedicationBatch({ collectionDate, items });
+  };
+
+  const handleConfirmIssueMedicationBatch = async () => {
+    if (!pendingMedicationBatch) return;
+    try {
+      setIssuingMedicationBatch(true);
+      const result = await dispenseMedicationBatch(admissionId, {
+        collectionDate: pendingMedicationBatch.collectionDate,
+        items: pendingMedicationBatch.items,
+      });
+      const data = result?.data ?? result;
+      if (data?.issuedCount === 0) {
+        toast('Today’s medication doses were already issued.');
+      } else {
+        toast.success(`${data?.issuedCount ?? pendingMedicationBatch.items.length} medication doses issued for today.`);
+      }
+      setPendingMedicationBatch(null);
+      await fetchData();
+    } catch (error) {
+      console.error('Failed to issue daily medication batch:', error);
+      toast.error(error?.response?.data?.error || 'Failed to issue the medication batch.');
+    } finally {
+      setIssuingMedicationBatch(false);
+    }
+  };
+
+  const handleReturnTodaysMedicationBatch = async () => {
+    const today = new Date();
+    const collectionDate = getLocalDateKey(today);
+    if (!window.confirm('Return all of today’s unused issued medication doses to pharmacy inventory? Administered doses will remain recorded.')) return;
+
+    try {
+      setReturningMedicationBatch(true);
+      await returnMedicationBatch(admissionId, { collectionDate });
+      toast.success('Unused medication was returned to pharmacy inventory.');
+      await fetchData();
+    } catch (error) {
+      console.error('Failed to return unused medication:', error);
+      toast.error(error?.response?.data?.error || 'Failed to return unused medication.');
+    } finally {
+      setReturningMedicationBatch(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex justify-center items-center p-12">
@@ -522,7 +718,18 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
     );
   }
 
-  const pendingConsumablesCount = treatmentConsumables.filter((o) => !o.isDispensed).length;
+  const pendingConsumableOrders = treatmentConsumables.filter((order) => !order.isDispensed);
+  const selectedPendingConsumableOrders = pendingConsumableOrders.filter((order) =>
+    selectedConsumableOrderIds.includes(getId(order))
+  );
+  const pendingConsumablesCount = pendingConsumableOrders.length;
+  const getConsumableReturnableQuantity = (item) =>
+    Math.max(
+      0,
+      Number(item.quantity || 0) -
+        Number(item.quantityReturned || 0) -
+        Number(item.quantityBilled || 0)
+    );
 
   return (
     <div className="space-y-6">
@@ -543,6 +750,43 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
           </div>
 
           <div className="flex items-center gap-2">
+            {isPharmacy && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleIssueTodaysMedicationBatch}
+                  disabled={issuingMedicationBatch || loading || Boolean(pendingMedicationBatch)}
+                  className="btn btn-sm btn-primary text-white rounded-xl shadow-xs gap-2 font-semibold"
+                >
+                  {issuingMedicationBatch ? (
+                    <span className="loading loading-spinner loading-xs" />
+                  ) : (
+                    <FaPills className="w-3.5 h-3.5" />
+                  )}
+                  Issue Today’s Batch
+                </button>
+                {dispenses.some((record) =>
+                  record.collectionDate === getLocalDateKey() &&
+                  Number(record.doseDispensed || 0) -
+                    Number(record.quantityAdministered || 0) -
+                    Number(record.quantityReturned || 0) > 0
+                ) && (
+                  <button
+                    type="button"
+                    onClick={handleReturnTodaysMedicationBatch}
+                    disabled={returningMedicationBatch || loading}
+                    className="btn btn-sm btn-outline btn-warning rounded-xl shadow-xs gap-2 font-semibold"
+                  >
+                    {returningMedicationBatch ? (
+                      <span className="loading loading-spinner loading-xs" />
+                    ) : (
+                      <FaUndoAlt className="w-3.5 h-3.5" />
+                    )}
+                    Return Unused
+                  </button>
+                )}
+              </>
+            )}
             {!isPharmacy && firstActiveMedication && (
               <button
                 type="button"
@@ -787,11 +1031,24 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                         const dispenseRecord = dispensesOnDay.find((d) => matchesSlot(d, slotName, slotIdx));
                                         const adminRecord = adminsOnDay.find((a) => matchesSlot(a, slotName, slotIdx));
 
-                                        const isDispensed = !!dispenseRecord;
+                                        const hasDispenseRecord = !!dispenseRecord;
+                                        const availableDispenseQuantity = dispenseRecord
+                                          ? Number(dispenseRecord.doseDispensed || 0) -
+                                            Number(dispenseRecord.quantityAdministered || 0) -
+                                            Number(dispenseRecord.quantityReturned || 0)
+                                          : 0;
+                                        const isDispensed = hasDispenseRecord && (
+                                          isPharmacy ? true : availableDispenseQuantity > 0
+                                        );
+                                        const isReturned =
+                                          hasDispenseRecord &&
+                                          !isPharmacy &&
+                                          availableDispenseQuantity <= 0 &&
+                                          Number(dispenseRecord.quantityReturned || 0) > 0;
                                         const isAdministered = !!adminRecord;
 
                                         const pharmacyTappable =
-                                          isPharmacy && (isToday || dayDate < today) && !isDispensed && dispensedCount < frequencyCount;
+                                          isPharmacy && (isToday || dayDate < today) && !hasDispenseRecord && dispensedCount < frequencyCount;
                                         const nurseTappable =
                                           isNurse && (isToday || dayDate < today) && isDispensed && !isAdministered && adminCount < frequencyCount;
                                         const tappable = isPharmacy ? pharmacyTappable : nurseTappable;
@@ -802,7 +1059,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                         let showCheck = false;
 
                                         if (isPharmacy) {
-                                          if (isDispensed) {
+                                          if (hasDispenseRecord) {
                                             btnClass += 'bg-primary border-primary text-white cursor-default shadow-md';
                                             const recordedPharmacistName = String(dispenseRecord?.pharmacistName || '').trim();
                                             const pharmacistName = recordedPharmacistName
@@ -812,7 +1069,9 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                             const dispenseTime = dispensedAt
                                               ? new Date(dispensedAt).toLocaleString()
                                               : 'unknown time';
-                                            title = `Dispensed by ${pharmacistName} at ${dispenseTime}`;
+                                            title = dispenseRecord?.quantityReturned > 0
+                                              ? `Issued by ${pharmacistName} at ${dispenseTime}; ${dispenseRecord.quantityReturned} returned`
+                                              : `Dispensed by ${pharmacistName} at ${dispenseTime}`;
                                             showCheck = true;
                                           } else if (pharmacyTappable) {
                                             btnClass += 'border-primary/40 hover:bg-primary/20 hover:border-primary cursor-pointer text-primary bg-base-100';
@@ -849,6 +1108,12 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                                 ? 'Daily administration limit reached'
                                                 : 'Cannot administer';
                                             }
+                                          } else if (isReturned) {
+                                            btnClass += 'border-warning/30 text-warning/50 bg-warning/5 cursor-not-allowed shadow-none';
+                                            title = 'Unused dose returned to pharmacy';
+                                          } else if (hasDispenseRecord) {
+                                            btnClass += 'border-success/30 text-success/40 bg-success/5 cursor-not-allowed shadow-none';
+                                            title = 'Issued quantity has already been administered';
                                           } else if (isFuture) {
                                             btnClass += 'border-base-300 opacity-30 bg-base-200/50 cursor-not-allowed shadow-none';
                                             title = 'Not yet due';
@@ -875,12 +1140,13 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                                   slotIdx: slotIdx,
                                                   slotName: slotName,
                                                   defaultDose: getDose(med),
+                                                  dispenseSlotId: isPharmacy || !isDispensed ? undefined : getId(dispenseRecord),
                                                 })
                                               }
                                               className={btnClass}
                                             >
                                               {showCheck && <FaCheckCircle className="w-3.5 h-3.5" />}
-                                              {!showCheck && !isPharmacy && !isDispensed && !isFuture && (
+                                              {!showCheck && !isPharmacy && !hasDispenseRecord && !isFuture && (
                                                 <span className="text-[10px] font-bold opacity-30">P</span>
                                               )}
                                             </button>
@@ -1091,6 +1357,21 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
             </div>
 
             <div className="flex items-center gap-2">
+              {isPharmacy && (
+                <button
+                  type="button"
+                  onClick={handleOpenBulkConsumablesModal}
+                  disabled={!selectedPendingConsumableOrders.length || loadingConsumableNurses || bulkDispensingConsumables}
+                  className="btn btn-sm btn-primary text-white rounded-xl gap-1.5 shadow-sm font-medium"
+                >
+                  {bulkDispensingConsumables ? (
+                    <span className="loading loading-spinner loading-xs" />
+                  ) : (
+                    <FaCheck className="w-3 h-3" />
+                  )}
+                  Bulk Dispense{selectedPendingConsumableOrders.length ? ` (${selectedPendingConsumableOrders.length})` : ''}
+                </button>
+              )}
               {!isPharmacy && (
                 <button
                   type="button"
@@ -1162,6 +1443,24 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                             Rx: {order.prescriptionName}
                           </span>
                         )}
+                        {isPharmacy && !isDispensed && (
+                          <label className="flex items-center gap-1.5 text-xs font-medium text-primary cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="checkbox checkbox-primary checkbox-sm"
+                              checked={selectedConsumableOrderIds.includes(orderId)}
+                              onChange={(event) => {
+                                setSelectedConsumableOrderIds((current) =>
+                                  event.target.checked
+                                    ? [...new Set([...current, orderId])]
+                                    : current.filter((id) => id !== orderId)
+                                );
+                              }}
+                              aria-label={`Select consumable order from ${order.orderedByName || 'Nurse'}`}
+                            />
+                            Select
+                          </label>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1173,7 +1472,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                         />
                         {isDispensed ? (
                           <span className="badge badge-success text-white text-xs font-bold gap-1 shadow-xs">
-                            <FaCheckCircle className="w-3 h-3" /> Dispensed by {order.dispensedByName || 'Pharmacist'}
+                            <FaCheckCircle className="w-3 h-3" /> Issued to {order.dispensedToNurseName || 'Nurse'}
                           </span>
                         ) : (
                           <span className="badge badge-warning text-xs font-bold gap-1 shadow-xs">
@@ -1194,7 +1493,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                         {(order.items || []).map((item, itemIdx) => (
                           <div
                             key={item._id || itemIdx}
-                            className="flex items-center justify-between bg-base-200/30 p-2.5 rounded-lg border border-base-200"
+                            className="flex flex-wrap items-center justify-between gap-2 bg-base-200/30 p-2.5 rounded-lg border border-base-200"
                           >
                             <span className="text-sm font-semibold text-base-content truncate pr-2">
                               {item.itemName}
@@ -1202,9 +1501,38 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                             <span className="badge badge-neutral badge-sm font-bold shrink-0">
                               Qty: {item.quantity}
                             </span>
+                            {isDispensed && Number(item.quantityReturned) > 0 && (
+                              <span className="badge badge-warning badge-sm">
+                                Returned: {item.quantityReturned}
+                              </span>
+                            )}
                           </div>
                         ))}
                       </div>
+
+                      {isDispensed && (
+                        <div className="flex flex-wrap gap-2 text-xs text-base-content/70">
+                          <span>Issued by {order.dispensedByName || 'Pharmacist'}</span>
+                          {(order.items || []).some((item) => Number(item.quantityReturned) > 0) && (
+                            <span>
+                              Returned: {(order.items || []).reduce(
+                                (sum, item) => sum + (Number(item.quantityReturned) || 0), 0
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {order.returns?.length > 0 && (
+                        <div className="space-y-1 rounded-lg bg-warning/5 border border-warning/20 p-2.5">
+                          {order.returns.map((returnEvent) => (
+                            <p key={getId(returnEvent)} className="text-[11px] text-base-content/70">
+                              Returned by {returnEvent.returnedByNurseName} · received by {returnEvent.receivedByPharmacistName}
+                              {' · '}{(returnEvent.items || []).map((item) => `${item.quantity} × ${item.itemName}`).join(', ')}
+                            </p>
+                          ))}
+                        </div>
+                      )}
 
                       {order.notes && (
                         <p className="text-xs text-base-content/70 bg-base-200/40 p-2 rounded-lg italic">
@@ -1214,23 +1542,19 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                     </div>
 
                     {/* Pharmacist Action Bar */}
-                    {isPharmacy && !isDispensed && (
+                    {isPharmacy && isDispensed && (order.items || []).some((item) => getConsumableReturnableQuantity(item) > 0) && (
                       <div className="p-3 px-4 bg-primary/5 border-t border-base-200 flex items-center justify-between gap-3">
                         <span className="text-xs font-medium text-base-content/70">
-                          Awaiting pharmacist dispensation to ward
+                          Unused quantities can be returned to pharmacy
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleDispenseConsumables(orderId)}
-                          disabled={dispensingConsumableId === orderId}
-                          className="btn btn-sm btn-primary rounded-xl font-bold shadow-xs gap-1.5"
+                          onClick={() => handleOpenConsumableReturn(order)}
+                          disabled={loadingConsumableNurses || savingConsumableReturn}
+                          className="btn btn-sm btn-outline btn-warning rounded-xl font-bold shadow-xs gap-1.5"
                         >
-                          {dispensingConsumableId === orderId ? (
-                            <span className="loading loading-spinner loading-xs"></span>
-                          ) : (
-                            <FaCheck className="w-3 h-3" />
-                          )}
-                          Dispense Consumables
+                          <FaUndoAlt className="w-3 h-3" />
+                          Return Unused
                         </button>
                       </div>
                     )}
@@ -1241,6 +1565,232 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
           )}
         </div>
       </div>
+
+      {showBulkConsumablesModal && (
+        <div className="modal modal-open modal-bottom sm:modal-middle z-50">
+          <div className="modal-box max-w-2xl bg-base-100 rounded-3xl shadow-2xl border border-base-200 p-0 overflow-hidden">
+            <div className="p-5 border-b border-base-200 bg-primary/10">
+              <h3 className="font-bold text-lg text-base-content">Bulk Dispense Treatment Consumables</h3>
+              <p className="text-xs text-base-content/65 mt-1">
+                Review selected orders and assign them to the receiving nurse.
+              </p>
+            </div>
+            <form onSubmit={handleBulkDispenseConsumables} className="p-5 space-y-4">
+              <div className="max-h-52 overflow-y-auto space-y-2">
+                {selectedPendingConsumableOrders.map((order) => (
+                  <div key={getId(order)} className="rounded-xl border border-base-200 p-3">
+                    <p className="text-sm font-bold">{order.items?.map((item) => item.itemName).join(', ')}</p>
+                    <p className="text-xs text-base-content/60">
+                      Ordered by {order.orderedByName || 'Nurse'} · {(order.items || []).map((item) => `${item.quantity} × ${item.itemName}`).join(', ')}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <label className="form-control">
+                <span className="label-text font-semibold mb-1.5">Dispense to nurse</span>
+                <select
+                  className="select select-bordered w-full rounded-xl"
+                  value={selectedDispenseNurseId}
+                  onChange={(event) => setSelectedDispenseNurseId(event.target.value)}
+                  required
+                >
+                  <option value="">Select a nurse</option>
+                  {treatmentConsumableNurses.filter((nurse) => nurse.isActive).map((nurse) => (
+                    <option key={nurse.id} value={nurse.id}>{nurse.name}</option>
+                  ))}
+                </select>
+                {!treatmentConsumableNurses.some((nurse) => nurse.isActive) && (
+                  <span className="text-xs text-error mt-1">No active nurses are available to receive this batch.</span>
+                )}
+              </label>
+              <p className="text-xs text-base-content/70 bg-base-200/50 rounded-xl p-3">
+                Stock will be deducted for all selected orders together. Each order records the pharmacist and nurse receiving it.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkConsumablesModal(false)}
+                  disabled={bulkDispensingConsumables}
+                  className="btn btn-ghost rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={bulkDispensingConsumables || !selectedDispenseNurseId || !treatmentConsumableNurses.some((nurse) => nurse.isActive)}
+                  className="btn btn-primary text-white rounded-xl gap-2"
+                >
+                  {bulkDispensingConsumables && <span className="loading loading-spinner loading-sm" />}
+                  Confirm &amp; Dispense
+                </button>
+              </div>
+            </form>
+          </div>
+          <div
+            className="modal-backdrop bg-black/60 backdrop-blur-sm"
+            onClick={() => !bulkDispensingConsumables && setShowBulkConsumablesModal(false)}
+          />
+        </div>
+      )}
+
+      {returningConsumableOrder && (
+        <div className="modal modal-open modal-bottom sm:modal-middle z-50">
+          <div className="modal-box max-w-xl bg-base-100 rounded-3xl shadow-2xl border border-base-200 p-0 overflow-hidden">
+            <div className="p-5 border-b border-base-200 bg-warning/10">
+              <h3 className="font-bold text-lg text-base-content">Return Unused Consumables</h3>
+              <p className="text-xs text-base-content/65 mt-1">
+                Enter the unused quantities physically returned to pharmacy.
+              </p>
+            </div>
+            <form onSubmit={handleReturnConsumableItems} className="p-5 space-y-4">
+              <label className="form-control">
+                <span className="label-text font-semibold mb-1.5">Returning nurse</span>
+                <select
+                  className="select select-bordered w-full rounded-xl"
+                  value={returningNurseId}
+                  onChange={(event) => setReturningNurseId(event.target.value)}
+                  required
+                >
+                  <option value="">Select a nurse</option>
+                  {treatmentConsumableNurses.map((nurse) => (
+                    <option key={nurse.id} value={nurse.id}>{nurse.name}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="max-h-64 overflow-y-auto space-y-2">
+                {(returningConsumableOrder.items || []).map((item) => {
+                  const itemId = getId(item);
+                  const available = getConsumableReturnableQuantity(item);
+                  if (available <= 0) return null;
+                  return (
+                    <label key={itemId} className="flex items-center justify-between gap-3 rounded-xl border border-base-200 p-3">
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold truncate">{item.itemName}</span>
+                        <span className="block text-xs text-base-content/60">{available} unused available</span>
+                      </span>
+                      <input
+                        type="number"
+                        min="0"
+                        max={available}
+                        step="any"
+                        value={consumableReturnQuantities[itemId] ?? ''}
+                        onChange={(event) => setConsumableReturnQuantities((current) => ({
+                          ...current,
+                          [itemId]: event.target.value,
+                        }))}
+                        className="input input-bordered input-sm w-28 rounded-lg"
+                        aria-label={`Quantity of ${item.itemName} being returned`}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-base-content/70 bg-base-200/50 rounded-xl p-3">
+                The return record will include the selected nurse, the logged-in pharmacist, quantities, and restored inventory lots.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setReturningConsumableOrder(null)}
+                  disabled={savingConsumableReturn}
+                  className="btn btn-ghost rounded-xl"
+                >
+                  Cancel
+                </button>
+                <button type="submit" disabled={savingConsumableReturn || !returningNurseId} className="btn btn-warning rounded-xl gap-2">
+                  {savingConsumableReturn ? <span className="loading loading-spinner loading-sm" /> : <FaUndoAlt />}
+                  Record Return
+                </button>
+              </div>
+            </form>
+          </div>
+          <div
+            className="modal-backdrop bg-black/60 backdrop-blur-sm"
+            onClick={() => !savingConsumableReturn && setReturningConsumableOrder(null)}
+          />
+        </div>
+      )}
+
+      {isPharmacy && pendingMedicationBatch && (
+        <div className="modal modal-open modal-bottom sm:modal-middle z-50">
+          <div className="modal-box max-w-2xl bg-base-100 rounded-3xl shadow-2xl border border-base-200 p-0 overflow-hidden">
+            <div className="p-5 border-b border-base-200 bg-primary/10 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-primary text-white flex items-center justify-center">
+                  <FaPills className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-lg text-base-content">Issue Today’s Medication Batch</h3>
+                  <p className="text-xs text-base-content/65">
+                    {pendingMedicationBatch.items.length} dose slots · {pendingMedicationBatch.collectionDate}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingMedicationBatch(null)}
+                disabled={issuingMedicationBatch}
+                className="btn btn-sm btn-ghost btn-circle"
+                aria-label="Close medication batch review"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="max-h-[55vh] overflow-y-auto p-4 space-y-4">
+              <div className="divide-y divide-base-200 rounded-xl border border-base-200">
+                {pendingMedicationBatch.items.map((item) => (
+                  <div
+                    key={`${item.prescriptionId}:${item.medicationId || item.medicationIndex}:${item.scheduledSlot}`}
+                    className="flex items-center justify-between gap-3 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sm text-base-content truncate">{item.drugName}</p>
+                      <p className="text-xs text-base-content/60">
+                        {item.scheduledSlot} · {item.scheduledTime}
+                      </p>
+                    </div>
+                    <span className="badge badge-primary badge-outline shrink-0">
+                      {item.doseDispensed} units
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-base-content/70 bg-base-200/50 rounded-xl p-3">
+                Confirming records these doses as dispensed and checks them in the pharmacist’s treatment plan. Stock is deducted now; medication is billed only after a nurse records administration.
+              </p>
+            </div>
+
+            <div className="p-4 border-t border-base-200 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingMedicationBatch(null)}
+                disabled={issuingMedicationBatch}
+                className="btn btn-ghost rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmIssueMedicationBatch}
+                disabled={issuingMedicationBatch}
+                className="btn btn-primary text-white rounded-xl gap-2"
+              >
+                {issuingMedicationBatch ? (
+                  <span className="loading loading-spinner loading-sm" />
+                ) : (
+                  <FaCheck className="w-3.5 h-3.5" />
+                )}
+                Confirm &amp; Issue Batch
+              </button>
+            </div>
+          </div>
+          <div
+            className="modal-backdrop bg-black/60 backdrop-blur-sm"
+            onClick={() => !issuingMedicationBatch && setPendingMedicationBatch(null)}
+          />
+        </div>
+      )}
 
       {/* Medication Slot Action Modal (Dispense or Administer) */}
       {activeSlot && (
@@ -1606,6 +2156,17 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
         medication={scheduleModalData.medication}
         medicationIndex={scheduleModalData.medicationIndex}
         onScheduleSuccess={fetchData}
+      />
+      <ConfirmationModal
+        isOpen={Boolean(pendingCompletionPrescriptionId)}
+        onClose={() => {
+          if (!updatingPrescriptionId) setPendingCompletionPrescriptionId(null);
+        }}
+        onConfirm={confirmCompleteTreatmentPlan}
+        title="Complete treatment plan"
+        message="Mark this active treatment plan as completed?"
+        confirmText="Complete Plan"
+        isSubmitting={Boolean(updatingPrescriptionId && pendingCompletionPrescriptionId)}
       />
     </div>
   );

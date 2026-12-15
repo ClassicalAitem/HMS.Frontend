@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   FaTimes,
   FaSignOutAlt,
@@ -10,7 +10,8 @@ import {
   FaFileInvoiceDollar,
 } from 'react-icons/fa'
 import toast from 'react-hot-toast'
-import { dischargeAdmission } from '@/services/api/admissionApi'
+import { dischargeAdmission, getAdmissionFinancialStatus } from '@/services/api/admissionApi'
+import { useAppSelector } from '@/store/hooks'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 
 const DischargePatientModal = ({
@@ -23,8 +24,29 @@ const DischargePatientModal = ({
 }) => {
   const [dischargeNotes, setDischargeNotes] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [finance, setFinance] = useState(null)
+  const [financeLoading, setFinanceLoading] = useState(false)
+  const [overrideReason, setOverrideReason] = useState('')
+  const role = useAppSelector((state) => String(state.auth.user?.role || state.auth.user?.accountType || '').toLowerCase())
+  const canOverride = ['medical-director', 'super-admin', 'superadmin'].includes(role)
+  const financeAdmissionId = admission?._id || admission?.id
+
+  useEffect(() => {
+    if (!isOpen || !financeAdmissionId) return undefined
+    let active = true
+    setFinanceLoading(true)
+    setOverrideReason('')
+    getAdmissionFinancialStatus(financeAdmissionId)
+      .then((data) => { if (active) setFinance(data) })
+      .catch(() => { if (active) setFinance(null) })
+      .finally(() => { if (active) setFinanceLoading(false) })
+    return () => { active = false }
+  }, [isOpen, financeAdmissionId])
 
   if (!isOpen || !admission) return null
+
+  const isSettled = Boolean(finance?.isSettled)
+  const blockedByMoney = !financeLoading && finance && !isSettled && !(canOverride && overrideReason.trim())
 
   const admissionId = admission._id || admission.id
   const isDoctorCleared = Boolean(admission.dischargeReady)
@@ -46,7 +68,7 @@ const DischargePatientModal = ({
     setSubmitting(true)
     try {
       const finalNote = dischargeNotes.trim() || 'Discharged by nursing team upon clinical review'
-      await dischargeAdmission(admissionId, finalNote)
+      await dischargeAdmission(admissionId, finalNote, canOverride && !isSettled ? overrideReason.trim() : undefined)
       toast.success(`Patient ${patientName} has been successfully discharged!`)
       if (onDischarged) onDischarged()
       onClose()
@@ -131,11 +153,40 @@ const DischargePatientModal = ({
             </div>
           )}
 
-          {/* Quick Reminder on Billing */}
-          <div className="p-3 bg-base-200/50 rounded-xl border border-base-200 flex items-center justify-between gap-3 text-xs">
-            <span className="text-base-content/70">
-              Ensure all medication bills and inpatient stay charges have been reviewed.
-            </span>
+          {/* Balance check */}
+          <div className={`p-3 rounded-xl border text-xs space-y-2 ${isSettled ? 'bg-success/10 border-success/30' : 'bg-error/10 border-error/30'}`}>
+            {financeLoading ? (
+              <span className="text-base-content/70">Checking the patient's bills…</span>
+            ) : !finance ? (
+              <span className="text-base-content/70">Could not check the bills. Discharge will still be checked by the server.</span>
+            ) : isSettled ? (
+              <div className="flex items-center gap-2 font-bold text-success">
+                <FaCheckCircle className="w-4 h-4 shrink-0" /> All admission items are billed and paid.
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center gap-2 font-bold text-error">
+                  <FaExclamationTriangle className="w-4 h-4 shrink-0" /> Outstanding balance — discharge blocked
+                </div>
+                {finance.unbilledTotal > 0 && (
+                  <p>₦{Number(finance.unbilledTotal).toLocaleString()} of ward items ({finance.unbilledItems.length}) not billed yet — the cashier must generate the treatment bill.</p>
+                )}
+                {finance.unpaidTotal > 0 && (
+                  <p>₦{Number(finance.unpaidTotal).toLocaleString()} unpaid on {finance.unpaidBills.length} bill(s).</p>
+                )}
+                {canOverride ? (
+                  <textarea
+                    value={overrideReason}
+                    onChange={(e) => setOverrideReason(e.target.value)}
+                    placeholder="Override reason (e.g. family to pay balance by Friday, approved by MD)"
+                    rows={2}
+                    className="textarea textarea-bordered w-full text-xs"
+                  />
+                ) : (
+                  <p className="text-base-content/70">Send the patient's relative to the cashier. Only the Medical Director or Super Admin can discharge with a balance.</p>
+                )}
+              </>
+            )}
             {onOpenBillingModal && (
               <button
                 type="button"
@@ -143,7 +194,7 @@ const DischargePatientModal = ({
                   onClose()
                   onOpenBillingModal()
                 }}
-                className="btn btn-xs btn-outline btn-primary shrink-0 gap-1"
+                className="btn btn-xs btn-outline btn-primary gap-1"
               >
                 <FaFileInvoiceDollar className="w-3 h-3" /> Preview Bill
               </button>
@@ -169,14 +220,14 @@ const DischargePatientModal = ({
             <button
               type="button"
               onClick={onClose}
-              disabled={submitting || !isDoctorCleared}
+              disabled={submitting}
               className="btn btn-sm btn-ghost rounded-xl text-xs"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || financeLoading || blockedByMoney}
               className="btn btn-sm btn-warning text-warning-content rounded-xl font-bold gap-2 shadow-xs"
             >
               {submitting ? (
