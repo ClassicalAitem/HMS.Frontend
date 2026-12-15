@@ -1206,6 +1206,11 @@ const AppRoutes = () => {
           <ReceiptRecords />
         </ProtectedRoute>
       } />
+      <Route path="/cashier/patient-details/:patientId/dependant/:dependantId" element={
+        <ProtectedRoute allowedRoles={['cashier']}>
+          <CashierPatientDetails />
+        </ProtectedRoute>
+      } />
       <Route path="/cashier/patient-details/:patientId" element={
         <ProtectedRoute allowedRoles={['cashier']}>
           <CashierPatientDetails />

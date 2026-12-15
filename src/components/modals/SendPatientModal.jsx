@@ -86,6 +86,7 @@ const SendPatientModal = ({
 }) => {
   const location = useLocation();
   const isDoctor = location.pathname.includes('/doctor/');
+  const isMedicalDirector = location.pathname.includes('/medical-director/');
   const isFrontDesk = location.pathname.includes('/frontdesk/');
   const isCashier = location.pathname.includes('/cashier/');
   const isNurse = location.pathname.includes('/nurse/');
@@ -101,6 +102,14 @@ const SendPatientModal = ({
   const [consultationType, setConsultationType] = useState('Doctor');
   const [pendingInvestigationsList, setPendingInvestigationsList] = useState([]);
   const [pendingActionParams, setPendingActionParams] = useState(null);
+
+  const getRoleStatuses = (role) => {
+    const statuses = roleConfig[role]?.status;
+    if (role === 'nurse' && (isDoctor || isMedicalDirector) && Array.isArray(statuses)) {
+      return [...statuses, PATIENT_STATUS.AWAITING_ADMISSION];
+    }
+    return statuses;
+  };
 
   const dependants = patient?.dependants || [];
   const hasDependants = dependants.length > 0;
@@ -273,14 +282,14 @@ const lockedSubject = useMemo(() => {
   };
 
   const handleSelectRole = (role) => {
-    const config = roleConfig[role];
+    const statuses = getRoleStatuses(role);
     setSelectedRole(role);
-    if (Array.isArray(config.status)) {
+    if (Array.isArray(statuses)) {
       setSelectedStatus(null);
       setStep(STEP.STATUS);
     } else {
-      setSelectedStatus(config.status);
-      handleSend(role, config.status, selectedSubject);
+      setSelectedStatus(statuses);
+      handleSend(role, statuses, selectedSubject);
     }
   };
 
@@ -594,8 +603,8 @@ const lockedSubject = useMemo(() => {
               {/* STEP 3 — Status selection (multi-status roles only) */}
               {step === STEP.STATUS && selectedRole && (
                 <div className="space-y-2 mt-2 max-h-72 overflow-y-auto">
-                  {Array.isArray(roleConfig[selectedRole]?.status) &&
-                    roleConfig[selectedRole].status.map(status => {
+                  {Array.isArray(getRoleStatuses(selectedRole)) &&
+                    getRoleStatuses(selectedRole).map(status => {
                       const label = status.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase());
                       return (
                         <label

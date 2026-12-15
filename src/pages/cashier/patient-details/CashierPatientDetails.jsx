@@ -29,7 +29,7 @@ import { useNotifications } from '@/contexts/NotificationContext';
 
 
 const CashierPatientDetails = () => {
-  const { patientId } = useParams();
+  const { patientId, dependantId: routeDependantId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const dispatch = useAppDispatch();
@@ -71,7 +71,7 @@ const CashierPatientDetails = () => {
     setOpenRow(openRow === id ? null : id);
   };
 
-  const dependantId = location?.state?.dependantId || null;
+  const dependantId = routeDependantId || location?.state?.dependantId || null;
   const dependantSnapshot = location?.state?.dependantSnapshot || null;
   const isViewingDependant = !!dependantId;
 
