@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
-import { FaCheckCircle, FaFileAlt, FaFileInvoice, FaTag } from 'react-icons/fa';
+import { FaBed, FaCheckCircle, FaFileAlt, FaFileInvoice, FaTag } from 'react-icons/fa';
 import { useAppDispatch, useAppSelector } from '../../../store/hooks';
 import { fetchPatientById, clearCurrentPatient } from '../../../store/slices/patientsSlice';
 import toast from 'react-hot-toast';
@@ -11,12 +11,12 @@ import { getBillingsByAdmissionId, getAllReceipts, createReceipt } from '@/servi
 import { getInvestigationByPatientId } from '@/services/api/investigationRequestAPI';
 import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
+import { getAllWards } from '@/services/api/wardAPI';
 import { ReceiptModal, AdjustDiscountModal } from '@/components/modals';
 import { formatNigeriaDate, formatNigeriaTime, formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
 import KolakLoader from '@/components/common/KolakLoader';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
-import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
 import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
@@ -47,6 +47,8 @@ const CashierAdmissionDetails = () => {
 
   const [loading, setLoading] = useState(true);
   const [admission, setAdmission] = useState(null);
+  const [wards, setWards] = useState([]);
+  const [wardsLoadError, setWardsLoadError] = useState('');
   const [ledgerItems, setLedgerItems] = useState([]);
   const [unbilledGroups, setUnbilledGroups] = useState({ labs: [], ivs: [], treatments: [], blood: [] });
   const [billings, setBillings] = useState([]);
@@ -253,6 +255,31 @@ const CashierAdmissionDetails = () => {
     };
   }, [admissionId, dispatch]);
 
+  useEffect(() => {
+    let active = true;
+    const loadWards = async () => {
+      try {
+        const response = await getAllWards();
+        const payload = response?.data?.data ?? response?.data ?? response ?? [];
+        const list = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.wards)
+            ? payload.wards
+            : null;
+        if (!list) throw new Error('Ward response was not a list');
+        if (active) setWards(list);
+      } catch (error) {
+        console.error('Failed to load wards for cashier admission details:', error);
+        if (active) setWardsLoadError('The ward name could not be loaded.');
+      }
+    };
+
+    loadWards();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleReceiptSubmit = async (receiptData) => {
     try {
       const receiptPayload = {
@@ -428,6 +455,24 @@ const CashierAdmissionDetails = () => {
     };
   }, [currentPatient, admission]);
 
+  const placementWardId = String(
+    admission?.placementWardId || admission?.wardId || admission?.suggestedWardId || ''
+  ).trim();
+  const placementWard = wards.find((ward) => (
+    String(ward.id || ward._id || '').trim().toLowerCase() === placementWardId.toLowerCase()
+  ));
+  const placementWardName =
+    admission?.placementWardName ||
+    (typeof admission?.placementWard === 'object' && admission.placementWard?.name) ||
+    placementWard?.name ||
+    admission?.suggestedWardName ||
+    admission?.wardName ||
+    (typeof admission?.ward === 'string' ? admission.ward : '') ||
+    (placementWardId ? `Ward ID ${placementWardId}` : 'Ward not specified');
+  const placementBedNumber = String(
+    admission?.placementBedNumber || admission?.bedNumber || ''
+  ).trim().replace(/^bed\s*/i, '');
+
   const totalOutstanding = billings.reduce((sum, bill) => {
     if (bill.isCleared) return sum;
     const outstanding = Number(bill.outstandingBill) || 0;
@@ -491,18 +536,31 @@ const CashierAdmissionDetails = () => {
           isViewingDependant={false}
         />
 
-        {!admission?.confirmedAt && admission?.placementConfirmedAt && (
-          <div role="status" className="alert alert-info text-sm">
-            The nurse has proposed a ward and bed for billing. The bed is not reserved; after payment, the nurse must finalize admission.
-          </div>
+        {(admission?.placementConfirmedAt || admission?.confirmedAt) && (
+          <section className="my-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
+            <div className="flex items-start gap-3">
+              <FaBed className="mt-1 shrink-0 text-primary" />
+              <div>
+                <h3 className="font-semibold">
+                  {admission.confirmedAt ? 'Nurse-confirmed ward placement' : 'Ward placement suggested by nurse'}
+                </h3>
+                <p className="mt-1 text-sm">
+                  <strong>Ward:</strong> {placementWardName}
+                  {' · '}
+                  <strong>Bed:</strong> {placementBedNumber ? `Bed ${placementBedNumber}` : 'Not specified'}
+                </p>
+                {wardsLoadError && !placementWard && (
+                  <p className="mt-1 text-xs text-warning">{wardsLoadError}</p>
+                )}
+                {!admission.confirmedAt && (
+                  <p className="mt-1 text-xs text-base-content/60">
+                    This is a proposed placement for billing; the bed is not reserved. Nursing will finalize admission after payment.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
         )}
-
-        <details className="my-4 rounded-xl border border-base-300 bg-base-100 p-4">
-          <summary className="cursor-pointer font-semibold">Doctor's Clinical Summary</summary>
-          <div className="mt-4">
-            <AdmissionClinicalSummaryTab admission={admission} />
-          </div>
-        </details>
 
         {admission && (
           <PendingUnbilledItemsCard
