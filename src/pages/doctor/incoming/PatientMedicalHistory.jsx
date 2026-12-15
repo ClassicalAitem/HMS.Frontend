@@ -43,7 +43,7 @@ import KolakLoader from "@/components/common/KolakLoader";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { calculateDispenseQuantity, calculatePrescriptionLine } from "@/utils/prescriptionsCalculator";
 import { DoctorLayout } from "@/components/doctor/doctor";
-import { CARD_TYPE, normalizeCardTypes } from "@/constants/cardTypes";
+import { CARD_TYPE } from "@/constants/cardTypes";
 
 const PatientMedicalHistory = () => {
     const { patientId } = useParams();
@@ -572,26 +572,18 @@ useEffect(() => {
   }, [consultations, prescriptions, sortedVitals, labResults, labInvestigations, admissions, procedures, dependantCache]);
 
 
-const hasAntenatalCard = useMemo(() => {
+const activeCardType = useMemo(() => {
   const cardSubject = isViewingDependant
     ? subject || dependantSnapshot || {}
     : patient || {};
-  const subjectCardTypes = cardSubject.cardTypes;
-  const hasSubjectCardTypes =
-    (Array.isArray(subjectCardTypes) && subjectCardTypes.length > 0) ||
-    (typeof subjectCardTypes === "string" && subjectCardTypes.trim().length > 0) ||
-    !!cardSubject.cardType;
-  const cardTypes = hasSubjectCardTypes
-    ? normalizeCardTypes(subjectCardTypes, cardSubject.cardType)
-    : normalizeCardTypes(patient?.cardTypes, patient?.cardType);
-
-  return cardTypes.includes(CARD_TYPE.ANTENATAL);
+  return String(cardSubject.cardType || "").toLowerCase();
 }, [isViewingDependant, subject, dependantSnapshot, patient]);
 
+const isAntenatalCardActive = activeCardType === CARD_TYPE.ANTENATAL;
+
 const isEligibleForAntenatal = useMemo(() => {
-  const subject = isViewingDependant ? dependantSnapshot : patient;
-  return hasAntenatalCard || subject?.gender?.toLowerCase() === 'female' || antenatalRecords.length > 0;
-}, [patient, dependantSnapshot, isViewingDependant, antenatalRecords.length, hasAntenatalCard]);
+  return isAntenatalCardActive || antenatalRecords.length > 0;
+}, [antenatalRecords.length, isAntenatalCardActive]);
 
 
   // Fetch antenatal records
@@ -1170,7 +1162,7 @@ const dependant = isDependant
                     >
                       View Records
                     </button>
-                    <button
+                    {isAntenatalCardActive && <button
                       className="btn btn-secondary btn-sm gap-2 w-full sm:w-auto"
                       onClick={() => navigate(
                         `/dashboard/doctor/antenatal-records/${patientId}/new`,
@@ -1185,8 +1177,8 @@ const dependant = isDependant
                       )}
                     >
                       <span>+</span> {antenatalRecords.length > 0 ? 'Add New Record' : 'Add First Record'}
-                    </button>
-                    <button
+                    </button>}
+                    {isAntenatalCardActive && <button
                       type="button"
                       className="btn btn-primary btn-sm w-full sm:w-auto"
                       disabled={antenatalLoading || !activePostnatalRecordId}
@@ -1208,7 +1200,7 @@ const dependant = isDependant
                       )}
                     >
                       Add Post Natal
-                    </button>
+                    </button>}
                   </div>
                 </div>
 
@@ -1307,8 +1299,8 @@ const dependant = isDependant
             <MedicalHistoryTable
               rows={consultationRows}
               loading={loading}
-              addDisabled={antenatalLoading || !!activePostnatalRecord}
-              hideAdd={hasAntenatalCard}
+              addDisabled={isAntenatalCardActive && (antenatalLoading || !!activePostnatalRecord)}
+              hideAdd={isAntenatalCardActive}
             onAdd={() => navigate(
               `/dashboard/doctor/medical-history/${patientId}/add`,
               {

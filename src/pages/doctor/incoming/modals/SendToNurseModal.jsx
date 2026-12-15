@@ -18,12 +18,12 @@ const SendToNurseModal = ({
   const handleSend = async () => {
     try {
       setIsSending(true);
-      const statusPromise = updatePatientStatus(patientId, { status: PATIENT_STATUS.AWAITING_NURSE });
+      const statusPromise = updatePatientStatus(patientId, { status: PATIENT_STATUS.AWAITING_ADMISSION });
       
       toast.promise(statusPromise, {
-        loading: 'Sending patient to nurse...',
-        success: 'Patient sent to nurse successfully!',
-        error: (err) => err?.response?.data?.message || 'Failed to send patient to nurse'
+        loading: 'Sending patient for admission review...',
+        success: 'Patient sent for admission review!',
+        error: (err) => err?.response?.data?.message || 'Failed to send patient for admission review'
       });
       
       await statusPromise;
@@ -34,7 +34,7 @@ const SendToNurseModal = ({
       
       onClose();
     } catch (error) {
-      toast.error(error?.response?.data?.message || error?.message || 'Failed to send to nurse');
+      toast.error(error?.response?.data?.message || error?.message || 'Failed to send for admission review');
     } finally {
       setIsSending(false);
     }
@@ -48,12 +48,12 @@ const SendToNurseModal = ({
           <div className="bg-info/10 p-2 rounded-full text-info">
             <FaUserMd className="w-5 h-5" />
           </div>
-          <h2 className="text-lg font-bold text-base-content">Send to Nurse</h2>
+          <h2 className="text-lg font-bold text-base-content">Send for Admission Review</h2>
         </div>
 
         {/* Content */}
         <p className="text-sm text-base-content/70 mb-6">
-          Send <span className="font-semibold">{patientName}</span> to nurse for more assessment?
+          Send <span className="font-semibold">{patientName}</span> to the nursing admission dashboard for ward and bed review?
         </p>
 
         {/* Actions */}
@@ -73,7 +73,7 @@ const SendToNurseModal = ({
             {isSending ? (
               <span className="loading loading-spinner loading-sm"></span>
             ) : (
-              'Send'
+              'Send for Review'
             )}
           </button>
         </div>

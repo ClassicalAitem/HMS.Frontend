@@ -27,6 +27,7 @@ const NurseDashboard = () => {
 
   const [incomingItems, setIncomingItems] = useState([]);
   const [incomingTotalCount, setIncomingTotalCount] = useState(0);
+  const [awaitingAdmissionCount, setAwaitingAdmissionCount] = useState(0);
   const [incomingLoading, setIncomingLoading] = useState(true);
 
   const [recentActivity, setRecentActivity] = useState([]);
@@ -82,7 +83,7 @@ const NurseDashboard = () => {
     const fetchIncoming = async () => {
       try {
         setIncomingLoading(true);
-        const nurseStatusFilter = "awaiting_injection,awaiting_sampling,awaiting_vitals,awaiting_nurse";
+        const nurseStatusFilter = "awaiting_injection,awaiting_sampling,awaiting_vitals,awaiting_nurse,awaiting_admission";
         const [patientsRes, dependantsRes] = await Promise.allSettled([
           getPatients({ status: nurseStatusFilter, limit: 100 }),
           getDependants({ status: nurseStatusFilter, limit: 100 }),
@@ -108,6 +109,7 @@ const NurseDashboard = () => {
           "awaiting_sampling",
           "awaiting_vitals",
           "awaiting_nurse",
+          "awaiting_admission",
         ]);
 
         const hasNurseStatus = (status) => {
@@ -116,8 +118,17 @@ const NurseDashboard = () => {
           return list.some((s) => nurseStatuses.has(String(s).toLowerCase().replace(/\s+/g, "_")));
         };
 
+        const isAwaitingAdmission = (status) => {
+          const currentStatus = Array.isArray(status) ? status[status.length - 1] : status;
+          return String(currentStatus || "").toLowerCase().replace(/\s+/g, "_") === "awaiting_admission";
+        };
+
+        const awaitingAdmissionPatients = patients.filter((p) => isAwaitingAdmission(p?.status));
+        const awaitingAdmissionDependants = dependants.filter((d) => isAwaitingAdmission(d?.status));
+
         const filteredPatients = patients
           .filter((p) => hasNurseStatus(p?.status))
+          .filter((p) => !isAwaitingAdmission(p?.status))
           .map((p) => ({
             patientId: p?.id || p?._id,
             hospitalId: p?.hospitalId,
@@ -135,6 +146,7 @@ const NurseDashboard = () => {
 
         const filteredDependants = dependants
           .filter((d) => hasNurseStatus(d?.status))
+          .filter((d) => !isAwaitingAdmission(d?.status))
           .map((d) => ({
             patientId: d?.patientId || d?.id,
             hospitalId: d?.hospitalId || null,
@@ -157,6 +169,7 @@ const NurseDashboard = () => {
         });
 
         if (mounted) {
+          setAwaitingAdmissionCount(awaitingAdmissionPatients.length + awaitingAdmissionDependants.length);
           setIncomingTotalCount(merged.length);
           setIncomingItems(merged.slice(0, 5));
         }
@@ -285,6 +298,26 @@ const NurseDashboard = () => {
               </button>
             </div>
           </div>
+
+          {awaitingAdmissionCount > 0 && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-4 sm:px-5">
+              <div>
+                <p className="font-bold text-base-content">
+                  {awaitingAdmissionCount} patient{awaitingAdmissionCount === 1 ? "" : "s"} awaiting admission review
+                </p>
+                <p className="text-sm text-base-content/70">
+                  Open the admission dashboard to review their admission details and confirm ward placement.
+                </p>
+              </div>
+              <button
+                onClick={() => navigate("/dashboard/nurse/admitted", { state: { activeTab: "pending" } })}
+                className="btn btn-sm btn-warning rounded-xl shrink-0"
+              >
+                <FaBed className="w-4 h-4" />
+                Open Pending Admissions
+              </button>
+            </div>
+          )}
 
           {/* 4 KPI Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
