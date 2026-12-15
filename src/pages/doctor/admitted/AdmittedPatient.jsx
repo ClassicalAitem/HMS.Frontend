@@ -39,7 +39,10 @@ const DRAdmittedPatient = () => {
   const { patientId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const dependantId = location?.state?.dependantId || null
+  const dependantId =
+    new URLSearchParams(location.search).get('dependantId') ||
+    location?.state?.dependantId ||
+    null
   const dependantSnapshot = location?.state?.dependantSnapshot || null
   const isViewingDependant = !!dependantId
   const admissionIdFromRoute = new URLSearchParams(location.search).get('admissionId')
@@ -86,7 +89,15 @@ const DRAdmittedPatient = () => {
 
   // Load dependant details if applicable
   useEffect(() => {
-    if (!isViewingDependant || !dependantId || dependantSnapshot) return undefined
+    if (!isViewingDependant || !dependantId) {
+      setSubject(null)
+      return undefined
+    }
+    if (dependantSnapshot) {
+      setSubject(dependantSnapshot)
+      return undefined
+    }
+    setSubject(null)
     let mounted = true
     const loadDependant = async () => {
       try {
@@ -152,9 +163,9 @@ const DRAdmittedPatient = () => {
           : []
       const matchingAdmission = admissions.find((item) =>
         dependantId
-          ? String(item?.dependantId) === String(dependantId)
+          ? String(item?.dependantId?.id || item?.dependantId?._id || item?.dependantId || '') === String(dependantId)
           : !item?.dependantId
-      ) || admissions[0]
+      )
       if (matchingAdmission) setAdmission(matchingAdmission)
     } catch (err) {
       console.warn('Failed to load admission record', err)
@@ -171,8 +182,21 @@ const DRAdmittedPatient = () => {
   const loadVitals = async () => {
     try {
       setVitalsLoading(true)
-      const res = await getVitalsByPatient(patientId)
-      const list = normalizeVitalsResponse(res)
+      setVitals([])
+      const res = await getVitalsByPatient(
+        patientId,
+        dependantId ? { dependantId } : {}
+      )
+      const list = normalizeVitalsResponse(res).filter((vital) => {
+        const dependant = vital?.dependantId || vital?.dependant
+        const vitalDependantId =
+          typeof dependant === 'object'
+            ? dependant?.id || dependant?._id || ''
+            : dependant || ''
+        return dependantId
+          ? String(vitalDependantId) === String(dependantId)
+          : !vitalDependantId
+      })
       setVitals(list)
     } catch (err) {
       console.warn('Failed to load vitals', err)
@@ -183,7 +207,7 @@ const DRAdmittedPatient = () => {
 
   useEffect(() => {
     loadVitals()
-  }, [patientId])
+  }, [patientId, dependantId])
 
   // Age calculation for Neonatal Care Tab (Option A: age <= 28 days from DOB)
   const isNeonatal = useMemo(() => {
@@ -287,7 +311,7 @@ const DRAdmittedPatient = () => {
 
             {/* Patient Overview Card */}
             <PatientDetailsCard
-              patient={patient}
+              patient={summarySubject}
               summarySubject={summarySubject}
               isViewingDependant={isViewingDependant}
               guardian={isViewingDependant ? patient : null}
@@ -415,7 +439,7 @@ const DRAdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
-                patient={patient}
+                patient={summarySubject}
                 vitals={vitals}
                 loading={vitalsLoading}
                 onRefresh={loadVitals}

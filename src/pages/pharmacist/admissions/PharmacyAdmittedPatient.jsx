@@ -16,13 +16,38 @@ import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab';
 import IvFluidTab from '@/components/admitted/IvFluidTab';
 import EbtTab from '@/components/admitted/EbtTab';
 import { FaDroplet } from 'react-icons/fa6';
-import { getAdmissionByPatientId } from '@/services/api/admissionApi';
+import { getDependantById } from '@/services/api/dependantAPI';
+import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi';
+
+const getRecordId = (value) => {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return value?.id || value?._id || '';
+};
 
 const PharmacyAdmittedPatient = () => {
   const { patientId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [admission, setAdmission] = useState(location?.state?.admission || null);
+  const searchParams = new URLSearchParams(location.search);
+  const admissionIdFromRoute = searchParams.get('admissionId');
+  const routeDependantId = searchParams.get('dependantId');
+  const providedAdmission = location?.state?.admission || null;
+  const [admission, setAdmission] = useState(providedAdmission);
+  const requestedDependantId =
+    routeDependantId ||
+    getRecordId(location?.state?.dependantId || providedAdmission?.dependantId) ||
+    null;
+  const admissionInRouteMatchesState =
+    !admissionIdFromRoute ||
+    getRecordId(admission?._id || admission?.id) === admissionIdFromRoute;
+  const dependantId =
+    requestedDependantId ||
+    (admissionInRouteMatchesState
+      ? getRecordId(admission?.dependantId || admission?.dependant)
+      : '') ||
+    null;
+  const [dependant, setDependant] = useState(location?.state?.dependantSnapshot || null);
+  const isViewingDependant = !!dependantId;
   const admissionId = admission?._id || admission?.id;
 
   const [loading, setLoading] = useState(true);
@@ -61,20 +86,51 @@ const PharmacyAdmittedPatient = () => {
       setLoading(true);
       setVitalsLoading(true);
       try {
-        const fetchPromises = [
+        const admissionRequest = admissionIdFromRoute
+          ? getAdmissionById(admissionIdFromRoute)
+          : providedAdmission
+            ? Promise.resolve(providedAdmission)
+            : getAdmissionByPatientId(patientId, {
+                ...(requestedDependantId ? { dependantId: requestedDependantId } : {}),
+                subjectOnly: true,
+              });
+        const [pRes, aRes] = await Promise.allSettled([
           getPatientById(patientId),
-          getVitalsByPatient(patientId),
-          getPrescriptionByPatientId(patientId),
-        ];
-        if (!admission) {
-          fetchPromises.push(getAdmissionByPatientId(patientId));
+          admissionRequest,
+        ]);
+        let resolvedAdmission = providedAdmission;
+        if (aRes?.status === 'fulfilled') {
+          const rawAdmission = aRes.value?.data?.data ?? aRes.value?.data ?? aRes.value;
+          const admissions = Array.isArray(rawAdmission)
+            ? rawAdmission
+            : rawAdmission
+              ? [rawAdmission]
+              : [];
+          resolvedAdmission = admissionIdFromRoute
+            ? admissions[0] || null
+            : admissions.find((item) =>
+                requestedDependantId
+                  ? getRecordId(item?.dependantId || item?.dependant) === String(requestedDependantId)
+                  : !getRecordId(item?.dependantId || item?.dependant)
+              ) || null;
+          setAdmission(resolvedAdmission);
         }
+        const resolvedDependantId = getRecordId(
+          resolvedAdmission?.dependantId || resolvedAdmission?.dependant
+        ) || (
+          !admissionIdFromRoute || aRes?.status === 'rejected' || !resolvedAdmission
+            ? requestedDependantId
+            : null
+        );
 
-        const results = await Promise.allSettled(fetchPromises);
-        const pRes = results[0];
-        const vRes = results[1];
-        const rxRes = results[2];
-        const aRes = results[3];
+        const [vRes, rxRes, dependantRes] = await Promise.allSettled([
+          getVitalsByPatient(
+            patientId,
+            resolvedDependantId ? { dependantId: resolvedDependantId } : {}
+          ),
+          getPrescriptionByPatientId(patientId),
+          resolvedDependantId ? getDependantById(resolvedDependantId) : Promise.resolve(null),
+        ]);
 
         if (mounted && pRes?.status === 'fulfilled') {
           const data = pRes.value?.data?.data ?? pRes.value?.data ?? pRes.value;
@@ -82,24 +138,37 @@ const PharmacyAdmittedPatient = () => {
         }
 
         if (mounted && vRes?.status === 'fulfilled') {
-          const list = normalizeVitalsResponse(vRes.value);
+          const list = normalizeVitalsResponse(vRes.value).filter((vital) => {
+            const vitalDependantId = getRecordId(vital?.dependantId || vital?.dependant);
+            return resolvedDependantId
+              ? vitalDependantId === String(resolvedDependantId)
+              : !vitalDependantId;
+          });
           setVitals(list);
         }
 
         if (mounted && rxRes?.status === 'fulfilled') {
-          const raw = rxRes.value?.data ?? rxRes.value;
-          const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+          const raw = rxRes.value?.data?.data ?? rxRes.value?.data ?? rxRes.value;
+          const list = (Array.isArray(raw) ? raw : raw ? [raw] : []).filter((prescription) => {
+            const prescriptionDependantId = getRecordId(
+              prescription?.dependantId || prescription?.dependant
+            );
+            return resolvedDependantId
+              ? prescriptionDependantId === String(resolvedDependantId)
+              : !prescriptionDependantId;
+          });
           setPrescriptions(list);
         }
 
-        if (mounted && aRes?.status === 'fulfilled') {
-          const data = aRes.value?.data?.data ?? aRes.value?.data ?? aRes.value;
-          if (Array.isArray(data)) {
-            const active = data.find((a) => a.status !== 'discharged') || data[0];
-            if (active) setAdmission(active);
-          } else if (data) {
-            setAdmission(data);
-          }
+        if (mounted && dependantRes?.status === 'fulfilled' && resolvedDependantId) {
+          const data =
+            dependantRes.value?.data?.data?.dependant ??
+            dependantRes.value?.data?.dependant ??
+            dependantRes.value?.data ??
+            dependantRes.value;
+          if (data) setDependant(data);
+        } else if (mounted && !resolvedDependantId) {
+          setDependant(null);
         }
       } catch (err) {
         console.warn('Failed to load admission details', err);
@@ -115,19 +184,40 @@ const PharmacyAdmittedPatient = () => {
     return () => {
       mounted = false;
     };
-  }, [patientId]);
+  }, [patientId, admissionIdFromRoute, providedAdmission, requestedDependantId]);
 
   const summarySubject = useMemo(() => {
+    const hmoRecords = Array.isArray(dependant?.hmos)
+      ? dependant.hmos
+      : Array.isArray(patient?.hmos)
+        ? patient.hmos
+        : [];
+    const hmos = hmoRecords.filter((h) =>
+      isViewingDependant
+        ? getRecordId(h?.dependantId || h?.dependant) === String(dependantId)
+        : !getRecordId(h?.dependantId || h?.dependant)
+    );
+    if (isViewingDependant) {
+      return {
+        ...(dependant || {}),
+        fullName:
+          dependant?.fullName ||
+          `${dependant?.firstName || ''} ${dependant?.lastName || ''}`.trim() ||
+          'Dependant',
+        hospitalId: patient?.hospitalId,
+        hmos,
+      };
+    }
     return {
       ...(patient || {}),
       status: patient?.status || 'Admitted',
       statusSenderName: patient?.statusSenderName,
       statusUser: patient?.statusUser,
       updatedAt: patient?.updatedAt,
-      hmos: Array.isArray(patient?.hmos) ? patient?.hmos.filter((h) => !h.dependantId) : [],
+      hmos,
       relationshipType: null,
     };
-  }, [patient]);
+  }, [dependant, dependantId, isViewingDependant, patient]);
 
   return (
     <PharmacistLayout>
@@ -155,7 +245,9 @@ const PharmacyAdmittedPatient = () => {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => navigate(`/dashboard/pharmacist/incoming/${patientId}`)}
+              onClick={() => navigate(`/dashboard/pharmacist/incoming/${patientId}`, {
+                state: isViewingDependant ? { dependantId, dependantSnapshot: dependant } : {},
+              })}
               className="btn btn-sm btn-primary shrink-0"
             >
               <FaPills className="w-3.5 h-3.5 mr-1" /> Open Dispense Queue
@@ -167,14 +259,15 @@ const PharmacyAdmittedPatient = () => {
         <PatientDetailsCard
           patient={patient || admission?.patient}
           summarySubject={summarySubject}
-          isViewingDependant={false}
+          isViewingDependant={isViewingDependant}
+          guardian={isViewingDependant ? patient : null}
         />
 
         {/* Vitals Summary */}
         <div className="bg-base-100 rounded-xl shadow-lg border border-base-200 p-6 mb-6">
           <CurrentVitalsCard
             patientId={patientId}
-            dependantId={null}
+            dependantId={dependantId}
             vitalsList={vitals}
             loading={vitalsLoading}
             buttonHidden={true}
@@ -270,7 +363,9 @@ const PharmacyAdmittedPatient = () => {
                   </p>
                 </div>
                 <button
-                  onClick={() => navigate(`/dashboard/pharmacist/incoming/${patientId}`)}
+                  onClick={() => navigate(`/dashboard/pharmacist/incoming/${patientId}`, {
+                    state: isViewingDependant ? { dependantId, dependantSnapshot: dependant } : {},
+                  })}
                   className="btn btn-sm btn-primary shrink-0"
                 >
                   <FaPills className="w-3.5 h-3.5 mr-1" /> Dispense in Pharmacy Queue
@@ -338,6 +433,7 @@ const PharmacyAdmittedPatient = () => {
           {activeTab === 'blood' && (
             <BloodTransfusionTab
               patientId={patientId}
+              dependantId={dependantId}
               admissionId={admissionId}
               isPharmacist={true}
             />
@@ -345,6 +441,7 @@ const PharmacyAdmittedPatient = () => {
           {activeTab === 'iv-fluids' && (
             <IvFluidTab
               patientId={patientId}
+              dependantId={dependantId}
               admissionId={admissionId}
               isPharmacist={true}
             />
@@ -352,6 +449,7 @@ const PharmacyAdmittedPatient = () => {
           {activeTab === 'ebt' && (
             <EbtTab
               patientId={patientId}
+              dependantId={dependantId}
               admissionId={admissionId}
               isPharmacist={true}
             />

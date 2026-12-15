@@ -47,10 +47,14 @@ const getDoctorName = (response) => {
 }
 
 const SuperAdminAdmittedPatient = () => {
-  const { patientId } = useParams()
+  const { patientId, dependantId: routeDependantId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const dependantId = location?.state?.dependantId || null
+  const dependantId =
+    routeDependantId ||
+    new URLSearchParams(location.search).get('dependantId') ||
+    location?.state?.dependantId ||
+    null
   const dependantSnapshot = location?.state?.dependantSnapshot || null
   const isViewingDependant = !!dependantId
   const admissionIdFromRoute = new URLSearchParams(location.search).get('admissionId')
@@ -91,7 +95,15 @@ const SuperAdminAdmittedPatient = () => {
 
   // Load dependant details if applicable
   useEffect(() => {
-    if (!isViewingDependant || !dependantId || dependantSnapshot) return undefined
+    if (!isViewingDependant || !dependantId) {
+      setSubject(null)
+      return undefined
+    }
+    if (dependantSnapshot) {
+      setSubject(dependantSnapshot)
+      return undefined
+    }
+    setSubject(null)
     let mounted = true
     const loadDependant = async () => {
       try {
@@ -152,12 +164,11 @@ const SuperAdminAdmittedPatient = () => {
         : rawAdmissions
         ? [rawAdmissions]
         : []
-      const matchingAdmission =
-        admissions.find((item) =>
+      const matchingAdmission = admissions.find((item) =>
           dependantId
-            ? String(item?.dependantId) === String(dependantId)
+            ? String(item?.dependantId?.id || item?.dependantId?._id || item?.dependantId || '') === String(dependantId)
             : !item?.dependantId
-        ) || admissions[0]
+        )
       if (matchingAdmission) {
         const doctorId = getDoctorId(matchingAdmission)
         let doctorName = matchingAdmission.doctorName || null
@@ -187,8 +198,21 @@ const SuperAdminAdmittedPatient = () => {
   const loadVitals = async () => {
     try {
       setVitalsLoading(true)
-      const res = await getVitalsByPatient(patientId)
-      const list = normalizeVitalsResponse(res)
+      setVitals([])
+      const res = await getVitalsByPatient(
+        patientId,
+        dependantId ? { dependantId } : {}
+      )
+      const list = normalizeVitalsResponse(res).filter((vital) => {
+        const dependant = vital?.dependantId || vital?.dependant
+        const vitalDependantId =
+          typeof dependant === 'object'
+            ? dependant?.id || dependant?._id || ''
+            : dependant || ''
+        return dependantId
+          ? String(vitalDependantId) === String(dependantId)
+          : !vitalDependantId
+      })
       setVitals(list)
     } catch (err) {
       console.warn('Failed to load vitals', err)
@@ -199,7 +223,7 @@ const SuperAdminAdmittedPatient = () => {
 
   useEffect(() => {
     loadVitals()
-  }, [patientId])
+  }, [patientId, dependantId])
 
   const subjectData = useMemo(() => {
     if (isViewingDependant) {
@@ -417,6 +441,7 @@ const SuperAdminAdmittedPatient = () => {
             loading={vitalsLoading}
             patientId={patientId}
             dependantId={dependantId}
+            patient={subjectData}
             consultationId={consultationId}
             admissionId={effectiveAdmissionId}
             onRefresh={loadVitals}

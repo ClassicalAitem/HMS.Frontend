@@ -102,9 +102,10 @@ const AdmissionHistoryTab = ({ userRole }) => {
       return admissionId ? `/cashier/admissions/${admissionId}` : null
     }
     if (userRole === 'hmo') {
-      return patientId && admissionId
-        ? `/dashboard/hmo/admissions/${patientId}/${admissionId}`
-        : null
+      if (!patientId || !admissionId) return null
+      const params = new URLSearchParams()
+      if (dependantId) params.set('dependantId', dependantId)
+      return `/dashboard/hmo/admissions/${patientId}/${admissionId}${params.size ? `?${params}` : ''}`
     }
     if (userRole === 'superadmin') {
       const route = dependantId && patientId
@@ -130,7 +131,9 @@ const AdmissionHistoryTab = ({ userRole }) => {
     const route = routeRole === 'pharmacist'
       ? `/dashboard/pharmacist/admissions/${patientId}`
       : `/dashboard/${routeRole}/admitted/${patientId}`
-    return `${route}?admissionId=${encodeURIComponent(admissionId)}`
+    const params = new URLSearchParams({ admissionId })
+    if (dependantId) params.set('dependantId', dependantId)
+    return `${route}?${params}`
   }
 
   const openAdmission = (admission) => {

@@ -86,11 +86,14 @@ const LabAdmittedPatientDetails = () => {
   const { patientId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const dependantId = location.state?.dependantId;
+  const searchParams = new URLSearchParams(location.search);
+  const dependantId = searchParams.get('dependantId') || location.state?.dependantId;
   const admission = location.state?.admission;
   const admissionConsultationId = admission?.consultationId || admission?.consultation?.id || admission?.consultation;
   const admissionAntenatalId = admission?.antenatalId || admission?.antenatalRecord?.id || admission?.antenatalRecord?._id;
-  const currentAdmissionId = getId(admission?._id || admission?.id || location.state?.admissionId);
+  const currentAdmissionId = getId(
+    admission?._id || admission?.id || location.state?.admissionId || searchParams.get('admissionId')
+  );
   const [patient, setPatient] = useState(null);
   const [dependant, setDependant] = useState(null);
   const [investigations, setInvestigations] = useState([]);
@@ -157,7 +160,7 @@ const LabAdmittedPatientDetails = () => {
             const reqAdmissionId = getId(request.admissionId || request.admission);
             const reqAntenatalId = getId(request.antenatalId);
 
-            if (currentAdmissionId && (admissionConsultationId || admissionAntenatalId)) {
+            if (currentAdmissionId) {
               const matchesAdmission =
                 reqAdmissionId === currentAdmissionId ||
                 (admissionConsultationId && reqConsultationId === getId(admissionConsultationId)) ||
@@ -185,9 +188,25 @@ const LabAdmittedPatientDetails = () => {
         setLabResultsByInvestigationId(resultsByInvestigationId);
         setLabResultLookupFailed(labResultsResponse === null);
         const bloodList = unwrapList(bloodRecordsResponse);
-        setBloodRecords(bloodList);
+        setBloodRecords(bloodList.filter((record) => {
+          const recordDependantId = getId(record.dependantId || record.dependant);
+          const matchesSubject = dependantId
+            ? recordDependantId === String(dependantId)
+            : !recordDependantId;
+          const recordAdmissionId = getId(record.admissionId || record.admission);
+          return matchesSubject &&
+            (!currentAdmissionId || !recordAdmissionId || recordAdmissionId === currentAdmissionId);
+        }));
         const transfusions = unwrapList(transfusionResponse);
-        setTransfusionOrders(transfusions);
+        setTransfusionOrders(transfusions.filter((record) => {
+          const recordDependantId = getId(record.dependantId || record.dependant);
+          const matchesSubject = dependantId
+            ? recordDependantId === String(dependantId)
+            : !recordDependantId;
+          const recordAdmissionId = getId(record.admissionId || record.admission);
+          return matchesSubject &&
+            (!currentAdmissionId || !recordAdmissionId || recordAdmissionId === currentAdmissionId);
+        }));
       } catch (error) {
         if (!active) return;
         console.error('Failed to load laboratory patient details:', error);

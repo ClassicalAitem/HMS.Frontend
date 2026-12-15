@@ -42,10 +42,14 @@ import {
 } from 'react-icons/fa'
 
 const AdmittedPatient = () => {
-  const { patientId } = useParams()
+  const { patientId, dependantId: routeDependantId } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const dependantId = location?.state?.dependantId || null
+  const dependantId =
+    routeDependantId ||
+    new URLSearchParams(location.search).get('dependantId') ||
+    location?.state?.dependantId ||
+    null
   const dependantSnapshot = location?.state?.dependantSnapshot || null
   const isViewingDependant = !!dependantId
   const admissionIdFromRoute = new URLSearchParams(location.search).get('admissionId')
@@ -84,7 +88,15 @@ const AdmittedPatient = () => {
 
   // Load dependant profile if applicable
   useEffect(() => {
-    if (!isViewingDependant || !dependantId || dependantSnapshot) return undefined
+    if (!isViewingDependant || !dependantId) {
+      setSubject(null)
+      return undefined
+    }
+    if (dependantSnapshot) {
+      setSubject(dependantSnapshot)
+      return undefined
+    }
+    setSubject(null)
     let mounted = true
     const loadDependant = async () => {
       try {
@@ -146,7 +158,11 @@ const AdmittedPatient = () => {
   const loadVitals = async () => {
     try {
       setVitalsLoading(true)
-      const res = await getVitalsByPatient(patientId)
+      setVitals([])
+      const res = await getVitalsByPatient(
+        patientId,
+        dependantId ? { dependantId } : {}
+      )
       const list = normalizeVitalsResponse(res)
       setVitals(list)
     } catch (err) {
@@ -158,7 +174,7 @@ const AdmittedPatient = () => {
 
   useEffect(() => {
     loadVitals()
-  }, [patientId])
+  }, [patientId, dependantId])
 
   const summarySubject = useMemo(() => {
     if (!isViewingDependant) {
@@ -520,7 +536,7 @@ const AdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
-                patient={patient}
+                patient={summarySubject}
                 vitals={vitals}
                 loading={vitalsLoading}
                 onRefresh={loadVitals}
