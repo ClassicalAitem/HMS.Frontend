@@ -173,7 +173,21 @@ const PharmacyAdmissions = () => {
                           <tr 
                             key={admission._id || admission.id}
                             className="hover:bg-base-200/50 transition-colors cursor-pointer"
-                            onClick={() => navigate(`/dashboard/pharmacist/admissions/${admission.patientId}`, { state: { admission } })}
+                            onClick={() => {
+                              const params = new URLSearchParams()
+                              const admissionId = admission._id || admission.id
+                              const dependantId =
+                                admission.dependantId?.id ||
+                                admission.dependantId?._id ||
+                                admission.dependantId
+                              if (admissionId) params.set('admissionId', admissionId)
+                              if (dependantId) {
+                                params.set('dependantId', dependantId)
+                              }
+                              navigate(`/dashboard/pharmacist/admissions/${admission.patientId}?${params}`, {
+                                state: { admission },
+                              })
+                            }}
                           >
                             <td>
                               <div className="flex items-center gap-3">

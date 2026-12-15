@@ -44,9 +44,9 @@ export const getAllWardRounds = async () => {
   }
 }
 
-export const getWardRoundsByPatient = async (patientId) => {
+export const getWardRoundsByPatient = async (patientId, params = {}) => {
   try {
-    const res = await apiClient.get(`/wardRound/patient/${patientId}`)
+    const res = await apiClient.get(`/wardRound/patient/${patientId}`, { params })
     return res.data ?? res
   } catch (err) {
     console.error('wardRoundApi: getWardRoundsByPatient error', err)

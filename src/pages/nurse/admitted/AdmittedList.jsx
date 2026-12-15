@@ -373,7 +373,15 @@ const AdmittedList = () => {
   useEffect(() => { setCurrentPage(1) }, [activeTab, search, selectedFloor])
 
   const openAdmission = (item, targetTab) => {
-    navigate(`/dashboard/nurse/admitted/${item.patientId}`, {
+    const admissionId = item.admission?._id || item.admission?.id
+    const patientPath = item.dependantId
+      ? `/dashboard/nurse/admitted/${item.patientId}/dependant/${item.dependantId}`
+      : `/dashboard/nurse/admitted/${item.patientId}`
+    const admissionPath = admissionId
+      ? `${patientPath}?admissionId=${encodeURIComponent(admissionId)}`
+      : patientPath
+
+    navigate(admissionPath, {
       state: {
         admission: item.admission,
         dependantId: item.dependantId,

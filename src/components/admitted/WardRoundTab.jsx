@@ -231,6 +231,14 @@ const WardRoundTab = ({
     if (!effectiveConsultationId && !admissionId && !patientId) return
     try {
       setLoadingRelated(true)
+      setRelatedData({
+        prescriptions: [],
+        investigations: [],
+        prescriptionsMap: {},
+        investigationsMap: {},
+        wardRounds: [],
+      })
+      setSelectedRound(null)
       setDispenseLookupFailed(false)
       if (admissionId) {
         try {
@@ -250,6 +258,12 @@ const WardRoundTab = ({
       let rounds = []
       let relatedPrescriptions = []
       let relatedInvestigations = []
+      const belongsToSubject = (record) => {
+        const recordDependantId = getId(record?.dependantId || record?.dependant)
+        return dependantId
+          ? recordDependantId === String(dependantId)
+          : !recordDependantId
+      }
 
       if (effectiveConsultationId) {
         try {
@@ -259,13 +273,13 @@ const WardRoundTab = ({
           )
           const data = res?.data ?? res ?? {}
           if (Array.isArray(data.wardRounds) && data.wardRounds.length > 0) {
-            rounds = data.wardRounds
+            rounds = data.wardRounds.filter(belongsToSubject)
           }
           if (Array.isArray(data.prescriptions)) {
-            relatedPrescriptions = data.prescriptions
+            relatedPrescriptions = data.prescriptions.filter(belongsToSubject)
           }
           if (Array.isArray(data.investigations)) {
-            relatedInvestigations = data.investigations
+            relatedInvestigations = data.investigations.filter(belongsToSubject)
           }
         } catch (cErr) {
           console.warn('Consultation related fetch fallback', cErr)
@@ -274,9 +288,12 @@ const WardRoundTab = ({
 
       if (rounds.length === 0 && patientId) {
         try {
-          const res = await wardRoundApi.getWardRoundsByPatient(patientId)
+          const res = await wardRoundApi.getWardRoundsByPatient(
+            patientId,
+            dependantId ? { dependantId } : {}
+          )
           const data = res?.data ?? res ?? []
-          rounds = Array.isArray(data) ? data : []
+          rounds = Array.isArray(data) ? data.filter(belongsToSubject) : []
         } catch (pErr) {
           console.warn('Patient rounds fetch error', pErr)
         }
@@ -331,7 +348,7 @@ const WardRoundTab = ({
 
   useEffect(() => {
     fetchRelated()
-  }, [effectiveConsultationId, admissionId, patientId])
+  }, [effectiveConsultationId, admissionId, patientId, dependantId])
 
   const handleChange = (e) => {
     const { name, type, checked, value } = e.target

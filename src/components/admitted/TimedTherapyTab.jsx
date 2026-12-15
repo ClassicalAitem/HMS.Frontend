@@ -132,12 +132,21 @@ export const TimedTherapyTab = ({
   const loadLatestVitals = async () => {
     if (!patientId) return;
     try {
-      const res = await getVitalsByPatient(patientId);
+      const res = await getVitalsByPatient(
+        patientId,
+        dependantId ? { dependantId } : {}
+      );
       const list = normalizeVitalsResponse(res);
+      const getVitalDependantId = (vital) => {
+        const dependant = vital?.dependantId || vital?.dependant;
+        return typeof dependant === 'object'
+          ? dependant?._id || dependant?.id || ''
+          : dependant || '';
+      };
       const scoped = dependantId
-        ? list.filter((v) => String(v?.dependantId || '') === String(dependantId))
-        : list.filter((v) => !v?.dependantId);
-      const latest = getLatestVital(scoped.length > 0 ? scoped : list);
+        ? list.filter((vital) => String(getVitalDependantId(vital)) === String(dependantId))
+        : list.filter((vital) => !getVitalDependantId(vital));
+      const latest = getLatestVital(scoped);
       if (latest) {
         setStartForm((prev) => ({
           ...prev,

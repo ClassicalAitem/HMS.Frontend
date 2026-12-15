@@ -176,7 +176,11 @@ const AdmittedList = () => {
 
   const openAdmission = (item) => {
     const targetPatientId = item.parentPatient ? (item.parentPatient.id || item.parentPatient._id) : (item.patientId || item.raw?.patientId)
-    navigate(`/dashboard/laboratory/admitted/${targetPatientId}`, {
+    const admissionId = item.admissionId || item.raw?._id || item.raw?.id
+    const params = new URLSearchParams()
+    if (admissionId) params.set('admissionId', admissionId)
+    if (item.dependantId) params.set('dependantId', item.dependantId)
+    navigate(`/dashboard/laboratory/admitted/${targetPatientId}?${params}`, {
       state: {
         admissionId: item.admissionId,
         admission: item.raw,

@@ -92,7 +92,9 @@ const IvFluidTab = ({
   const loadOrders = async () => {
     try {
       setLoading(true)
-      const res = await ivFluidApi.getIvFluidByPatient(patientId)
+      const res = await ivFluidApi.getIvFluidByPatient(patientId, {
+        ...(dependantId ? { dependantId } : {}),
+      })
       setData(prev => ({ ...prev, orders: res?.data?.orders || (Array.isArray(res?.data) ? res.data : []) }))
     } catch (err) {
       console.error('Failed to load IV fluid orders', err)

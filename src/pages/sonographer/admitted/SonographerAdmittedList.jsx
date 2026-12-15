@@ -150,7 +150,11 @@ const AdmittedList = () => {
   useEffect(() => { setCurrentPage(1) }, [search])
 
   const openAdmission = (item) => {
-    navigate(`/dashboard/sonographer/admitted/${item.patientId}`, {
+    const admissionId = item.admission?._id || item.admission?.id
+    const params = new URLSearchParams()
+    if (admissionId) params.set('admissionId', admissionId)
+    if (item.dependantId) params.set('dependantId', item.dependantId)
+    navigate(`/dashboard/sonographer/admitted/${item.patientId}?${params}`, {
       state: {
         admission: item.admission,
         dependantId: item.dependantId,

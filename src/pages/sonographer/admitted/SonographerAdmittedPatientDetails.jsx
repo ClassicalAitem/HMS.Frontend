@@ -62,7 +62,10 @@ const SonographerAdmittedPatientDetails = () => {
   const { patientId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const passedDependantId = location.state?.dependantId;
+  const searchParams = new URLSearchParams(location.search);
+  const passedDependantId =
+    searchParams.get('dependantId') || location.state?.dependantId;
+  const routeAdmissionId = searchParams.get('admissionId');
   const admission = location.state?.admission;
   const admissionConsultationId = admission?.consultationId || admission?.consultation?.id || admission?.consultation;
   const admissionAntenatalId = admission?.antenatalId || admission?.antenatalRecord?.id || admission?.antenatalRecord?._id;
@@ -119,7 +122,7 @@ useEffect(() => {
 
       const cleanAdmissionConsultId = extractId(admissionConsultationId);
       const cleanAdmissionAntenatalId = extractId(admissionAntenatalId);
-      const cleanAdmissionId = extractId(admission?._id || admission?.id);
+      const cleanAdmissionId = extractId(admission?._id || admission?.id || routeAdmissionId);
 
       // Sonographer deals with radiology-type investigations
       // For admissions, radiology is matched to the originating consultation or antenatal visit.
@@ -280,7 +283,7 @@ useEffect(() => {
   return () => {
     mounted = false;
   };
-}, [patientId, location.state?.patientType, passedDependantId, admissionAntenatalId, admissionConsultationId, admission?._id, admission?.id]);
+}, [patientId, location.state?.patientType, passedDependantId, routeAdmissionId, admissionAntenatalId, admissionConsultationId, admission?._id, admission?.id]);
 
 
   const handleFileChange = (event) => {

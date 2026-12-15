@@ -138,7 +138,9 @@ const HmoAdmissions = () => {
     const aId = item.admission?._id || item.admission?.id
 
     if (pId && aId) {
-      navigate(`/dashboard/hmo/admissions/${pId}/${aId}`, {
+      const params = new URLSearchParams()
+      if (item.dependantId) params.set('dependantId', item.dependantId)
+      navigate(`/dashboard/hmo/admissions/${pId}/${aId}${params.size ? `?${params}` : ''}`, {
         state: {
           patientSnapshot: item.type === 'dependant' ? null : item.snapshot,
           dependantId: item.dependantId,

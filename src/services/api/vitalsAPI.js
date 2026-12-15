@@ -19,8 +19,8 @@ export const getPatientCurrentVitals = async (patientId) => {
 };
 
 // Get vitals by patientId
-export const getVitalsByPatient = async (patientId) => {
-  const response = await apiClient.get(`/vital/getPatientVital/${patientId}`);
+export const getVitalsByPatient = async (patientId, params = {}) => {
+  const response = await apiClient.get(`/vital/getPatientVital/${patientId}`, { params });
   return response.data;
 };
 

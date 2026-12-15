@@ -1052,7 +1052,11 @@ useEffect(() => {
               billings={rawBillings}
               onBillGenerated={refreshBillings}
               excludeAdmissionItems
-              admissionPagePath={(admissionId) => `/dashboard/hmo/admissions/${patientId}/${admissionId}`}
+              admissionPagePath={(admissionId) => {
+                const params = new URLSearchParams()
+                if (dependantId) params.set('dependantId', dependantId)
+                return `/dashboard/hmo/admissions/${patientId}/${admissionId}${params.size ? `?${params}` : ''}`
+              }}
             />
 
             {/* Bulk actions */}

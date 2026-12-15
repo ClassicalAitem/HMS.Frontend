@@ -472,6 +472,11 @@ const AppRoutes = () => {
           <AdmittedList />
         </ProtectedRoute>
       } />
+      <Route path="/dashboard/nurse/admitted/:patientId/dependant/:dependantId" element={
+        <ProtectedRoute allowedRoles={['nurse']}>
+          <AdmittedPatient />
+        </ProtectedRoute>
+      } />
       <Route path="/dashboard/nurse/admitted/:patientId" element={
         <ProtectedRoute allowedRoles={['nurse']}>
           <AdmittedPatient />

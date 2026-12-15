@@ -22,6 +22,11 @@ import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsC
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
 import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
 
+const getRecordId = (value) => {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return value?.id || value?._id || '';
+};
+
 const hasPlacementReview = (admission) => {
   const bedNumber = String(admission?.placementBedNumber || admission?.bedNumber || '').trim()
   return Boolean(
@@ -76,6 +81,13 @@ const CashierAdmissionDetails = () => {
       if (!hasPlacementReview(admData)) return;
 
       if (admData.patientId) {
+        const admissionDependantId = getRecordId(admData.dependantId || admData.dependant);
+        const belongsToAdmissionSubject = (record) => {
+          const recordDependantId = getRecordId(record?.dependantId || record?.dependant);
+          return admissionDependantId
+            ? recordDependantId === admissionDependantId
+            : !recordDependantId;
+        };
         dispatch(fetchPatientById(admData.patientId));
         
         // Fetch Bills for Admission
@@ -158,6 +170,7 @@ const CashierAdmissionDetails = () => {
         rawLabs
           .filter(l => {
             if (l.isBilled || String(l.admissionId || '') !== String(admissionId)) return false;
+            if (!belongsToAdmissionSubject(l)) return false;
             // Orders from the admitting consultation / antenatal visit are billed in "Pending Orders" above.
             if (l.wardRoundId) return true;
             const fromAntenatal = admData.antenatalId && String(l.antenatalId || '') === String(admData.antenatalId);
@@ -192,7 +205,11 @@ const CashierAdmissionDetails = () => {
 
         const ivRes = await apiClient.get(`/iv-fluid/patient/${admData.patientId}`);
         const ivs = Array.isArray(ivRes.data?.data || ivRes.data) ? (ivRes.data?.data || ivRes.data) : [];
-        ivs.filter(i => !i.isBilled && String(i.admissionId || '') === String(admissionId)).forEach(i => {
+        ivs.filter(i =>
+          !i.isBilled &&
+          String(i.admissionId || '') === String(admissionId) &&
+          belongsToAdmissionSubject(i)
+        ).forEach(i => {
           unbilledIvs.push({
             description: `${i.fluidType} (IV Fluid)`,
             quantity: i.volume || 1, unitPrice: i.price || 0, price: i.price || 0, total: (i.price || 0) * (i.volume || 1),
@@ -213,7 +230,11 @@ const CashierAdmissionDetails = () => {
         let unbilledBlood = [];
         const bRes = await apiClient.get(`/blood-transfusion/patient/${admData.patientId}`);
         const bloodOrders = Array.isArray(bRes.data?.data || bRes.data) ? (bRes.data?.data || bRes.data) : [];
-        bloodOrders.filter(b => !b.isBilled && (!b.admissionId || String(b.admissionId) === String(admissionId))).forEach(b => {
+        bloodOrders.filter(b =>
+          !b.isBilled &&
+          String(b.admissionId || '') === String(admissionId) &&
+          belongsToAdmissionSubject(b)
+        ).forEach(b => {
           const units = Number(b.units) || 1;
           const price = Number(b.amount) ? Number(b.amount) / units : 0;
           const total = Number(b.amount) || (price * units);

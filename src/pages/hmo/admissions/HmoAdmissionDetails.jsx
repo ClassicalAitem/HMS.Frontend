@@ -64,6 +64,11 @@ const EmptyNote = ({ children = 'None recorded' }) => (
   <p className="text-sm text-base-content/40">{children}</p>
 );
 
+const getId = (value) => {
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return value?.id || value?._id || '';
+};
+
 const SectionHeading = ({ children }) => (
   <h4 className="text-xs font-semibold uppercase tracking-wide text-base-content/50 mb-2">
     {children}
@@ -83,7 +88,10 @@ const HmoAdmissionDetails = () => {
   const location = useLocation();
   const fromIncoming = location?.state?.from === 'incoming';
   const snapshot = location.state?.patientSnapshot;
-  const dependantId = location.state?.dependantId || null;
+  const dependantId =
+    new URLSearchParams(location.search).get('dependantId') ||
+    getId(location.state?.dependantId) ||
+    null;
   const dependantSnapshot = location.state?.dependantSnapshot || null;
   const isViewingDependant = !!dependantId;
 
@@ -153,7 +161,10 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
             ? Promise.resolve({ data: snapshot })
             : getPatientById(patientId),
           getAllBillings({ patientId }),
-          getVitalsByPatient(patientId),
+          getVitalsByPatient(
+            patientId,
+            dependantId ? { dependantId } : {}
+          ),
           getLabResults({ patientId }),
           apiClient.get(`/hmo`, { params: { patientId } }),
           getPrescriptionByPatientId(patientId),
@@ -162,8 +173,8 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
         const hmoRaw = hmosRes.status === 'fulfilled' ? (hmosRes.value?.data?.data ?? hmosRes.value?.data ?? []) : [];
         const hmoList = Array.isArray(hmoRaw) ? hmoRaw : [];
         const scopedHmos = isViewingDependant
-          ? hmoList.filter((h) => h.dependantId === dependantId)
-          : hmoList.filter((h) => !h.dependantId);
+          ? hmoList.filter((h) => getId(h.dependantId || h.dependant) === String(dependantId))
+          : hmoList.filter((h) => !getId(h.dependantId || h.dependant));
         if (mounted) setHmos(scopedHmos);
 
         if (isViewingDependant && dependantId) {
@@ -196,8 +207,8 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
 
           const relevantBills = list.filter((bill) => {
             const matchesSubject = isViewingDependant
-              ? bill.dependantId === dependantId
-              : !bill.dependantId;
+              ? getId(bill.dependantId || bill.dependant) === String(dependantId)
+              : !getId(bill.dependantId || bill.dependant);
             return matchesSubject;
           }).map((bill) => ({
             ...bill,
@@ -247,10 +258,12 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
 
         if (vitalsRes.status === 'fulfilled') {
           const vitals = normalizeVitalsResponse(vitalsRes.value).filter(
-            (vital) =>
-              isViewingDependant
-                ? vital?.dependantId === dependantId
-                : !vital?.dependantId,
+            (vital) => {
+              const vitalDependantId = getId(vital?.dependantId || vital?.dependant);
+              return isViewingDependant
+                ? vitalDependantId === String(dependantId)
+                : !vitalDependantId;
+            },
           );
           setLatestVital(getLatestVital(vitals));
         } else {
@@ -264,8 +277,8 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
           const filteredLabResults = (Array.isArray(rawLabResults) ? rawLabResults : []).filter(
             (result) =>
               isViewingDependant
-                ? result?.dependantId === dependantId
-                : !result?.dependantId,
+                ? getId(result?.dependantId || result?.dependant) === String(dependantId)
+                : !getId(result?.dependantId || result?.dependant),
           );
           if (mounted) setLabResults(filteredLabResults);
           setLatestLab(
@@ -294,7 +307,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
     return () => {
       mounted = false;
     };
-  }, [patientId, isViewingDependant, dependantId, reloadKey]);
+  }, [patientId, admissionId, isViewingDependant, dependantId, dependantSnapshot, snapshot, reloadKey]);
 
   const summarySubject = useMemo(() => {
     const guardian = patient || {};
