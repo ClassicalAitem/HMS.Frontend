@@ -14,6 +14,8 @@ import { calculatePrescriptionLine, isSingleUnitDispense } from '@/utils/prescri
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
 import { getAdmissionChargeDays } from '@/utils/admissionBilling';
 import { getErrorMessage } from '@/utils/errorHandler';
+import { normalizePrescriptionAvailability } from '@/utils/prescriptionAvailability';
+import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
 import AdmissionModal from '@/components/modals/admissionModal';
 
 const getId = (r) => r?._id || r?.id;
@@ -255,7 +257,8 @@ const PendingUnbilledItemsCard = ({
             const description = `${m.drugName || 'Medication'} (${m.dosage || ''})`;
             if (consumeBilled(`rx:${rxId}:${description.trim().toLowerCase()}`)) return;
 
-            const isUnavailable = m.availability === 'unavailable';
+            const availability = normalizePrescriptionAvailability(m.availability);
+            const isUnavailable = availability === 'unavailable';
             const isPharmacistVerified = !!p.pharmacistId;
             let qty = Number(m.billedQuantity || m.prescribedQuantity || 1);
             let unitPrice = Number(m.unitPrice || 0);
@@ -329,6 +332,7 @@ const PendingUnbilledItemsCard = ({
               quantity: qty,
               quantityUnit: line?.displayUnit || '',
               price: isUnavailable ? 0 : Number(unitPrice || 0),
+              availability,
               isUnavailable,
               isPharmacistVerified,
               orderedBy: p.doctorName || 'Doctor',
@@ -922,13 +926,10 @@ const PendingUnbilledItemsCard = ({
                               {it.regimenSummary}
                             </div>
                           )}
-                          {it.isUnavailable ? (
-                            <span className="badge badge-warning badge-xs mt-0.5">Unavailable — external</span>
-                          ) : it.code === 'PRESCRIPTION' && it.isPharmacistVerified ? (
-                            <span className="badge badge-success badge-outline badge-xs mt-0.5">
-                              {isHmoMode ? '✓ Available (Pharmacist Verified)' : '✓ Pharmacist Verified'}
-                            </span>
-                          ) : null}
+                          <MedicationAvailabilityBadge
+                            availability={it.availability}
+                            pharmacistVerified={it.isPharmacistVerified}
+                          />
                         </td>
                         <td className="text-center">
                           {it.quantity}{it.quantityUnit ? ` ${it.quantityUnit}${Number(it.quantity) === 1 ? '' : 's'}` : ''}

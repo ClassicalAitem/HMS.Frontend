@@ -41,6 +41,8 @@ import { getLabResults } from '@/services/api/labResultsAPI';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { AppointmentDetailsModal, ConsultationDetailModal, AntenatalDetailModal } from '@/components/modals';
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
+import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
+import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
 
 
 // Detect injection-route medications defensively across possible field names,
@@ -113,6 +115,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
     const [labResults, setLabResults] = useState([]);
 
   const [prescriptionsByConsultation, setPrescriptionsByConsultation] = useState({});
+  const [prescriptionRecords, setPrescriptionRecords] = useState([]);
   const [subject, setSubject] = useState(null);
   const currentUser = useAppSelector((state) => state.auth.user);
   const hmoUserId = currentUser?.id || currentUser?._id;
@@ -189,7 +192,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
     const loadAll = async () => {
       setLoading(true);
       try {
-        const [patientRes, billingsRes, vitalsRes, labRes, hmosRes] = await Promise.allSettled([
+        const [patientRes, billingsRes, vitalsRes, labRes, hmosRes, prescriptionsRes] = await Promise.allSettled([
           snapshot
             ? Promise.resolve({ data: snapshot })
             : getPatientById(patientId),
@@ -197,6 +200,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
           getVitalsByPatient(patientId),
           getLabResults({ patientId }),
           apiClient.get(`/hmo`, { params: { patientId } }),
+          getPrescriptionByPatientId(patientId),
         ]);
 
         const hmoRaw = hmosRes.status === 'fulfilled' ? (hmosRes.value?.data?.data ?? hmosRes.value?.data ?? []) : [];
@@ -217,6 +221,18 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
         }
 
         if (!mounted) return;
+
+        if (prescriptionsRes.status === 'fulfilled') {
+          const rawPrescriptions =
+            prescriptionsRes.value?.data?.data ??
+            prescriptionsRes.value?.data ??
+            prescriptionsRes.value ??
+            [];
+          setPrescriptionRecords(Array.isArray(rawPrescriptions) ? rawPrescriptions : []);
+        } else {
+          console.error('IncomingHmoDetails: failed to load prescription availability', prescriptionsRes.reason);
+          setPrescriptionRecords([]);
+        }
 
         if (patientRes.status === 'fulfilled') {
           setPatient(patientRes.value?.data ?? patientRes.value);
@@ -417,48 +433,19 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
   }, [patientId, isViewingDependant, dependantId]);
 
   useEffect(() => {
-    let mounted = true;
-    const fetchPrescriptions = async () => {
-      if (!consultations.length) {
-        if (mounted) setPrescriptionsByConsultation({});
-        return;
-      }
+    const grouped = {};
+    prescriptionRecords.forEach((prescription) => {
+      if (!prescription.consultationId) return;
+      if (!grouped[prescription.consultationId]) grouped[prescription.consultationId] = [];
+      grouped[prescription.consultationId].push(prescription);
+    });
 
-      try {
-        const res = await getPrescriptionByPatientId(patientId);
-        const raw = res?.data ?? res ?? [];
-        const allPrescriptions = Array.isArray(raw) ? raw : (raw && typeof raw === 'object' ? [raw] : []);
-        
-        // Group by consultationId
-        const grouped = {};
-        allPrescriptions.forEach((p) => {
-          if (p.consultationId) {
-            if (!grouped[p.consultationId]) grouped[p.consultationId] = [];
-            grouped[p.consultationId].push(p);
-          }
-        });
+    consultations.forEach((consultation) => {
+      if (!grouped[consultation.id]) grouped[consultation.id] = [];
+    });
 
-        // Ensure every consultation has at least an empty array
-        consultations.forEach((c) => {
-          if (!grouped[c.id]) grouped[c.id] = [];
-        });
-
-        if (mounted) {
-          setPrescriptionsByConsultation(grouped);
-        }
-      } catch (err) {
-        console.error('Failed to load patient prescriptions', err);
-        if (mounted) {
-          const fallbackGroup = {};
-          consultations.forEach((c) => { fallbackGroup[c.id] = []; });
-          setPrescriptionsByConsultation(fallbackGroup);
-        }
-      }
-    };
-
-    fetchPrescriptions();
-    return () => { mounted = false; };
-  }, [consultations, patientId]);
+    setPrescriptionsByConsultation(grouped);
+  }, [consultations, prescriptionRecords]);
 
 useEffect(() => {
   let mounted = true;
@@ -1187,6 +1174,7 @@ useEffect(() => {
                               item.hmoApprovedBy ||
                               (decisionStatus !== 'pending' ? bill.hmoApprovedBy : '') ||
                               '';
+                            const availability = getPrescriptionAvailabilityForBillingItem(item, prescriptionRecords);
                             let regimenText = item.regimenSummary || '';
                             if (!regimenText && String(item.code || '').toUpperCase() === 'PRESCRIPTION') {
                               const allRx = Object.values(prescriptionsByConsultation || {}).flat();
@@ -1227,6 +1215,12 @@ useEffect(() => {
                                   <p className="font-medium">
                                     {item.description}
                                   </p>
+                                  {item.prescriptionId && (
+                                    <MedicationAvailabilityBadge
+                                      availability={availability.availability}
+                                      pharmacistVerified={availability.pharmacistVerified}
+                                    />
+                                  )}
                                   {regimenText && (
                                     <p className="text-xs text-base-content/60 mt-0.5">
                                       {regimenText}
