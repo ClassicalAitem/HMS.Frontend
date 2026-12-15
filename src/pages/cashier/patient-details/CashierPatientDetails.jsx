@@ -15,6 +15,8 @@ import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
 import { getAdmissionByPatientId } from '@/services/api/admissionApi';
 import { getConsultations } from '@/services/api/consultationAPI';
 import { getAnteNatalRecordByPatientId, unwrapAnteNatalRecords } from '@/services/api/anteNatalAPI';
+import { getServiceCharges } from '@/services/api/serviceChargesAPI';
+import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
 import { ReceiptModal, AdjustDiscountModal, ConsultationDetailModal, AntenatalDetailModal } from '@/components/modals';
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
@@ -54,6 +56,7 @@ const CashierPatientDetails = () => {
   const [surgeries, setSurgeries] = useState([]);
   const [surgeryPrescriptions, setSurgeryPrescriptions] = useState([]);
   const [surgeryAdmissions, setSurgeryAdmissions] = useState([]);
+  const [surgeryServiceCharges, setSurgeryServiceCharges] = useState([]);
   const [surgeriesLoading, setSurgeriesLoading] = useState(false);
   const [openSurgeryRow, setOpenSurgeryRow] = useState(null);
   const [consultations, setConsultations] = useState([]);
@@ -230,10 +233,11 @@ const CashierPatientDetails = () => {
       if (!patientId) return;
       try {
         setSurgeriesLoading(true);
-        const [surgRes, presRes, admRes] = await Promise.allSettled([
+        const [surgRes, presRes, admRes, chargesRes] = await Promise.allSettled([
           getSurgeryByPatientId(patientId),
           getPrescriptionByPatientId(patientId),
           getAdmissionByPatientId(patientId),
+          getServiceCharges(),
         ]);
 
         if (!active) return;
@@ -247,6 +251,12 @@ const CashierPatientDetails = () => {
         const rawAdm = admRes.status === 'fulfilled'
           ? (admRes.value?.data?.data ?? admRes.value?.data ?? admRes.value ?? [])
           : [];
+        const rawCharges = chargesRes.status === 'fulfilled'
+          ? (chargesRes.value?.data?.data ?? chargesRes.value?.data ?? chargesRes.value ?? [])
+          : [];
+        if (chargesRes.status === 'rejected') {
+          console.error('Failed to load service charges for cashier surgery totals:', chargesRes.reason);
+        }
 
         const scopedSurgeries = filterSubjectRecords(Array.isArray(rawSurgeries) ? rawSurgeries : []);
         const scopedPres = filterSubjectRecords(Array.isArray(rawPres) ? rawPres : []);
@@ -255,6 +265,9 @@ const CashierPatientDetails = () => {
         setSurgeries(scopedSurgeries);
         setSurgeryPrescriptions(scopedPres);
         setSurgeryAdmissions(scopedAdm);
+        setSurgeryServiceCharges(
+          Array.isArray(rawCharges) ? rawCharges : Array.isArray(rawCharges?.data) ? rawCharges.data : []
+        );
 
         if (scopedSurgeries.length > 0) {
           setOpenSurgeryRow(scopedSurgeries[0]._id || scopedSurgeries[0].id);
@@ -322,7 +335,15 @@ const CashierPatientDetails = () => {
       const items = [];
 
       // 1. Primary procedure
-      const procPrice = Number(surg.price || surg.procedurePrice || 0);
+      const resolvedProcedure = resolveServiceCharge(surgeryServiceCharges, {
+        name: surg.procedureName,
+        id: surg.serviceChargeId,
+        category: 'surgical',
+        price: surg.price || surg.procedurePrice,
+      });
+      const procPrice = Number(
+        resolvedProcedure.price || surg.price || surg.procedurePrice || 0
+      );
       items.push({
         id: `proc-${sId}`,
         code: surg.procedureCode || 'SURGERY',
@@ -473,7 +494,7 @@ const CashierPatientDetails = () => {
     });
 
     return map;
-  }, [surgeries, surgeryPrescriptions, surgeryAdmissions]);
+  }, [surgeries, surgeryPrescriptions, surgeryAdmissions, surgeryServiceCharges]);
 
   const handlePatientCreditSubmit = async (event) => {
     event.preventDefault();

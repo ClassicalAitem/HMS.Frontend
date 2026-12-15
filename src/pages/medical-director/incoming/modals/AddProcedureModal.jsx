@@ -49,7 +49,11 @@ const AddProcedureModal = ({
         const raw = res?.data ?? res ?? [];
         const list = Array.isArray(raw) ? raw : (raw?.data ?? []);
         const surgicalOnly = list.filter(
-          (x) => String(x?.category || '').toLowerCase() === 'surgical',
+          (x) =>
+            String(x?.category || '').toLowerCase() === 'surgical' &&
+            String(x?.status || 'active').toLowerCase() === 'active' &&
+            x?.isBillable !== false &&
+            Number(x?.amount ?? x?.price ?? 0) > 0,
         );
         setSurgicalCharges(surgicalOnly);
       } catch (err) {
@@ -99,7 +103,7 @@ const AddProcedureModal = ({
       procedureName: item.service || item.name || '',
       procedureCode: item.code || item.procedureCode || '',
       serviceChargeId: item.id || item._id,
-      price: Number(item.amount || item.price) || 0,
+      price: Number(item.amount ?? item.price ?? 0) || 0,
     }));
     setProcedureSearch(item.service || item.name || '');
     setIsProcedureDropdownOpen(false);
@@ -121,19 +125,13 @@ const AddProcedureModal = ({
 
     setIsLoading(true);
     try {
-      let finalServiceChargeId = form.serviceChargeId;
-      let finalPrice = Number(form.price) || 0;
-      let finalCode = form.procedureCode;
+      const finalServiceChargeId = form.serviceChargeId;
+      const finalPrice = Number(form.price) || 0;
+      const finalCode = form.procedureCode;
 
       if (!finalServiceChargeId) {
-        const match = surgicalCharges.find(
-          (sc) =>
-            String(sc.service || sc.name || '').toLowerCase() === form.procedureName.trim().toLowerCase()
-        );
-        if (match) {
-          finalServiceChargeId = finalServiceChargeId || match.id || match._id;
-          finalCode = finalCode || match.code || match.procedureCode;
-        }
+        toast.error('Select a procedure from the active surgical service charges so its current fee can be billed.');
+        return;
       }
 
       const payload = {
@@ -146,6 +144,7 @@ const AddProcedureModal = ({
         procedureName: form.procedureName,
         procedureCode: finalCode || undefined,
         serviceChargeId: finalServiceChargeId || undefined,
+        price: finalPrice,
         department: form.department,
         notes: form.notes,
         status: 'scheduled',
@@ -154,7 +153,7 @@ const AddProcedureModal = ({
       const result = await createSurgery(payload);
       const created = result?.data?.data ?? result?.data ?? result;
 
-      toast.success('Surgical procedure scheduled and post-op admission created for nurse bed assignment');
+      toast.success('Procedure scheduled. Its service-charge fee is now available in the cashier pending bill.');
 
       if (onProcedureCreated) {
         onProcedureCreated(created);
@@ -281,6 +280,9 @@ const AddProcedureModal = ({
                         </p>
                       )}
                     </div>
+                    <span className="text-xs font-semibold text-base-content/70">
+                      ₦{Number(item.amount ?? item.price ?? 0).toLocaleString()}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -291,9 +293,14 @@ const AddProcedureModal = ({
               filteredCharges.length === 0 &&
               !isLoadingProcedures && (
                 <div className="absolute z-50 w-full mt-1 top-[74px] bg-base-100 border border-base-300 rounded-xl shadow-xl p-4 text-xs text-base-content/60 text-center">
-                  No catalog match found. You may continue typing to schedule as a custom procedure.
+                  No billable catalog match found. Select an active priced surgical charge or ask an administrator to add one.
                 </div>
               )}
+            {form.serviceChargeId && (
+              <p className="mt-2 text-xs font-medium text-success">
+                Current procedure fee: ₦{Number(form.price || 0).toLocaleString()} — this fee will be sent to cashier.
+              </p>
+            )}
           </div>
 
           {/* Procedure Code */}

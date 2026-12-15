@@ -362,17 +362,21 @@ const PendingUnbilledItemsCard = ({
           });
           pending.push({
             key: `surg-${sId}`,
-            parentType: admissionGroupId ? 'admission' : 'surgery',
-            parentId: admissionGroupId || sId,
-            ...(admissionGroupId && { admissionId: admissionGroupId }),
+            parentType: 'surgery',
+            parentId: sId,
+            ...(admissionGroupId && { relatedAdmissionId: admissionGroupId }),
             surgeryId: sId,
             appointmentId: s.appointmentId || null,
             serviceChargeId: s.serviceChargeId || resolved.serviceChargeId || null,
-            code: admissionGroupId ? 'ADMISSION' : s.procedureCode || 'SURGERY',
-            category: admissionGroupId ? 'Admission' : 'Procedure / Surgery',
+            code: s.procedureCode || 'SURGERY',
+            category: 'Procedure / Surgery',
             description: s.procedureName || 'Surgical Procedure',
             quantity: 1,
             price: Number(resolved.price || 0),
+            hasBillableProcedurePrice: Boolean(
+              (s.serviceChargeId || resolved.serviceChargeId) &&
+              Number(resolved.price) > 0
+            ),
             orderedBy: s.surgeonName || 'Doctor',
           });
         });
@@ -495,6 +499,7 @@ const PendingUnbilledItemsCard = ({
         return {
           ...item,
           awaitingPlacementReview: Boolean(admission && !hasPlacementReview(admission)),
+          awaitingProcedurePrice: Boolean(item.surgeryId && !item.hasBillableProcedurePrice),
           awaitingPharmacistVerification: Boolean(
             admission &&
             (admission.antenatalId || admission.consultationId) &&
@@ -504,7 +509,8 @@ const PendingUnbilledItemsCard = ({
       });
       const visiblePendingItems = admissionIdFilter
         ? pendingWithAdmissionStatus.filter(
-            (item) => String(item.admissionId || '') === String(admissionIdFilter)
+            (item) =>
+              String(item.admissionId || item.relatedAdmissionId || '') === String(admissionIdFilter)
           )
         : excludeAdmissionItems
           ? pendingWithAdmissionStatus.filter((item) => !item.admissionId)
@@ -527,7 +533,11 @@ const PendingUnbilledItemsCard = ({
       setItems(visiblePendingItems);
       setSelectedKeys(new Set(
         visiblePendingItems
-          .filter((item) => !item.awaitingPlacementReview && !item.awaitingPharmacistVerification)
+          .filter((item) =>
+            !item.awaitingPlacementReview &&
+            !item.awaitingProcedurePrice &&
+            !item.awaitingPharmacistVerification
+          )
           .map((item) => item.key)
       ));
     } catch (err) {
@@ -587,7 +597,10 @@ const PendingUnbilledItemsCard = ({
   }, [loadPendingItems]);
 
   const billableItems = items.filter(
-    (item) => !item.awaitingPlacementReview && !item.awaitingPharmacistVerification
+    (item) =>
+      !item.awaitingPlacementReview &&
+      !item.awaitingProcedurePrice &&
+      !item.awaitingPharmacistVerification
   );
   const allBillableSelected = billableItems.length > 0 && billableItems.every((item) => selectedKeys.has(item.key));
   const someSelected = selectedKeys.size > 0 && !allBillableSelected;
@@ -602,7 +615,11 @@ const PendingUnbilledItemsCard = ({
 
   const toggleItem = (key) => {
     const item = items.find((entry) => entry.key === key);
-    if (item?.awaitingPlacementReview || item?.awaitingPharmacistVerification) return;
+    if (
+      item?.awaitingPlacementReview ||
+      item?.awaitingProcedurePrice ||
+      item?.awaitingPharmacistVerification
+    ) return;
     setSelectedKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -615,6 +632,7 @@ const PendingUnbilledItemsCard = ({
     () => items.filter(
       (it) =>
         !it.awaitingPlacementReview &&
+        !it.awaitingProcedurePrice &&
         !it.awaitingPharmacistVerification &&
         selectedKeys.has(it.key)
     ),
@@ -886,6 +904,7 @@ const PendingUnbilledItemsCard = ({
                   {items.map((it) => {
                     const checked =
                       !it.awaitingPlacementReview &&
+                      !it.awaitingProcedurePrice &&
                       !it.awaitingPharmacistVerification &&
                       selectedKeys.has(it.key);
                     const lineTotal = Number(it.price || 0) * Number(it.quantity || 1);
@@ -900,12 +919,18 @@ const PendingUnbilledItemsCard = ({
                             type="checkbox"
                             className="checkbox checkbox-primary checkbox-sm"
                             checked={checked}
-                            disabled={it.awaitingPlacementReview || it.awaitingPharmacistVerification}
+                            disabled={
+                              it.awaitingPlacementReview ||
+                              it.awaitingProcedurePrice ||
+                              it.awaitingPharmacistVerification
+                            }
                             onChange={() => toggleItem(it.key)}
                           />
                         </td>
                         <td>
-                          <span className="badge badge-outline badge-xs font-semibold">{it.code}</span>
+                          <span className="badge badge-outline badge-xs font-semibold">
+                            {it.surgeryId ? 'Procedure Fee' : it.code}
+                          </span>
                         </td>
                         <td>
                           <div className="font-medium text-base-content">
@@ -914,6 +939,11 @@ const PendingUnbilledItemsCard = ({
                           {it.awaitingPlacementReview && (
                             <span className="badge badge-warning badge-xs mt-0.5">
                               Waiting for nurse placement review
+                            </span>
+                          )}
+                          {it.awaitingProcedurePrice && (
+                            <span className="badge badge-error badge-xs mt-0.5">
+                              Missing billable surgical service charge
                             </span>
                           )}
                           {it.awaitingPharmacistVerification && (
