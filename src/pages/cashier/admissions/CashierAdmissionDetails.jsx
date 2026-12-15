@@ -443,22 +443,42 @@ const CashierAdmissionDetails = () => {
     return result;
   }, [ledgerItems, billings, unbilledGroups]);
 
+  const isViewingDependant = Boolean(admission?.dependantId);
+  const admissionDependant = useMemo(() => {
+    if (!isViewingDependant) return null;
+    const patientRecord = currentPatient || admission?.patient || {};
+    return admission?.dependant ||
+      patientRecord.dependants?.find(
+        (dependant) => String(dependant.id || dependant._id) === String(admission.dependantId)
+      ) ||
+      null;
+  }, [admission, currentPatient, isViewingDependant]);
+
   const summarySubject = useMemo(() => {
     const p = currentPatient || admission?.patient || {};
+    const subject = isViewingDependant ? admissionDependant || {} : p;
     return {
-      id: p.id || p._id,
-      fullName: `${p.firstName || ''} ${p.lastName || ''}`.trim() || p.name || 'Unknown',
-      gender: p.gender,
-      phone: p.phone || p.phoneNumber,
+      id: subject.id || subject._id || (isViewingDependant ? admission?.dependantId : undefined),
+      fullName: `${subject.firstName || ''} ${subject.lastName || ''}`.trim() || subject.name || 'Unknown',
+      gender: subject.gender,
+      phone: subject.phone || subject.phoneNumber || p.phone || p.phoneNumber,
       hospitalId: p.hospitalId,
-      status: p.status || 'Admitted',
-      statusSenderName: p.statusSenderName,
-      statusUser: p.statusUser,
-      updatedAt: p.updatedAt,
-      hmos: Array.isArray(p.hmos) ? p.hmos.filter((h) => !h.dependantId) : [],
-      relationshipType: null,
+      status: subject.status || 'Admitted',
+      statusSenderName: subject.statusSenderName,
+      statusUser: subject.statusUser,
+      updatedAt: subject.updatedAt,
+      hmos: Array.isArray(p.hmos)
+        ? p.hmos.filter((h) => isViewingDependant
+          ? String(h.dependantId || '') === String(admission?.dependantId)
+          : !h.dependantId)
+        : [],
+      relationshipType: subject.relationshipType || null,
+      dob: subject.dob || subject.dateOfBirth || subject.birthDate,
+      cardType: subject.cardType || p.cardType,
+      familyName: subject.familyName || p.familyName,
+      companyName: subject.companyName || p.companyName,
     };
-  }, [currentPatient, admission]);
+  }, [currentPatient, admission, admissionDependant, isViewingDependant]);
 
   const placementWardId = String(
     admission?.placementWardId || admission?.wardId || admission?.suggestedWardId || ''
@@ -521,12 +541,12 @@ const CashierAdmissionDetails = () => {
             {admission?.patientId && (
               <button
                 className="btn btn-ghost btn-sm"
-                onClick={() => navigate(`/cashier/patient-details/${admission.patientId}`, {
-                  state: admission.dependantId ? { dependantId: admission.dependantId } : undefined,
-                })}
+                onClick={() => navigate(admission.dependantId
+                  ? `/cashier/patient-details/${admission.patientId}/dependant/${admission.dependantId}`
+                  : `/cashier/patient-details/${admission.patientId}`)}
                 title="Outpatient bills, receipts and patient credit"
               >
-                Open patient file
+                {admission.dependantId ? 'Open dependant file' : 'Open patient file'}
               </button>
             )}
             <button className="btn btn-outline btn-sm" onClick={() => navigate('/cashier/admissions')}>
@@ -538,7 +558,7 @@ const CashierAdmissionDetails = () => {
         <PatientDetailsCard
           patient={currentPatient || admission?.patient}
           summarySubject={summarySubject}
-          isViewingDependant={false}
+          isViewingDependant={isViewingDependant}
         />
 
         {(admission?.placementConfirmedAt || admission?.confirmedAt) && (

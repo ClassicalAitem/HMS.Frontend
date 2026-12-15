@@ -50,9 +50,15 @@ const PatientDetailsCard = ({
   const hmoList = activeSubject?.hmos || parentPatient?.hmos || [];
 
   // Card type props extraction
-  const cardType = parentPatient?.cardType || activeSubject?.cardType || 'personal';
-  const familyName = parentPatient?.familyName || activeSubject?.familyName || parentPatient?.lastName || '';
-  const companyName = parentPatient?.companyName || activeSubject?.companyName || '';
+  const cardType = isViewingDependant
+    ? activeSubject?.cardType || parentPatient?.cardType || 'personal'
+    : parentPatient?.cardType || activeSubject?.cardType || 'personal';
+  const familyName = isViewingDependant
+    ? activeSubject?.familyName || parentPatient?.familyName || activeSubject?.lastName || ''
+    : parentPatient?.familyName || activeSubject?.familyName || parentPatient?.lastName || '';
+  const companyName = isViewingDependant
+    ? activeSubject?.companyName || parentPatient?.companyName || ''
+    : parentPatient?.companyName || activeSubject?.companyName || '';
 
   // A dependant's DOB must never fall back to the guardian's DOB.
   const rawDob =
