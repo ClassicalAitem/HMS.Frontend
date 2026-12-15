@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { NurseLayout } from '@/layouts/nurse'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { getAdmissions } from '@/services/api/admissionApi'
@@ -21,8 +21,11 @@ const normalizeFloor = (floor) => String(floor || 'Main Wing').trim().toLowerCas
 
 const AdmittedList = () => {
   const navigate = useNavigate()
+  const location = useLocation()
   const [search, setSearch] = useState('')
-  const [activeTab, setActiveTab] = useState('admitted') // 'admitted' | 'pending'
+  const [activeTab, setActiveTab] = useState(
+    location.state?.activeTab === 'pending' ? 'pending' : 'admitted'
+  )
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 8
 
@@ -448,6 +451,8 @@ const AdmittedList = () => {
                 <p className="text-xs text-base-content/60">
                   {activeTab === 'history'
                     ? 'Admission history includes all floors.'
+                    : activeTab === 'pending'
+                    ? 'Pending admissions are available across all floors.'
                     : 'Patient lists and medication doses are limited to the selected floor.'}
                 </p>
               </div>
@@ -469,7 +474,7 @@ const AdmittedList = () => {
 
             {activeTab === 'history' ? (
               <AdmissionHistoryTab userRole="nurse" />
-            ) : selectedFloor ? (
+            ) : activeTab === 'pending' || selectedFloor ? (
             <>
             {/* Segmented Filter Pills & Search */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-base-100 p-2.5 sm:p-3 rounded-2xl border border-base-200 shadow-sm">
