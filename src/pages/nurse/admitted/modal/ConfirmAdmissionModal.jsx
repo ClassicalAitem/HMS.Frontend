@@ -9,6 +9,7 @@ import {
   updateAdmission,
 } from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
+import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import {
   getPrescriptionsByAntenatalId,
   getPrescriptionsForConsultation,
@@ -62,6 +63,10 @@ const ConfirmAdmissionModal = ({
   });
   const [loadingData, setLoadingData] = useState(false);
   const [wardId, setWardId] = useState('');
+  const [serviceCharges, setServiceCharges] = useState([]);
+  const [loadingServiceCharges, setLoadingServiceCharges] = useState(false);
+  const [serviceChargesError, setServiceChargesError] = useState('');
+  const [selectedAdmissionCharges, setSelectedAdmissionCharges] = useState([]);
   const [selectedBed, setSelectedBed] = useState('');
   const [isCustomBed, setIsCustomBed] = useState(false);
   const [customBedInput, setCustomBedInput] = useState('');
@@ -76,6 +81,60 @@ const ConfirmAdmissionModal = ({
   const [admissionDoctorName, setAdmissionDoctorName] = useState(embeddedDoctorName);
   const [doctorNameError, setDoctorNameError] = useState('');
   const [loadingDoctorName, setLoadingDoctorName] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || editMode) return undefined;
+
+    let active = true;
+    setLoadingServiceCharges(true);
+    setServiceChargesError('');
+    getServiceCharges()
+      .then((response) => {
+        const payload = response?.data?.data ?? response?.data ?? response ?? [];
+        const list = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.data)
+            ? payload.data
+            : null;
+        if (!list) throw new Error('Service charge response was not a list');
+        if (active) {
+          setServiceCharges(list.filter((charge) =>
+            String(charge.category || '').trim().toLowerCase() === 'admission' &&
+            String(charge.status || 'active').trim().toLowerCase() === 'active' &&
+            (charge.id || charge._id)
+          ));
+        }
+      })
+      .catch((error) => {
+        console.error('Failed to load admission service charges for nurse review:', error);
+        if (active) {
+          setServiceCharges([]);
+          setServiceChargesError(
+            error?.response?.data?.error ||
+            error?.response?.data?.message ||
+            'Could not load active admission service charges.'
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingServiceCharges(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [editMode, isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || editMode) return;
+    const admissionPlan = Array.isArray(item?.admission?.admissions)
+      ? item.admission.admissions
+      : [];
+    setSelectedAdmissionCharges(admissionPlan.map((charge) => ({
+      ...charge,
+      billingDays: Math.max(1, Number(charge.billingDays) || 1),
+    })));
+  }, [editMode, isOpen, item?.admission?._id, item?.admission?.id, item?.admission?.admissions]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -436,10 +495,62 @@ const ConfirmAdmissionModal = ({
     }
   };
 
+  const handleAdmissionChargeChange = (index, serviceChargeId) => {
+    const charge = serviceCharges.find(
+      (item) => String(item.id || item._id) === String(serviceChargeId)
+    );
+    if (!charge) return;
+
+    const duplicate = selectedAdmissionCharges.some(
+      (item, itemIndex) =>
+        itemIndex !== index &&
+        String(item.serviceChargeId || '') === String(serviceChargeId)
+    );
+    if (duplicate) {
+      toast.error('An admission service can only be selected once.');
+      return;
+    }
+
+    setSelectedAdmissionCharges((current) => current.map((item, itemIndex) => (
+      itemIndex === index
+        ? {
+            ...item,
+            name: charge.service,
+            amount: charge.isBillable === false
+              ? 0
+              : Number(charge.amount ?? charge.price ?? 0),
+            serviceChargeId,
+            billingDays: Math.max(1, Number(item.billingDays) || 1),
+            clinicalInstructions: item.serviceChargeId === serviceChargeId
+              ? item.clinicalInstructions
+              : '',
+          }
+        : item
+    )));
+  };
+
+  const addAdmissionCharge = () => {
+    setSelectedAdmissionCharges((current) => [
+      ...current,
+      { name: '', amount: 0, serviceChargeId: '', billingDays: 1 },
+    ]);
+  };
+
+  const removeAdmissionCharge = (index) => {
+    setSelectedAdmissionCharges((current) => current.filter((_, itemIndex) => itemIndex !== index));
+  };
+
+  const updateAdmissionChargeDays = (index, value) => {
+    setSelectedAdmissionCharges((current) => current.map((item, itemIndex) => (
+      itemIndex === index
+        ? { ...item, billingDays: value === '' ? '' : Number(value) }
+        : item
+    )));
+  };
+
   if (!isOpen || !item) return null;
 
   const admissionId = item.admission?._id || item.admission?.id;
-  const admissionPlan = Array.isArray(item.admission?.admissions) ? item.admission.admissions : [];
   const prescriptions = consultationOrders.prescriptions;
   const investigations = consultationOrders.investigations;
   const paymentInfo = item.paymentInfo || {
@@ -508,15 +619,37 @@ const ConfirmAdmissionModal = ({
       return;
     }
 
+    if (selectedAdmissionCharges.some((charge) => !charge.serviceChargeId && !String(charge.name || '').trim())) {
+      toast.error('Select a service charge or remove the empty charge row.');
+      return;
+    }
+    if (selectedAdmissionCharges.some((charge) =>
+      !Number.isInteger(Number(charge.billingDays)) || Number(charge.billingDays) < 1
+    )) {
+      toast.error('Enter a whole number of billing days for each admission service.');
+      return;
+    }
+
     const cleanBed = finalBed.replace(/^bed\s*/i, '');
     setIsSubmitting(true);
     try {
       await confirmAdmissionPlacement(admissionId, {
         wardId,
         bedNumber: cleanBed || finalBed,
+        admissions: selectedAdmissionCharges.map((charge) => ({
+          name: String(charge.name || '').trim(),
+          amount: Number(charge.amount) || 0,
+          ...(charge.serviceChargeId && { serviceChargeId: String(charge.serviceChargeId) }),
+          coverageDays: Math.max(1, Number(charge.coverageDays) || 1),
+          billingDays: Number(charge.billingDays),
+          ...(charge.clinicalInstructions && { clinicalInstructions: charge.clinicalInstructions }),
+          ...(charge.coveredNotes && { coveredNotes: charge.coveredNotes }),
+          ...(charge.includedItems && { includedItems: charge.includedItems }),
+          ...(charge.additionalItems && { additionalItems: charge.additionalItems }),
+        })),
       });
       toast.success(
-        `Placement details sent to cashier for ${item.name}: ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed}). The bed is not reserved and admission is not final.`
+        `Placement and admission charges sent to cashier for ${item.name}: ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed}). The bed is not reserved and admission is not final.`
       );
       onConfirmed?.();
       onClose();
@@ -727,29 +860,112 @@ const ConfirmAdmissionModal = ({
           </section>
 
           {!editMode && (
-            <section className="rounded-xl border border-base-200 p-4">
-              <h3 className="text-sm font-bold">Admission services &amp; instructions</h3>
-              {admissionPlan.length ? (
-                <div className="mt-3 space-y-3">
-                  {admissionPlan.map((planItem, index) => (
-                    <article key={planItem._id || planItem.serviceChargeId || index} className="rounded-lg border border-base-200 p-3">
-                      <div className="flex flex-wrap justify-between gap-2">
-                        <p className="font-semibold">{planItem.name || 'Admission service'}</p>
-                        {planItem.amount != null && (
-                          <p className="text-sm text-base-content/70">₦{Number(planItem.amount).toLocaleString()} / day</p>
+            <section className="rounded-xl border border-base-200 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold">Admission services &amp; instructions</h3>
+                  <p className="mt-1 text-xs text-base-content/60">
+                    Review the doctor&apos;s selections, add or remove services, and set billable days for cashier.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={addAdmissionCharge}
+                  disabled={loadingServiceCharges}
+                >
+                  Add service
+                </button>
+              </div>
+              {serviceChargesError && <p className="text-sm text-error">{serviceChargesError}</p>}
+              {loadingServiceCharges && (
+                <p className="text-sm text-base-content/60">Loading active admission service charges...</p>
+              )}
+              {selectedAdmissionCharges.length ? (
+                <div className="space-y-3">
+                  {selectedAdmissionCharges.map((charge, index) => {
+                    const chargeId = String(charge.serviceChargeId || '');
+                    const hasActiveOption = serviceCharges.some(
+                      (service) => String(service.id || service._id) === chargeId
+                    );
+                    const unavailableExistingCharge = chargeId && !hasActiveOption;
+                    const availableCharges = serviceCharges.filter((service) => {
+                      const id = String(service.id || service._id);
+                      return !selectedAdmissionCharges.some(
+                        (selected, selectedIndex) =>
+                          selectedIndex !== index &&
+                          String(selected.serviceChargeId || '') === id
+                      );
+                    });
+
+                    return (
+                      <article key={charge._id || charge.serviceChargeId || `new-${index}`} className="rounded-lg border border-base-200 p-3 space-y-3">
+                        <div className="flex items-start gap-3">
+                          <label className="form-control min-w-0 flex-1">
+                            <span className="label-text mb-1 text-xs">Admission service</span>
+                            <select
+                              className="select select-bordered select-sm w-full"
+                              value={chargeId || (charge.name ? '__existing_custom__' : '')}
+                              onChange={(event) => handleAdmissionChargeChange(index, event.target.value)}
+                              required
+                              aria-label={`Admission service ${index + 1}`}
+                            >
+                              <option value="" disabled>Select a service charge</option>
+                              {!chargeId && charge.name && (
+                                <option value="__existing_custom__">{charge.name} (existing plan item)</option>
+                              )}
+                              {unavailableExistingCharge && (
+                                <option value={chargeId}>{charge.name || 'Existing service'} (existing)</option>
+                              )}
+                              {availableCharges.map((service) => {
+                                const id = String(service.id || service._id);
+                                return (
+                                  <option key={id} value={id}>
+                                    {service.service} — ₦{Number(service.amount ?? service.price ?? 0).toLocaleString()}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </label>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm text-error mt-5"
+                            onClick={() => removeAdmissionCharge(index)}
+                            aria-label={`Remove admission service ${index + 1}`}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <label className="form-control">
+                            <span className="label-text mb-1 text-xs">Billable days</span>
+                            <input
+                              type="number"
+                              min="1"
+                              step="1"
+                              className="input input-bordered input-sm"
+                              value={charge.billingDays ?? ''}
+                              onChange={(event) => updateAdmissionChargeDays(index, event.target.value)}
+                              required
+                              aria-label={`Billable days for ${charge.name || `service ${index + 1}`}`}
+                            />
+                          </label>
+                          <div className="flex items-end text-sm text-base-content/70">
+                            ₦{Number(charge.amount || 0).toLocaleString()} / day
+                          </div>
+                        </div>
+                        {charge.clinicalInstructions && (
+                          <p className="whitespace-pre-wrap text-xs text-base-content/70">
+                            <span className="font-medium">Doctor&apos;s instructions: </span>
+                            {charge.clinicalInstructions}
+                          </p>
                         )}
-                      </div>
-                      {planItem.clinicalInstructions && (
-                        <p className="mt-2 whitespace-pre-wrap text-sm">
-                          <span className="font-medium">Doctor&apos;s instructions: </span>
-                          {planItem.clinicalInstructions}
-                        </p>
-                      )}
-                    </article>
-                  ))}
+                      </article>
+                    );
+                  })}
                 </div>
               ) : (
-                <p className="mt-2 text-sm text-base-content/60">No admission services were recorded.</p>
+                <p className="text-sm text-base-content/60">No admission services selected. Add charges if needed.</p>
               )}
             </section>
           )}

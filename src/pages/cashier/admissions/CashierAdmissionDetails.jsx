@@ -101,7 +101,12 @@ const CashierAdmissionDetails = () => {
 
         allBillings.forEach(bill => {
           (bill.itemDetails || []).forEach(item => {
-            if (String(item.admissionId || '') === String(admissionId) || String(bill.id || bill._id) === String(admData.billId || '')) {
+            if (
+              String(item.admissionId || '') === String(admissionId) ||
+              (admData.surgeryId && String(item.surgeryId || '') === String(admData.surgeryId)) ||
+              (admData.appointmentId && String(item.appointmentId || '') === String(admData.appointmentId)) ||
+              String(bill.id || bill._id) === String(admData.billId || '')
+            ) {
               masterBillItems.push({
                 ...item,
                 billId: bill.id || bill._id,

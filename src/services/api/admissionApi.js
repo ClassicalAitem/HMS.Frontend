@@ -98,9 +98,13 @@ export const updateAdmissionCharges = async (id, admissions, suggestedWardId) =>
   }
 }
 
-export const confirmAdmissionPlacement = async (id, { wardId, bedNumber } = {}) => {
+export const confirmAdmissionPlacement = async (id, { wardId, bedNumber, admissions } = {}) => {
   try {
-    const response = await apiClient.patch(`/admission/${id}/placement`, { wardId, bedNumber })
+    const response = await apiClient.patch(`/admission/${id}/placement`, {
+      wardId,
+      bedNumber,
+      ...(admissions !== undefined && { admissions }),
+    })
     return response.data ?? {}
   } catch (err) {
     console.error('admissionAPI: confirmAdmissionPlacement error', err)
