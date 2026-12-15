@@ -9,8 +9,13 @@ import {
   updateAdmission,
 } from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
-import { getPrescriptionsForConsultation } from '@/services/api/prescriptionsAPI';
+import {
+  getPrescriptionsByAntenatalId,
+  getPrescriptionsForConsultation,
+} from '@/services/api/prescriptionsAPI';
 import { getInvestigationByConsultationId } from '@/services/api/investigationAPI';
+import { getInvestigationsByAntenatalId } from '@/services/api/investigationRequestAPI';
+import { getAnteNatalRecordByPatientId } from '@/services/api/anteNatalAPI';
 import { usersAPI } from '@/services/api/usersAPI';
 
 // Module-level cache so wards and active admissions persist across opens and do not re-block UI
@@ -40,6 +45,7 @@ const ConfirmAdmissionModal = ({
         ? embeddedDoctor
         : '');
   const [consultationOrders, setConsultationOrders] = useState({ prescriptions: [], investigations: [] });
+  const [antenatalRecord, setAntenatalRecord] = useState(null);
   const [ordersError, setOrdersError] = useState('');
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [wards, setWards] = useState(() => {
@@ -218,8 +224,10 @@ const ConfirmAdmissionModal = ({
 
   useEffect(() => {
     const consultationId = item?.admission?.consultationId;
-    if (!isOpen || !consultationId) {
+    const antenatalId = item?.admission?.antenatalId;
+    if (!isOpen || (!consultationId && !antenatalId)) {
       setConsultationOrders({ prescriptions: [], investigations: [] });
+      setAntenatalRecord(null);
       setOrdersError('');
       setLoadingOrders(false);
       return undefined;
@@ -228,10 +236,30 @@ const ConfirmAdmissionModal = ({
     let active = true;
     setLoadingOrders(true);
     setOrdersError('');
+    const loadAntenatalRecord = async () => {
+      if (!antenatalId || !item?.admission?.patientId) return null;
+      const response = await getAnteNatalRecordByPatientId(item.admission.patientId);
+      const records = response.flatMap((wrapper) =>
+        Array.isArray(wrapper?.anteNatalRecords)
+          ? wrapper.anteNatalRecords.map((record) => ({
+              ...record,
+              __wrapperId: wrapper._id || wrapper.id,
+            }))
+          : []
+      );
+      return records.find((record) =>
+        String(record._id || record.id || record.__wrapperId || '') === String(antenatalId)
+      ) || null;
+    };
     Promise.allSettled([
-      getPrescriptionsForConsultation(consultationId),
-      getInvestigationByConsultationId(consultationId),
-    ]).then(([prescriptionsResult, investigationsResult]) => {
+      consultationId
+        ? getPrescriptionsForConsultation(consultationId)
+        : getPrescriptionsByAntenatalId(antenatalId),
+      consultationId
+        ? getInvestigationByConsultationId(consultationId)
+        : getInvestigationsByAntenatalId(antenatalId),
+      loadAntenatalRecord(),
+    ]).then(([prescriptionsResult, investigationsResult, antenatalResult]) => {
       if (!active) return;
       const unwrapList = (response) => {
         const payload = response?.data?.data ?? response?.data ?? response ?? [];
@@ -247,13 +275,17 @@ const ConfirmAdmissionModal = ({
           ? unwrapList(investigationsResult.value)
           : [],
       });
+      setAntenatalRecord(
+        antenatalResult.status === 'fulfilled' ? antenatalResult.value : null
+      );
 
       const failedRequests = [
         prescriptionsResult.status === 'rejected' && 'prescriptions',
         investigationsResult.status === 'rejected' && 'investigations',
+        antenatalId && antenatalResult.status === 'rejected' && 'antenatal clinical details',
       ].filter(Boolean);
       if (failedRequests.length) {
-        setOrdersError(`Could not load consultation ${failedRequests.join(' and ')}.`);
+        setOrdersError(`Could not load admission ${failedRequests.join(' and ')}.`);
       }
     }).finally(() => {
       if (active) setLoadingOrders(false);
@@ -262,7 +294,12 @@ const ConfirmAdmissionModal = ({
     return () => {
       active = false;
     };
-  }, [isOpen, item?.admission?.consultationId]);
+  }, [
+    isOpen,
+    item?.admission?.antenatalId,
+    item?.admission?.consultationId,
+    item?.admission?.patientId,
+  ]);
 
   // Prefill the cashier's ward suggestion, but leave final placement to the nurse.
   useEffect(() => {
@@ -717,10 +754,76 @@ const ConfirmAdmissionModal = ({
             </section>
           )}
 
-          {(item.admission?.consultationId || loadingOrders) && (
+          {item.admission?.antenatalId && (
+            <section className="rounded-xl border border-secondary/30 bg-secondary/5 p-4 space-y-3">
+              <h3 className="text-sm font-bold">Antenatal clinical information for placement review</h3>
+              {antenatalRecord ? (
+                <div className="space-y-3">
+                  {[
+                    ['Complaints and diagnosis', [
+                      ...(antenatalRecord.complaints || []),
+                      ...(antenatalRecord.complaint || antenatalRecord.diagnosis
+                        ? [{
+                            complaint: antenatalRecord.complaint,
+                            complaintHistory: antenatalRecord.complaintHistory,
+                            diagnosis: antenatalRecord.diagnosis,
+                          }]
+                        : []),
+                    ]],
+                    ['Present pregnancy history', antenatalRecord.presentPregnancyHistories],
+                    ['Medical history', antenatalRecord.medicalHistories],
+                    ['Family history', antenatalRecord.familyHistories],
+                    ['Obstetric history', antenatalRecord.obstetricHistories],
+                    ['Routine tests', antenatalRecord.routineTest],
+                    ['Antenatal examinations', antenatalRecord.anteNatalExamination],
+                  ].map(([title, source]) => {
+                    const records = Array.isArray(source) ? source : source ? [source] : [];
+                    const visibleRecords = records.filter((record) =>
+                      record && Object.values(record).some((value) =>
+                        value !== null && value !== undefined && String(value).trim() !== ''
+                      )
+                    );
+                    if (!visibleRecords.length) return null;
+                    return (
+                      <div key={title} className="rounded-lg bg-base-100/80 p-3">
+                        <h4 className="text-xs font-semibold">{title}</h4>
+                        <div className="mt-2 space-y-2">
+                          {visibleRecords.map((record, index) => (
+                            <dl key={record._id || index} className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                              {Object.entries(record)
+                                .filter(([key, value]) =>
+                                  !['_id', 'id', '__v', 'createdAt', 'updatedAt'].includes(key) &&
+                                  value !== null && value !== undefined && String(value).trim() !== ''
+                                )
+                                .map(([key, value]) => (
+                                  <div key={key}>
+                                    <dt className="capitalize text-base-content/50">{key.replace(/([A-Z])/g, ' $1')}</dt>
+                                    <dd className="whitespace-pre-wrap font-medium text-base-content/80">
+                                      {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                                    </dd>
+                                  </div>
+                                ))}
+                            </dl>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-sm text-base-content/60">
+                  {loadingOrders ? 'Loading the selected antenatal visit...' : ordersError || 'Antenatal visit details are unavailable.'}
+                </p>
+              )}
+            </section>
+          )}
+
+          {(item.admission?.consultationId || item.admission?.antenatalId || loadingOrders) && (
             <section className="rounded-xl border border-base-200 p-4 space-y-3">
-              <h3 className="text-sm font-bold">Consultation orders for this admission</h3>
-              {loadingOrders && <p className="text-sm text-base-content/60">Loading consultation orders...</p>}
+              <h3 className="text-sm font-bold">
+                {item.admission?.antenatalId ? 'Antenatal orders for this admission' : 'Consultation orders for this admission'}
+              </h3>
+              {loadingOrders && <p className="text-sm text-base-content/60">Loading related orders...</p>}
               {ordersError && <p className="text-sm text-error">{ordersError}</p>}
 
               {prescriptions.map((prescription, index) => (
@@ -770,7 +873,7 @@ const ConfirmAdmissionModal = ({
               })}
 
               {!loadingOrders && !ordersError && prescriptions.length === 0 && investigations.length === 0 && (
-                <p className="text-sm text-base-content/60">No consultation orders were recorded.</p>
+                <p className="text-sm text-base-content/60">No related prescriptions, laboratory tests, or scans were recorded.</p>
               )}
             </section>
           )}

@@ -60,6 +60,18 @@ export const dispenseMedicationSlot = async (admissionId, payload) => {
   return response.data ?? response
 }
 
+export const dispenseMedicationBatch = async (admissionId, payload) => {
+  if (!admissionId) throw new Error('Admission ID is required')
+  const response = await apiClient.post(`/dispense/medication-batches/${admissionId}/issue`, payload)
+  return response.data ?? response
+}
+
+export const returnMedicationBatch = async (admissionId, payload) => {
+  if (!admissionId) throw new Error('Admission ID is required')
+  const response = await apiClient.post(`/dispense/medication-batches/${admissionId}/return`, payload)
+  return response.data ?? response
+}
+
 export const getMedicationDispenseSlots = async (admissionId) => {
   if (!admissionId) throw new Error('Admission ID is required')
   const response = await apiClient.get(`/dispense/slots/${admissionId}`)
@@ -81,11 +93,43 @@ export const getTreatmentConsumables = async (admissionId) => {
   return response.data?.data ?? response.data ?? response
 }
 
-export const dispenseTreatmentConsumable = async (consumableOrderId) => {
+export const dispenseTreatmentConsumable = async (consumableOrderId, nurseId) => {
   if (!consumableOrderId) throw new Error('Consumable order ID is required')
+  if (!nurseId) throw new Error('Receiving nurse is required')
   const response = await apiClient.post(
-    `/dispense/treatment-consumables/${consumableOrderId}/dispense`
+    `/dispense/treatment-consumables/${consumableOrderId}/dispense`,
+    { nurseId }
   )
+  return response.data?.data ?? response.data ?? response
+}
+
+export const getTreatmentConsumableNurses = async () => {
+  const response = await apiClient.get('/dispense/treatment-consumables/nurses')
+  return response.data?.data ?? response.data ?? response
+}
+
+export const dispenseTreatmentConsumables = async (orderIds, nurseId) => {
+  if (!Array.isArray(orderIds) || orderIds.length === 0) {
+    throw new Error('At least one treatment consumable order is required')
+  }
+  if (!nurseId) throw new Error('Receiving nurse is required')
+  const response = await apiClient.post('/dispense/treatment-consumables/bulk-dispense', {
+    orderIds,
+    nurseId,
+  })
+  return response.data?.data ?? response.data ?? response
+}
+
+export const returnTreatmentConsumables = async (orderId, nurseId, items) => {
+  if (!orderId) throw new Error('Treatment consumable order ID is required')
+  if (!nurseId) throw new Error('Returning nurse is required')
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error('At least one returned item is required')
+  }
+  const response = await apiClient.post(`/dispense/treatment-consumables/${orderId}/returns`, {
+    nurseId,
+    items,
+  })
   return response.data?.data ?? response.data ?? response
 }
 
@@ -107,10 +151,15 @@ export default {
   createDispense,
   updateDispense,
   dispenseMedicationSlot,
+  dispenseMedicationBatch,
+  returnMedicationBatch,
   getMedicationDispenseSlots,
   orderTreatmentConsumables,
   getTreatmentConsumables,
   dispenseTreatmentConsumable,
+  getTreatmentConsumableNurses,
+  dispenseTreatmentConsumables,
+  returnTreatmentConsumables,
   createTreatmentBill,
   previewTreatmentBill
 }

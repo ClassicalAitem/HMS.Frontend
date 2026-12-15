@@ -131,9 +131,17 @@ export const cancelAdmission = async (id, cancellationData) => {
   }
 }
 
-export const dischargeAdmission = async (id, dischargeNotes) => {
+export const getAdmissionFinancialStatus = async (id) => {
+  const response = await apiClient.get(`/admission/${id}/financial-status`)
+  return response.data?.data ?? response.data ?? null
+}
+
+export const dischargeAdmission = async (id, dischargeNotes, financialOverrideReason) => {
   try {
-    const response = await apiClient.patch(`/admission/${id}/discharge`, { dischargeNotes })
+    const response = await apiClient.patch(`/admission/${id}/discharge`, {
+      dischargeNotes,
+      ...(financialOverrideReason ? { financialOverrideReason } : {}),
+    })
     return response.data ?? {}
   } catch (err) {
     console.error('admissionAPI: dischargeAdmission error', err)
@@ -224,6 +232,7 @@ export default {
   confirmAdmissionPlacement,
   cancelAdmission,
   dischargeAdmission,
+  getAdmissionFinancialStatus,
   createAdmission,
   deleteAdmission,
   createNurseReport,

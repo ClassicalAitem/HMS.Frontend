@@ -16,6 +16,7 @@ import PatientDetailsCard from '@/components/common/PatientDetailsCard';
 import KolakLoader from '@/components/common/KolakLoader';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
+import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
 
 const hasPlacementReview = (admission) => {
   const bedNumber = String(admission?.placementBedNumber || admission?.bedNumber || '').trim()
@@ -34,7 +35,7 @@ const CashierAdmissionDetails = () => {
   const { currentPatient, isLoading: patientLoading } = useAppSelector((state) => state.patients);
   const { user } = useAppSelector((state) => state.auth);
   const userRole = String(user?.role || user?.accountType || '').toLowerCase().trim().replace(/[_ ]/g, '-');
-  const isMedicalDirector = ['medical-director', 'super-admin', 'superadmin', 'admin'].includes(userRole);
+  const isMedicalDirector = ['medical-director', 'super-admin', 'superadmin'].includes(userRole);
   const discountApproverLabel = ['super-admin', 'superadmin'].includes(userRole)
     ? 'Super Admin'
     : userRole === 'admin'
@@ -136,7 +137,14 @@ const CashierAdmissionDetails = () => {
         };
 
         rawLabs
-          .filter(l => !l.isBilled && String(l.admissionId || '') === String(admissionId))
+          .filter(l => {
+            if (l.isBilled || String(l.admissionId || '') !== String(admissionId)) return false;
+            // Orders from the admitting consultation / antenatal visit are billed in "Pending Orders" above.
+            if (l.wardRoundId) return true;
+            const fromAntenatal = admData.antenatalId && String(l.antenatalId || '') === String(admData.antenatalId);
+            const fromConsultation = admData.consultationId && String(l.consultationId || '') === String(admData.consultationId);
+            return !fromAntenatal && !fromConsultation;
+          })
           .forEach(l => {
             const tests = Array.isArray(l.tests) && l.tests.length > 0 ? l.tests : [{ name: l.testName || l.type || 'Investigation' }];
             tests.forEach(test => {
@@ -445,9 +453,22 @@ const CashierAdmissionDetails = () => {
           <h2 className="text-2xl font-regular text-base-content mb-6">
             Admission Ledger
           </h2>
-          <button className="btn btn-outline btn-sm" onClick={() => navigate('/cashier/admissions')}>
-            ← Back to Admissions
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {admission?.patientId && (
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => navigate(`/cashier/patient-details/${admission.patientId}`, {
+                  state: admission.dependantId ? { dependantId: admission.dependantId } : undefined,
+                })}
+                title="Outpatient bills, receipts and patient credit"
+              >
+                Open patient file
+              </button>
+            )}
+            <button className="btn btn-outline btn-sm" onClick={() => navigate('/cashier/admissions')}>
+              ← Back to Admissions
+            </button>
+          </div>
         </div>
 
         <PatientDetailsCard
@@ -468,6 +489,16 @@ const CashierAdmissionDetails = () => {
             <AdmissionClinicalSummaryTab admission={admission} />
           </div>
         </details>
+
+        {admission && (
+          <PendingUnbilledItemsCard
+            patientId={admission.patientId}
+            dependantId={admission.dependantId || null}
+            billings={billings}
+            onBillGenerated={fetchData}
+            admissionIdFilter={admissionId}
+          />
+        )}
 
         {/* Procedure Coverage Banner */}
         {(admission?.coveredByProcedure || admission?.isProcedureLinked) && (
@@ -730,6 +761,7 @@ const CashierAdmissionDetails = () => {
           bill={billings.find((b) => b.id === selectedBillingId)}
           patientId={admission?.patientId}
           onSubmit={handleReceiptSubmit}
+          onCreditApplied={fetchData}
         />
 
         <AdjustDiscountModal
@@ -761,6 +793,8 @@ const CashierAdmissionDetails = () => {
                   Subtotal: ₦{billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0).toLocaleString()}
                 </p>
               </div>
+              {isMedicalDirector ? (
+                <>
               <label className="form-control">
                 <span className="label-text">Fixed discount amount</span>
                 <input
@@ -784,6 +818,12 @@ const CashierAdmissionDetails = () => {
                     required
                   />
                 </label>
+              )}
+                </>
+              ) : (
+                <p className="rounded-lg bg-base-200 p-3 text-xs text-base-content/70">
+                  Discounts are approved by the Medical Director or Super Admin. If one was approved for this patient, it is applied automatically when the bill is generated.
+                </p>
               )}
               <p className="text-sm font-semibold">
                 Amount due: ₦{Math.max(0, billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0) - (Number(billDraft.discountAmount) || 0)).toLocaleString()}

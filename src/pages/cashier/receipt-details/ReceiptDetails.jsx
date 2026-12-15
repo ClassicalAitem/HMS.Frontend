@@ -220,6 +220,18 @@ const ReceiptDetails = () => {
                 <span>Total Amount:</span>
                 <span className="text-primary">₦{Number(receipt.amountPaid).toLocaleString()}</span>
               </div>
+              {Number(receipt.excessAmount) > 0 && (
+                <div className="text-sm space-y-1 pt-1">
+                  <div className="flex justify-between gap-12">
+                    <span className="text-base-content/70">Amount received:</span>
+                    <span className="font-medium">₦{Number(receipt.amountTendered).toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between gap-12 text-info">
+                    <span>{receipt.excessHandling === 'change' ? 'Change given:' : 'Kept as patient credit:'}</span>
+                    <span className="font-medium">₦{Number(receipt.excessAmount).toLocaleString()}</span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

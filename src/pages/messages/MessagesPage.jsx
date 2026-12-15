@@ -8,6 +8,7 @@ import BroadcastModal from "@/components/chat/BroadcastModal";
 import CreateGroupModal from "@/components/chat/CreateGroupModal";
 import PatientTagSelector from "@/components/chat/PatientTagSelector";
 import MessageInfoModal from "@/components/chat/MessageInfoModal";
+import AlertModal from "@/components/modals/AlertModal";
 import { MessageReactionPicker, MessageReactionBadges } from "@/components/chat/MessageReactions";
 import {
   FaPaperPlane,
@@ -192,6 +193,7 @@ export const MessagesPage = () => {
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState(null);
   const [selectedInfoMsg, setSelectedInfoMsg] = useState(null);
+  const [alertMessage, setAlertMessage] = useState("");
 
   const messagesEndRef = useRef(null);
   const messageInputRef = useRef(null);
@@ -416,10 +418,10 @@ export const MessagesPage = () => {
     }
   };
 
-  const handleStartEdit = (msg) => {
+  const handleStartEdit = async (msg) => {
     const diffMins = (Date.now() - new Date(msg.createdAt).getTime()) / (1000 * 60);
     if (diffMins > 10) {
-      alert("Messages can only be edited within the first 10 minutes of sending.");
+      setAlertMessage("Messages can only be edited within the first 10 minutes of sending.");
       return;
     }
     setReplyingTo(null);
@@ -438,7 +440,7 @@ export const MessagesPage = () => {
     if (targetMsg) {
       const diffMins = (Date.now() - new Date(targetMsg.createdAt).getTime()) / (1000 * 60);
       if (diffMins > 10) {
-        alert("Messages can only be deleted within the first 10 minutes of sending.");
+        setAlertMessage("Messages can only be deleted within the first 10 minutes of sending.");
         return;
       }
     }
@@ -454,7 +456,7 @@ export const MessagesPage = () => {
       );
     } catch (err) {
       const errorMsg = err?.response?.data?.error || err?.response?.data?.message || err?.message || "Failed to delete message";
-      alert(errorMsg);
+      setAlertMessage(errorMsg);
       console.error("Failed to delete message:", err);
     }
   };
@@ -478,7 +480,7 @@ export const MessagesPage = () => {
         setInputText("");
       } catch (err) {
         const errorMsg = err?.response?.data?.error || err?.response?.data?.message || err?.message || "Failed to edit message";
-        alert(errorMsg);
+        setAlertMessage(errorMsg);
         console.error("Failed to edit message:", err);
       } finally {
         setSending(false);
@@ -1342,6 +1344,11 @@ export const MessagesPage = () => {
         isOpen={!!selectedInfoMsg}
         onClose={() => setSelectedInfoMsg(null)}
         message={selectedInfoMsg}
+      />
+      <AlertModal
+        isOpen={Boolean(alertMessage)}
+        message={alertMessage}
+        onClose={() => setAlertMessage("")}
       />
     </div>
   );

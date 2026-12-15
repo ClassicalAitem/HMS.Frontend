@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaFileInvoice, FaTag, FaChevronDown, FaChevronRight, FaCheckSquare, FaPlus, FaTrash } from 'react-icons/fa';
 import { createBilling, getPendingDiscount } from '@/services/api/billingAPI';
@@ -43,8 +44,14 @@ const PendingUnbilledItemsCard = ({
   billings = [],
   onBillGenerated,
   mode = 'cashier',
+  admissionIdFilter = null,
+  // On the patient file (Incoming), admission items are billed on the admission page instead.
+  excludeAdmissionItems = false,
+  admissionPagePath = null,
 }) => {
   const isHmoMode = mode === 'hmo';
+  const navigate = useNavigate();
+  const [hiddenAdmissionGroups, setHiddenAdmissionGroups] = useState([]);
   const [items, setItems] = useState([]);
   const [selectedKeys, setSelectedKeys] = useState(new Set());
   const [isOpen, setIsOpen] = useState(true);
@@ -125,6 +132,11 @@ const PendingUnbilledItemsCard = ({
           .filter((admission) => admission.consultationId)
           .map((admission) => [getRelationId(admission.consultationId), admission])
       );
+      const admissionByAntenatalId = new Map(
+        activeAdmissions
+          .filter((admission) => admission.antenatalId)
+          .map((admission) => [getRelationId(admission.antenatalId), admission])
+      );
       const admissionById = new Map(
         activeAdmissions.map((admission) => [getRelationId(getId(admission)), admission])
       );
@@ -144,7 +156,9 @@ const PendingUnbilledItemsCard = ({
           consultationByAppointmentId.get(getRelationId(record.appointmentId))
         );
         const admission = consultationId ? admissionByConsultationId.get(consultationId) : null;
-        return admission ? getRelationId(getId(admission)) : null;
+        const antenatalId = getRelationId(record.antenatalId);
+        const antenatalAdmission = antenatalId ? admissionByAntenatalId.get(antenatalId) : null;
+        return getRelationId(getId(admission || antenatalAdmission)) || null;
       };
       const remainingBilled = new Map(billedSubItemCounts);
       const consumeBilled = (key) => {
@@ -160,6 +174,8 @@ const PendingUnbilledItemsCard = ({
       if (invRes.status === 'fulfilled') {
         const invList = unwrapList(invRes.value)
           .filter(matchSubject)
+          // Ward-round orders are billed from the admission page's ward-round sections.
+          .filter((inv) => !inv.wardRoundId)
           .filter((inv) => !inv.isBilled && String(inv.status || '').toLowerCase() !== 'cancelled');
 
         invList.forEach((inv) => {
@@ -227,6 +243,8 @@ const PendingUnbilledItemsCard = ({
       if (presRes.status === 'fulfilled') {
         const presList = unwrapList(presRes.value)
           .filter(matchSubject)
+          // Ward-round prescriptions are billed per administered dose (treatment bill), never up front.
+          .filter((p) => !p.wardRoundId)
           .filter((p) => !p.isBilled && String(p.status || '').toLowerCase() !== 'cancelled');
 
         presList.forEach((p) => {
@@ -463,23 +481,57 @@ const PendingUnbilledItemsCard = ({
         });
       }
 
+      const admissionsAwaitingPharmacistReview = new Set(
+        pending
+          .filter((item) => item.admissionId && item.prescriptionId && !item.isPharmacistVerified)
+          .map((item) => String(item.admissionId))
+      );
       const pendingWithAdmissionStatus = pending.map((item) => {
         const admission = item.admissionId ? admissionById.get(String(item.admissionId)) : null;
         return {
           ...item,
           awaitingPlacementReview: Boolean(admission && !hasPlacementReview(admission)),
+          awaitingPharmacistVerification: Boolean(
+            admission &&
+            (admission.antenatalId || admission.consultationId) &&
+            admissionsAwaitingPharmacistReview.has(String(item.admissionId))
+          ),
         };
       });
-      setItems(pendingWithAdmissionStatus);
+      const visiblePendingItems = admissionIdFilter
+        ? pendingWithAdmissionStatus.filter(
+            (item) => String(item.admissionId || '') === String(admissionIdFilter)
+          )
+        : excludeAdmissionItems
+          ? pendingWithAdmissionStatus.filter((item) => !item.admissionId)
+          : pendingWithAdmissionStatus;
+      if (excludeAdmissionItems && !admissionIdFilter) {
+        const groups = new Map();
+        pendingWithAdmissionStatus
+          .filter((item) => item.admissionId)
+          .forEach((item) => {
+            const key = String(item.admissionId);
+            const current = groups.get(key) || { admissionId: key, count: 0, total: 0 };
+            current.count += 1;
+            current.total += (Number(item.quantity) || 1) * (Number(item.price) || 0);
+            groups.set(key, current);
+          });
+        setHiddenAdmissionGroups(Array.from(groups.values()));
+      } else {
+        setHiddenAdmissionGroups([]);
+      }
+      setItems(visiblePendingItems);
       setSelectedKeys(new Set(
-        pendingWithAdmissionStatus.filter((item) => !item.awaitingPlacementReview).map((item) => item.key)
+        visiblePendingItems
+          .filter((item) => !item.awaitingPlacementReview && !item.awaitingPharmacistVerification)
+          .map((item) => item.key)
       ));
     } catch (err) {
       console.error('Failed to load pending unbilled items:', err);
     } finally {
       setLoading(false);
     }
-  }, [patientId, dependantId, isHmoMode, billedSubItemCounts, billedAdmissionQuantities]);
+  }, [patientId, dependantId, isHmoMode, admissionIdFilter, excludeAdmissionItems, billedSubItemCounts, billedAdmissionQuantities]);
 
   const canAdjustAdmissionCharges = (admission) =>
     !isHmoMode &&
@@ -530,7 +582,9 @@ const PendingUnbilledItemsCard = ({
     loadPendingItems();
   }, [loadPendingItems]);
 
-  const billableItems = items.filter((item) => !item.awaitingPlacementReview);
+  const billableItems = items.filter(
+    (item) => !item.awaitingPlacementReview && !item.awaitingPharmacistVerification
+  );
   const allBillableSelected = billableItems.length > 0 && billableItems.every((item) => selectedKeys.has(item.key));
   const someSelected = selectedKeys.size > 0 && !allBillableSelected;
 
@@ -543,7 +597,8 @@ const PendingUnbilledItemsCard = ({
   };
 
   const toggleItem = (key) => {
-    if (items.find((item) => item.key === key)?.awaitingPlacementReview) return;
+    const item = items.find((entry) => entry.key === key);
+    if (item?.awaitingPlacementReview || item?.awaitingPharmacistVerification) return;
     setSelectedKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -553,7 +608,12 @@ const PendingUnbilledItemsCard = ({
   };
 
   const selectedItems = useMemo(
-    () => items.filter((it) => !it.awaitingPlacementReview && selectedKeys.has(it.key)),
+    () => items.filter(
+      (it) =>
+        !it.awaitingPlacementReview &&
+        !it.awaitingPharmacistVerification &&
+        selectedKeys.has(it.key)
+    ),
     [items, selectedKeys]
   );
 
@@ -571,8 +631,20 @@ const PendingUnbilledItemsCard = ({
   }, [pendingDiscount, selectedSubtotal]);
 
   const estimatedNetTotal = Math.max(0, selectedSubtotal - estimatedDiscount);
-  const adjustableAdmission = admissionRecords.find(canAdjustAdmissionCharges);
-  const consultationAdmission = admissionRecords.find((admission) => admission.consultationId);
+  const adjustableAdmission = (excludeAdmissionItems && !admissionIdFilter) ? null : admissionRecords.find((admission) =>
+    (!admissionIdFilter || String(getId(admission)) === String(admissionIdFilter)) &&
+    canAdjustAdmissionCharges(admission)
+  );
+  const admissionForFilter = admissionIdFilter
+    ? admissionRecords.find((admission) => String(getId(admission)) === String(admissionIdFilter))
+    : null;
+  const consultationAdmission = admissionForFilter
+    ? admissionForFilter.consultationId ? admissionForFilter : null
+    : admissionRecords.find((admission) => admission.consultationId);
+  const antenatalAdmission = admissionForFilter
+    ? admissionForFilter.antenatalId ? admissionForFilter : null
+    : admissionRecords.find((admission) => admission.antenatalId);
+  const admissionForDisplay = (excludeAdmissionItems && !admissionIdFilter) ? null : (consultationAdmission || antenatalAdmission);
 
   const handleGenerateBill = async () => {
     if (selectedItems.length === 0) {
@@ -651,11 +723,35 @@ const PendingUnbilledItemsCard = ({
     }
   };
 
+  const admissionBanner = hiddenAdmissionGroups.length > 0 && (
+    <div className="mb-4 rounded-xl border border-info/40 bg-info/10 p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="text-sm">
+        <p className="font-semibold">This patient has an admission.</p>
+        <p className="text-base-content/70">
+          {hiddenAdmissionGroups.reduce((sum, group) => sum + group.count, 0)} admission item(s) (about ₦
+          {Math.round(hiddenAdmissionGroups.reduce((sum, group) => sum + group.total, 0)).toLocaleString()}) are billed and paid on the admission page.
+        </p>
+      </div>
+      {hiddenAdmissionGroups.map((group) => (
+        <button
+          key={group.admissionId}
+          type="button"
+          className="btn btn-info btn-sm"
+          onClick={() => navigate(admissionPagePath ? admissionPagePath(group.admissionId) : `/cashier/admissions/${group.admissionId}`)}
+        >
+          Open admission billing
+        </button>
+      ))}
+    </div>
+  );
+
   if (!loading && items.length === 0 && !adjustableAdmission) {
-    return null;
+    return admissionBanner || null;
   }
 
   return (
+    <>
+    {admissionBanner}
     <div className="bg-base-100 rounded-xl shadow-lg p-6 mb-6 min-w-0 border border-primary/20">
       <div
         className="flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
@@ -676,10 +772,12 @@ const PendingUnbilledItemsCard = ({
                 ? 'Select the items to process for HMO approval, then click Generate Bill before making decisions.'
                 : 'Select the items the patient wants to pay for, then click Generate Bill before collecting payment.'}
             </p>
-            {consultationAdmission?.reason && (
+            {admissionForDisplay?.reason && (
               <div className="mt-2 rounded-lg border border-primary/20 bg-primary/5 p-3">
-                <p className="text-xs font-semibold text-base-content/70">Doctor&apos;s reason for admission</p>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-base-content">{consultationAdmission.reason}</p>
+                <p className="text-xs font-semibold text-base-content/70">
+                  {admissionForDisplay.antenatalId ? 'Antenatal admission reason' : 'Doctor’s reason for admission'}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-base-content">{admissionForDisplay.reason}</p>
               </div>
             )}
           </div>
@@ -782,7 +880,10 @@ const PendingUnbilledItemsCard = ({
                 </thead>
                 <tbody>
                   {items.map((it) => {
-                    const checked = !it.awaitingPlacementReview && selectedKeys.has(it.key);
+                    const checked =
+                      !it.awaitingPlacementReview &&
+                      !it.awaitingPharmacistVerification &&
+                      selectedKeys.has(it.key);
                     const lineTotal = Number(it.price || 0) * Number(it.quantity || 1);
                     return (
                       <tr
@@ -795,7 +896,7 @@ const PendingUnbilledItemsCard = ({
                             type="checkbox"
                             className="checkbox checkbox-primary checkbox-sm"
                             checked={checked}
-                            disabled={it.awaitingPlacementReview}
+                            disabled={it.awaitingPlacementReview || it.awaitingPharmacistVerification}
                             onChange={() => toggleItem(it.key)}
                           />
                         </td>
@@ -809,6 +910,11 @@ const PendingUnbilledItemsCard = ({
                           {it.awaitingPlacementReview && (
                             <span className="badge badge-warning badge-xs mt-0.5">
                               Waiting for nurse placement review
+                            </span>
+                          )}
+                          {it.awaitingPharmacistVerification && (
+                            <span className="badge badge-warning badge-xs mt-0.5">
+                              Waiting for pharmacist prescription confirmation
                             </span>
                           )}
                           {it.regimenSummary && (
@@ -906,6 +1012,7 @@ const PendingUnbilledItemsCard = ({
         onAdmissionCreated={() => loadPendingItems()}
       />
     </div>
+    </>
   );
 };
 

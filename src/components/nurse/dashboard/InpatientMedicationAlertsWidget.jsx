@@ -72,7 +72,8 @@ const InpatientMedicationAlertsWidget = () => {
         prescriptionId: alert.prescriptionId,
         medicationId: alert.medicationId,
         medicationIndex: alert.medicationIndex,
-        doseGiven: 1,
+        dispenseSlotId: alert.dispenseSlotId,
+        doseGiven: Number(alert.dispensedDose) || 1,
         notes: `Administered via Dashboard Medication Widget (${alert.slotName || alert.scheduledTime})`,
         administeredAt: new Date().toISOString(),
       };
@@ -273,6 +274,10 @@ const InpatientMedicationAlertsWidget = () => {
                     <FaCheckCircle className="w-3 h-3" />
                     Given
                   </span>
+                ) : !alert.dispenseSlotId ? (
+                  <span className="badge badge-ghost badge-sm font-semibold py-2">
+                    Awaiting pharmacy
+                  </span>
                 ) : alert.isDue ? (
                   <span className="badge badge-warning badge-sm font-bold gap-1 py-2 shadow-xs">
                     <FaClock className="w-3 h-3" />
@@ -305,7 +310,7 @@ const InpatientMedicationAlertsWidget = () => {
                     <FaExternalLinkAlt className="w-3 h-3" />
                   </button>
 
-                  {!alert.isAdministered && (
+                  {!alert.isAdministered && alert.dispenseSlotId && (
                     <button
                       onClick={() => handleAdminister(alert)}
                       disabled={administeringId === alert.alertId}

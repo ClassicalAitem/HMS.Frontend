@@ -28,6 +28,7 @@ import { getConsultations } from '@/services/api/consultationAPI';
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
 import CurrentVitalsCard from '@/components/doctor/patient/CurrentVitalsCard';
 import PatientHmoHistory from '@/pages/hmo/incoming/PatientHmoHistory';
+import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
 import KolakLoader from '@/components/common/KolakLoader';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
@@ -73,6 +74,9 @@ const HmoAdmissionDetails = () => {
   const [hasSavedDecisions, setHasSavedDecisions] = useState(false);
 
   const { patientId, admissionId } = useParams();
+  const [reloadKey, setReloadKey] = useState(0);
+  const [treatmentPreview, setTreatmentPreview] = useState(null);
+  const [billingTreatment, setBillingTreatment] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const fromIncoming = location?.state?.from === 'incoming';
@@ -113,6 +117,29 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
   const hmoUserId = currentUser?.id || currentUser?._id;
   const hmoUserName =
     `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim();
+
+  // Ward items (doses given, IV fluids, consumables, blood) that are not on a bill yet.
+  useEffect(() => {
+    if (!admissionId) return undefined;
+    let active = true;
+    apiClient.get(`/dispense/treatment-bill/preview/${admissionId}`)
+      .then((res) => { if (active) setTreatmentPreview(res.data?.data ?? res.data ?? null); })
+      .catch(() => { if (active) setTreatmentPreview(null); });
+    return () => { active = false; };
+  }, [admissionId, reloadKey]);
+
+  const handleBillTreatment = async () => {
+    setBillingTreatment(true);
+    try {
+      await apiClient.post(`/dispense/treatment-bill/${admissionId}`, {});
+      toast.success('Ward items billed. Review and approve them below.');
+      setReloadKey((k) => k + 1);
+    } catch (error) {
+      toast.error(error?.response?.data?.message || 'Could not bill ward items');
+    } finally {
+      setBillingTreatment(false);
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
@@ -251,7 +278,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
     return () => {
       mounted = false;
     };
-  }, [patientId, isViewingDependant, dependantId]);
+  }, [patientId, isViewingDependant, dependantId, reloadKey]);
 
   const summarySubject = useMemo(() => {
     const guardian = patient || {};
@@ -604,6 +631,31 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
               />
          </div>
            
+
+            {admissionId && (
+              <PendingUnbilledItemsCard
+                mode="hmo"
+                patientId={patientId}
+                dependantId={dependantId}
+                billings={rawBillings}
+                admissionIdFilter={admissionId}
+                onBillGenerated={() => setReloadKey((k) => k + 1)}
+              />
+            )}
+
+            {Number(treatmentPreview?.totalAmount) > 0 && (
+              <div className="mb-4 rounded-xl border border-warning/40 bg-warning/10 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-sm">
+                  <p className="font-semibold">Ward items not billed yet</p>
+                  <p className="text-base-content/70">
+                    {treatmentPreview.itemDetails?.length || 0} item(s) given on the ward — ₦{Number(treatmentPreview.totalAmount).toLocaleString()}
+                  </p>
+                </div>
+                <button className="btn btn-warning btn-sm" disabled={billingTreatment} onClick={handleBillTreatment}>
+                  {billingTreatment ? 'Billing…' : 'Bill ward items'}
+                </button>
+              </div>
+            )}
 
             {/* Bulk actions */}
             {!loading && billings.length > 0 && (

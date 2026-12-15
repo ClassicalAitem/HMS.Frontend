@@ -322,8 +322,7 @@ const CashierAdmissions = () => {
 
   const openPatientDetails = (item) => {
     if (!item.placementReviewed) {
-      toast('Waiting for the nurse to confirm the ward and bed before billing.')
-      return
+      toast('The nurse has not confirmed the ward and bed yet — you can view the orders, but billing opens after placement.')
     }
     // Navigates directly to the Cashier's view for this patient where they can manage billing.
     const targetId = item?.admission?._id || item?.admission?.id || item?.admission || item?.id;

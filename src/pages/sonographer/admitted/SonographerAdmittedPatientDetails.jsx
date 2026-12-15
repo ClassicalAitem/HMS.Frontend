@@ -65,6 +65,7 @@ const SonographerAdmittedPatientDetails = () => {
   const passedDependantId = location.state?.dependantId;
   const admission = location.state?.admission;
   const admissionConsultationId = admission?.consultationId || admission?.consultation?.id || admission?.consultation;
+  const admissionAntenatalId = admission?.antenatalId || admission?.antenatalRecord?.id || admission?.antenatalRecord?._id;
   const { user } = useAppSelector((state) => state.auth);
   const [patient, setPatient] = useState(null);
   const [investigation, setInvestigation] = useState(null);
@@ -117,15 +118,19 @@ useEffect(() => {
       };
 
       const cleanAdmissionConsultId = extractId(admissionConsultationId);
+      const cleanAdmissionAntenatalId = extractId(admissionAntenatalId);
+      const cleanAdmissionId = extractId(admission?._id || admission?.id);
 
       // Sonographer deals with radiology-type investigations
-      // For admissions, we bypass the payment check and only filter by the admission's consultation ID
+      // For admissions, radiology is matched to the originating consultation or antenatal visit.
       const radiologyInvestigations = allInvestigations
         .filter((inv) => {
           const type = String(inv.type || '').toLowerCase();
           const isRadiology = type === 'radiology' || type === 'imaging';
-          const matchesConsultation = cleanAdmissionConsultId ? extractId(inv.consultationId || inv.consultation) === cleanAdmissionConsultId : false;
-          return isRadiology && matchesConsultation;
+          const matchesAdmission = cleanAdmissionId && extractId(inv.admissionId || inv.admission) === cleanAdmissionId;
+          const matchesConsultation = cleanAdmissionConsultId && extractId(inv.consultationId || inv.consultation) === cleanAdmissionConsultId;
+          const matchesAntenatal = cleanAdmissionAntenatalId && extractId(inv.antenatalId) === cleanAdmissionAntenatalId;
+          return isRadiology && (matchesAdmission || matchesConsultation || matchesAntenatal);
         })
         .map((inv) => ({
           ...inv,
@@ -275,7 +280,7 @@ useEffect(() => {
   return () => {
     mounted = false;
   };
-}, [patientId, location.state?.patientType, passedDependantId]);
+}, [patientId, location.state?.patientType, passedDependantId, admissionAntenatalId, admissionConsultationId, admission?._id, admission?.id]);
 
 
   const handleFileChange = (event) => {

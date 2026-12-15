@@ -11,3 +11,9 @@ export const createPatientCredit = async (patientId, credit) => {
   const response = await apiClient.post(`/patient-credit/patient/${patientId}`, credit)
   return response.data?.data ?? response.data ?? {}
 }
+
+export const applyPatientCreditToBill = async (billingId, amount) => {
+  if (!billingId) throw new Error('Billing ID is required')
+  const response = await apiClient.post(`/patient-credit/billing/${billingId}/apply`, amount ? { amount } : {})
+  return response.data?.data ?? response.data ?? {}
+}

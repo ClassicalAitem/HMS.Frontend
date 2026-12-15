@@ -111,7 +111,8 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission, 
         prescriptionId: quickAdminModalAlert.prescriptionId,
         medicationId: quickAdminModalAlert.medicationId,
         medicationIndex: quickAdminModalAlert.medicationIndex,
-        doseGiven: 1,
+        dispenseSlotId: quickAdminModalAlert.dispenseSlotId,
+        doseGiven: Number(quickAdminModalAlert.dispensedDose) || 1,
         notes: `Administered via Medication Schedule Tab (${quickAdminModalAlert.slotName || quickAdminModalAlert.scheduledTime})${
           quickNotes.trim() ? ` - ${quickNotes.trim()}` : ''
         }`,
@@ -501,6 +502,8 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission, 
                           <span className="badge badge-success text-white badge-sm font-bold gap-1 shadow-2xs">
                             <FaCheckCircle className="w-2.5 h-2.5" /> Administered
                           </span>
+                        ) : !item.dispenseSlotId ? (
+                          <span className="badge badge-ghost badge-sm font-semibold">Awaiting pharmacy issue</span>
                         ) : item.isDue ? (
                           <span className="badge badge-error text-white badge-sm font-extrabold gap-1 animate-pulse shadow-xs">
                             <FaClock className="w-2.5 h-2.5" /> Due Now
@@ -521,7 +524,7 @@ const MedicationDoseScheduleTab = ({ userRole = 'nurse', onNavigateToAdmission, 
                       {/* Action Buttons */}
                       <td className="py-3.5 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {!item.isAdministered && (
+                          {!item.isAdministered && item.dispenseSlotId && (
                             <button
                               type="button"
                               onClick={() => setQuickAdminModalAlert(item)}

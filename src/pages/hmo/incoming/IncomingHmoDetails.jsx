@@ -1064,6 +1064,8 @@ useEffect(() => {
               dependantId={dependantId}
               billings={rawBillings}
               onBillGenerated={refreshBillings}
+              excludeAdmissionItems
+              admissionPagePath={(admissionId) => `/dashboard/hmo/admissions/${patientId}/${admissionId}`}
             />
 
             {/* Bulk actions */}
