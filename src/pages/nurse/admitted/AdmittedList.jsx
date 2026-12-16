@@ -22,7 +22,7 @@ const normalizeFloor = (floor) => String(floor || 'Main Wing').trim().toLowerCas
 const AdmittedList = () => {
   const navigate = useNavigate()
   const location = useLocation()
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(location.state?.search || '')
   const [activeTab, setActiveTab] = useState(
     location.state?.activeTab === 'pending' ? 'pending' : 'admitted'
   )
