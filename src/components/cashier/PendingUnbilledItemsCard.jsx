@@ -250,8 +250,14 @@ const PendingUnbilledItemsCard = ({
           .filter(matchSubject)
           // Ward-round prescriptions are billed per administered dose (treatment bill), never up front.
           .filter((p) => !p.wardRoundId)
-          // Surgery-linked prescriptions are included in the procedure package at ₦0.
-          .filter((p) => !p.surgeryId)
+          // Procedure-linked admissions cover consultation/antenatal medications in the procedure package.
+          .filter((p) => {
+            if (p.surgeryId) return false;
+            const admissionGroupId = getAdmissionGroup(p);
+            return !isProcedureLinkedAdmission(
+              admissionGroupId ? admissionById.get(admissionGroupId) : null
+            );
+          })
           .filter((p) => !p.isBilled && String(p.status || '').toLowerCase() !== 'cancelled');
 
         presList.forEach((p) => {
@@ -528,7 +534,10 @@ const PendingUnbilledItemsCard = ({
       if (excludeAdmissionItems && !admissionIdFilter) {
         const groups = new Map();
         pendingWithAdmissionStatus
-          .filter((item) => item.admissionId)
+          .filter((item) => {
+            const admission = admissionById.get(String(item.admissionId || ''));
+            return item.admissionId && !isProcedureLinkedAdmission(admission);
+          })
           .forEach((item) => {
             const key = String(item.admissionId);
             const current = groups.get(key) || { admissionId: key, count: 0, total: 0 };
