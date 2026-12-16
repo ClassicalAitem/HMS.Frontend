@@ -162,9 +162,9 @@ export const dischargeAdmission = async (id, dischargeNotes, financialOverrideRe
 
 export const createAdmission = async (data, contextId, contextType = 'consultation') => {
   try {
-    const requiredFields = ['admissions']
+    const requiredFields = ['reason']
     for (const field of requiredFields) {
-      if (!data?.[field]) {
+      if (typeof data?.[field] !== 'string' || !data[field].trim()) {
         throw new Error(`Missing required field: ${field}`)
       }
     }
