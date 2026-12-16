@@ -37,6 +37,9 @@ const hasPlacementReview = (admission) => {
   )
 }
 
+const isProcedureLinkedAdmission = (admission) =>
+  Boolean(admission?.surgeryId || admission?.isProcedureLinked || admission?.coveredByProcedure)
+
 const CashierAdmissionDetails = () => {
   const { admissionId } = useParams();
   const navigate = useNavigate();
@@ -78,7 +81,7 @@ const CashierAdmissionDetails = () => {
       const admRes = await admissionApi.getAdmissionById(admissionId);
       const admData = admRes?.data || admRes;
       setAdmission(admData);
-      if (!hasPlacementReview(admData)) return;
+      if (!hasPlacementReview(admData) && !isProcedureLinkedAdmission(admData)) return;
 
       if (admData.patientId) {
         const admissionDependantId = getRecordId(admData.dependantId || admData.dependant);
@@ -534,19 +537,29 @@ const CashierAdmissionDetails = () => {
     );
   }
 
-  if (admission && !hasPlacementReview(admission)) {
+  if (
+    admission &&
+    !hasPlacementReview(admission) &&
+    !isProcedureLinkedAdmission(admission)
+  ) {
     return (
       <CashierLayout>
-        <section className="mx-auto max-w-2xl space-y-4 p-4 sm:p-8">
-          <button className="btn btn-ghost btn-sm" onClick={() => navigate('/cashier/admissions')}>
-            ← Back to Admissions
-          </button>
-          <div role="alert" className="alert alert-warning">
-            <span>
-              Billing is unavailable until a nurse reviews the doctor&apos;s admission plan and provides a proposed ward and bed.
-              This placement is for cashier billing only; it does not reserve the bed or admit the patient.
-            </span>
+        <section className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="placement-pending-title">
+          <div className="modal-box">
+            <h2 id="placement-pending-title" className="text-lg font-bold">
+              Waiting for nurse placement confirmation
+            </h2>
+            <p className="mt-3 text-sm text-base-content/80">
+              A nurse must review the admission plan and confirm the proposed ward and bed before regular admission billing can proceed.
+              This review does not reserve a bed or admit the patient.
+            </p>
+            <div className="modal-action">
+              <button className="btn btn-primary" onClick={() => navigate(-1)}>
+                Return to previous page
+              </button>
+            </div>
           </div>
+          <button className="modal-backdrop" aria-label="Return to previous page" onClick={() => navigate(-1)} />
         </section>
       </CashierLayout>
     );
@@ -649,7 +662,7 @@ const CashierAdmissionDetails = () => {
                 Surgical Procedure Covered Admission ({admission.procedureName || 'Procedure'})
               </h4>
               <p className="text-xs text-base-content/80 mt-0.5">
-                The inpatient ward stay is fully covered under the surgical procedure package.
+                Procedure-linked medications, consumables, and the post-operative ward stay are covered at ₦0.
                 Blood products and specialized transfusions are billed separately from the procedure money.
               </p>
             </div>

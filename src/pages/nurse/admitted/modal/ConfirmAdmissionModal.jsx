@@ -10,14 +10,11 @@ import {
 } from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
-import {
-  getPrescriptionsByAntenatalId,
-  getPrescriptionsForConsultation,
-} from '@/services/api/prescriptionsAPI';
-import { getInvestigationByConsultationId } from '@/services/api/investigationAPI';
+import { getPrescriptionsByAntenatalId } from '@/services/api/prescriptionsAPI';
 import { getInvestigationsByAntenatalId } from '@/services/api/investigationRequestAPI';
 import { getAnteNatalRecordByPatientId } from '@/services/api/anteNatalAPI';
 import { usersAPI } from '@/services/api/usersAPI';
+import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 
 // Module-level cache so wards and active admissions persist across opens and do not re-block UI
 let memoryCachedWards = [];
@@ -45,6 +42,12 @@ const ConfirmAdmissionModal = ({
       : typeof embeddedDoctor === 'string' && embeddedDoctor !== admissionDoctorId
         ? embeddedDoctor
         : '');
+  const isProcedureLinked = Boolean(
+    item?.admission?.surgeryId ||
+    item?.admission?.appointmentId ||
+    item?.admission?.isProcedureLinked ||
+    item?.admission?.coveredByProcedure
+  );
   const [consultationOrders, setConsultationOrders] = useState({ prescriptions: [], investigations: [] });
   const [antenatalRecord, setAntenatalRecord] = useState(null);
   const [ordersError, setOrdersError] = useState('');
@@ -83,7 +86,15 @@ const ConfirmAdmissionModal = ({
   const [loadingDoctorName, setLoadingDoctorName] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || editMode) return undefined;
+    if (!isOpen || editMode || isProcedureLinked) {
+      if (isProcedureLinked) {
+        setServiceCharges([]);
+        setSelectedAdmissionCharges([]);
+        setLoadingServiceCharges(false);
+        setServiceChargesError('');
+      }
+      return undefined;
+    }
 
     let active = true;
     setLoadingServiceCharges(true);
@@ -123,10 +134,14 @@ const ConfirmAdmissionModal = ({
     return () => {
       active = false;
     };
-  }, [editMode, isOpen]);
+  }, [editMode, isOpen, isProcedureLinked]);
 
   useEffect(() => {
     if (!isOpen || editMode) return;
+    if (isProcedureLinked) {
+      setSelectedAdmissionCharges([]);
+      return;
+    }
     const admissionPlan = Array.isArray(item?.admission?.admissions)
       ? item.admission.admissions
       : [];
@@ -134,7 +149,7 @@ const ConfirmAdmissionModal = ({
       ...charge,
       billingDays: Math.max(1, Number(charge.billingDays) || 1),
     })));
-  }, [editMode, isOpen, item?.admission?._id, item?.admission?.id, item?.admission?.admissions]);
+  }, [editMode, isOpen, isProcedureLinked, item?.admission?._id, item?.admission?.id, item?.admission?.admissions]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -282,9 +297,8 @@ const ConfirmAdmissionModal = ({
   }, [editMode, isOpen, item?.admission]);
 
   useEffect(() => {
-    const consultationId = item?.admission?.consultationId;
     const antenatalId = item?.admission?.antenatalId;
-    if (!isOpen || (!consultationId && !antenatalId)) {
+    if (!isOpen || !antenatalId) {
       setConsultationOrders({ prescriptions: [], investigations: [] });
       setAntenatalRecord(null);
       setOrdersError('');
@@ -311,12 +325,8 @@ const ConfirmAdmissionModal = ({
       ) || null;
     };
     Promise.allSettled([
-      consultationId
-        ? getPrescriptionsForConsultation(consultationId)
-        : getPrescriptionsByAntenatalId(antenatalId),
-      consultationId
-        ? getInvestigationByConsultationId(consultationId)
-        : getInvestigationsByAntenatalId(antenatalId),
+      getPrescriptionsByAntenatalId(antenatalId),
+      getInvestigationsByAntenatalId(antenatalId),
       loadAntenatalRecord(),
     ]).then(([prescriptionsResult, investigationsResult, antenatalResult]) => {
       if (!active) return;
@@ -356,7 +366,6 @@ const ConfirmAdmissionModal = ({
   }, [
     isOpen,
     item?.admission?.antenatalId,
-    item?.admission?.consultationId,
     item?.admission?.patientId,
   ]);
 
@@ -559,6 +568,7 @@ const ConfirmAdmissionModal = ({
     paidAmount: 0,
     outstandingAmount: 0,
   };
+  const isProc = isProcedureLinked || paymentInfo.isProcedureCovered;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -619,11 +629,11 @@ const ConfirmAdmissionModal = ({
       return;
     }
 
-    if (selectedAdmissionCharges.some((charge) => !charge.serviceChargeId && !String(charge.name || '').trim())) {
+    if (!isProc && selectedAdmissionCharges.some((charge) => !charge.serviceChargeId && !String(charge.name || '').trim())) {
       toast.error('Select a service charge or remove the empty charge row.');
       return;
     }
-    if (selectedAdmissionCharges.some((charge) =>
+    if (!isProc && selectedAdmissionCharges.some((charge) =>
       !Number.isInteger(Number(charge.billingDays)) || Number(charge.billingDays) < 1
     )) {
       toast.error('Enter a whole number of billing days for each admission service.');
@@ -633,10 +643,21 @@ const ConfirmAdmissionModal = ({
     const cleanBed = finalBed.replace(/^bed\s*/i, '');
     setIsSubmitting(true);
     try {
+      if (isProc && paymentInfo.status === 'paid') {
+        await confirmAdmission(admissionId, {
+          wardId,
+          bedNumber: cleanBed || finalBed,
+        });
+        toast.success(`${item.name} has been admitted to ${selectedWard?.name || 'the selected ward'} (Bed ${cleanBed || finalBed}).`);
+        onConfirmed?.();
+        onClose();
+        return;
+      }
+
       await confirmAdmissionPlacement(admissionId, {
         wardId,
         bedNumber: cleanBed || finalBed,
-        admissions: selectedAdmissionCharges.map((charge) => ({
+        ...(!isProc && { admissions: selectedAdmissionCharges.map((charge) => ({
           name: String(charge.name || '').trim(),
           amount: Number(charge.amount) || 0,
           ...(charge.serviceChargeId && { serviceChargeId: String(charge.serviceChargeId) }),
@@ -646,10 +667,12 @@ const ConfirmAdmissionModal = ({
           ...(charge.coveredNotes && { coveredNotes: charge.coveredNotes }),
           ...(charge.includedItems && { includedItems: charge.includedItems }),
           ...(charge.additionalItems && { additionalItems: charge.additionalItems }),
-        })),
+        })) }),
       });
       toast.success(
-        `Placement and admission charges sent to cashier for ${item.name}: ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed}). The bed is not reserved and admission is not final.`
+        isProc
+          ? `Post-operative ward placement saved for ${item.name}: ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed}). Final admission follows procedure payment.`
+          : `Placement and admission charges sent to cashier for ${item.name}: ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed}). The bed is not reserved and admission is not final.`
       );
       onConfirmed?.();
       onClose();
@@ -768,21 +791,23 @@ const ConfirmAdmissionModal = ({
         }
       }}
     >
-      <div className="w-full max-w-4xl mx-4 bg-base-100 rounded-2xl shadow-2xl border border-base-200 max-h-[94dvh] flex flex-col overflow-hidden">
+      <div className="w-full max-w-5xl mx-4 bg-base-100 rounded-2xl shadow-2xl border border-base-200 max-h-[94dvh] flex flex-col overflow-hidden">
         {/* HEADER */}
-        <div className="p-6 border-b border-base-200 flex justify-between items-center bg-base-200/40">
+        <div className="p-5 sm:p-6 border-b border-base-200 flex justify-between items-center bg-gradient-to-r from-primary/10 via-base-100 to-base-100">
           <div className="flex items-center gap-3">
-            <div className="bg-primary/10 p-2.5 rounded-xl text-primary">
+            <div className="bg-primary text-primary-content p-3 rounded-2xl shadow-sm">
               <FaHospital className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold">
-                {editMode ? 'Edit Admission Details'                 : 'Review Admission Placement'}
+              <h2 className="text-lg sm:text-xl font-bold text-base-content">
+                {editMode ? 'Edit Admission Details' : isProc && paymentInfo.status === 'paid' ? 'Admit to a Ward' : 'Review Admission Placement'}
               </h2>
-              <p className="text-xs text-base-content/60">
+              <p className="mt-1 text-xs sm:text-sm text-base-content/60">
                 {editMode
                   ? 'Update the admission reason before billing.'
-                  : 'Review the doctor’s plan and share a suitable ward and bed with cashier'}
+                  : isProc && paymentInfo.status === 'paid'
+                    ? 'Procedure payment is complete. Select the post-operative ward and bed to admit the patient.'
+                    : 'Review the doctor’s plan and select a suitable ward and bed.'}
               </p>
             </div>
           </div>
@@ -793,8 +818,8 @@ const ConfirmAdmissionModal = ({
 
         {/* FORM */}
         <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-          <div className="bg-base-200/50 rounded-xl p-3 flex items-center justify-between">
-            <span className="text-xs text-base-content/70">Admitting Patient:</span>
+          <div className="bg-base-200/50 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-base-content/70">Admitting Patient</span>
             <span className="text-sm font-bold text-base-content">{item.name}</span>
           </div>
 
@@ -859,7 +884,26 @@ const ConfirmAdmissionModal = ({
             )}
           </section>
 
+          {!editMode && item.admission?.consultationId && (
+            <section className="rounded-xl border border-primary/20 bg-primary/[0.03] p-4 space-y-3">
+              <h3 className="text-sm font-bold">Consultation documentation</h3>
+              <AdmissionClinicalSummaryTab
+                admission={item.admission}
+                showAdmissionServices={!isProc}
+              />
+            </section>
+          )}
+
           {!editMode && (
+            isProc ? (
+              <section className="rounded-xl border border-primary/20 bg-primary/5 p-4">
+                <h3 className="text-sm font-bold text-primary">Procedure package coverage</h3>
+                <p className="mt-1 text-sm text-base-content/75">
+                  The procedure package covers the post-operative stay. No additional admission service charges or billable days are required.
+                  Blood products remain separate.
+                </p>
+              </section>
+            ) : (
             <section className="rounded-xl border border-base-200 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -900,7 +944,7 @@ const ConfirmAdmissionModal = ({
 
                     return (
                       <article key={charge._id || charge.serviceChargeId || `new-${index}`} className="rounded-lg border border-base-200 p-3 space-y-3">
-                        <div className="flex items-start gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_7rem_auto] items-end gap-3">
                           <label className="form-control min-w-0 flex-1">
                             <span className="label-text mb-1 text-xs">Admission service</span>
                             <select
@@ -927,16 +971,6 @@ const ConfirmAdmissionModal = ({
                               })}
                             </select>
                           </label>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm text-error mt-5"
-                            onClick={() => removeAdmissionCharge(index)}
-                            aria-label={`Remove admission service ${index + 1}`}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <label className="form-control">
                             <span className="label-text mb-1 text-xs">Billable days</span>
                             <input
@@ -950,10 +984,18 @@ const ConfirmAdmissionModal = ({
                               aria-label={`Billable days for ${charge.name || `service ${index + 1}`}`}
                             />
                           </label>
-                          <div className="flex items-end text-sm text-base-content/70">
-                            ₦{Number(charge.amount || 0).toLocaleString()} / day
-                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm text-error self-end"
+                            onClick={() => removeAdmissionCharge(index)}
+                            aria-label={`Remove admission service ${index + 1}`}
+                          >
+                            Remove
+                          </button>
                         </div>
+                        <p className="text-xs text-base-content/60">
+                          ₦{Number(charge.amount || 0).toLocaleString()} per day
+                        </p>
                         {charge.clinicalInstructions && (
                           <p className="whitespace-pre-wrap text-xs text-base-content/70">
                             <span className="font-medium">Doctor&apos;s instructions: </span>
@@ -968,6 +1010,7 @@ const ConfirmAdmissionModal = ({
                 <p className="text-sm text-base-content/60">No admission services selected. Add charges if needed.</p>
               )}
             </section>
+            )
           )}
 
           {item.admission?.antenatalId && (
@@ -1034,7 +1077,7 @@ const ConfirmAdmissionModal = ({
             </section>
           )}
 
-          {(item.admission?.consultationId || item.admission?.antenatalId || loadingOrders) && (
+          {item.admission?.antenatalId && (
             <section className="rounded-xl border border-base-200 p-4 space-y-3">
               <h3 className="text-sm font-bold">
                 {item.admission?.antenatalId ? 'Antenatal orders for this admission' : 'Consultation orders for this admission'}
@@ -1095,7 +1138,7 @@ const ConfirmAdmissionModal = ({
           )}
 
           {/* PROCEDURE COVERAGE NOTICE */}
-          {!editMode && (item.admission?.isProcedureLinked || item.admission?.coveredByProcedure) && (
+          {!editMode && isProc && (
             <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 flex items-start gap-2.5">
               <FaHospital className="w-4 h-4 text-primary shrink-0 mt-0.5" />
               <div className="text-xs">
@@ -1110,7 +1153,6 @@ const ConfirmAdmissionModal = ({
 
           {/* PAYMENT STATUS ALERTS */}
           {!editMode && (() => {
-            const isProc = !!(item.admission?.isProcedureLinked || item.admission?.coveredByProcedure || paymentInfo.isProcedureCovered);
             const labelPrefix = isProc ? 'Procedure Package' : 'Admission';
             return (
               <>
@@ -1155,7 +1197,9 @@ const ConfirmAdmissionModal = ({
                         {paymentInfo.totalAmount > 0
                           ? paymentInfo.totalAmount.toLocaleString()
                           : 'Pending'}
-                        . Confirm the proposed placement for cashier billing; this does not admit the patient.
+                        {isProc
+                          ? '. Choose the post-operative ward and bed; the patient will be admitted after payment.'
+                          : '. Confirm the proposed placement for cashier billing; this does not admit the patient.'}
                       </span>
                     </div>
                   </div>
@@ -1167,7 +1211,7 @@ const ConfirmAdmissionModal = ({
                       <span className="font-bold">{labelPrefix} Not Yet Billed</span>
                       <span className="block text-[11px] opacity-90 mt-0.5">
                         {isProc
-                          ? 'No procedure bill has been submitted to Cashier or HMO yet. Confirm a suitable proposed placement so cashier can prepare the bill.'
+                          ? 'No procedure bill has been submitted to Cashier or HMO yet. Choose the post-operative ward and bed; the selected placement will be saved while payment is arranged.'
                           : 'No bill has been submitted to Cashier or HMO yet. Confirm a suitable proposed placement so cashier can prepare the bill.'}
                       </span>
                     </div>
@@ -1291,7 +1335,9 @@ const ConfirmAdmissionModal = ({
                     <option value="__custom__">+ Enter custom bed identifier...</option>
                   </select>
                   <span className="text-[11px] text-base-content/60 block mt-1">
-                    This proposed bed is not reserved. Availability will be checked again when the patient is finally admitted.
+                    {isProc && paymentInfo.status === 'paid'
+                      ? 'The patient will be admitted directly to this ward and bed after payment verification.'
+                      : 'This proposed bed is not reserved. Availability will be checked again when the patient is finally admitted.'}
                   </span>
                 </div>
               ) : (
@@ -1352,11 +1398,18 @@ const ConfirmAdmissionModal = ({
               >
                 {isSubmitting ? (
                   <>
-                    <span className="loading loading-spinner loading-xs" /> {editMode ? 'Saving...' : 'Saving placement...'}
+                    <span className="loading loading-spinner loading-xs" />
+                    {editMode
+                      ? 'Saving...'
+                      : isProc && paymentInfo.status === 'paid'
+                        ? 'Admitting patient...'
+                        : 'Saving placement...'}
                   </>
                 ) : (
                   editMode
                     ? 'Save Admission Changes'
+                    : isProc && paymentInfo.status === 'paid'
+                      ? 'Admit to Selected Ward'
                     : item.admission?.placementConfirmedAt
                       ? 'Update Placement for Cashier'
                       : 'Confirm Placement for Cashier'
@@ -1364,7 +1417,7 @@ const ConfirmAdmissionModal = ({
               </button>
             </div>
           </div>
-          {!editMode && item.admission?.placementConfirmedAt && (
+          {!editMode && !isProc && item.admission?.placementConfirmedAt && (
             <section className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
               <div>
                 <h3 className="text-sm font-bold text-base-content">Final admission</h3>

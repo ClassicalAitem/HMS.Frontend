@@ -117,7 +117,7 @@ const LabResultDetails = ({ labResult }) => {
   );
 };
 
-const AdmissionClinicalSummaryTab = ({ admission, showPrices = true }) => {
+const AdmissionClinicalSummaryTab = ({ admission, showPrices = true, showAdmissionServices = true }) => {
   const consultationValue = admission?.consultationId || admission?.consultation;
   const consultationId = typeof consultationValue === 'object'
     ? consultationValue?.id || consultationValue?._id
@@ -269,28 +269,30 @@ const AdmissionClinicalSummaryTab = ({ admission, showPrices = true }) => {
         </SummarySection>
       </div>
 
-      <SummarySection title="Admission services & instructions">
-        <SummaryList
-          items={Array.isArray(admission?.admissions) ? admission.admissions : []}
-          renderItem={(item) => (
-            <div className="space-y-1">
-              <p className="font-semibold">{item.name || 'Admission service'}</p>
-              {showPrices && item.amount != null && (
-                <p className="text-xs text-base-content/60">₦{Number(item.amount).toLocaleString()} / day</p>
-              )}
-              {item.coverageDays && (
-                <p className="text-xs text-base-content/60">Care-plan duration: {item.coverageDays} day(s)</p>
-              )}
-              {item.clinicalInstructions && (
-                <p className="whitespace-pre-wrap text-sm">
-                  <strong>Doctor&apos;s instructions:</strong> {item.clinicalInstructions}
-                </p>
-              )}
-            </div>
-          )}
-          emptyText="No admission services documented."
-        />
-      </SummarySection>
+      {showAdmissionServices && (
+        <SummarySection title="Admission services & instructions">
+          <SummaryList
+            items={Array.isArray(admission?.admissions) ? admission.admissions : []}
+            renderItem={(item) => (
+              <div className="space-y-1">
+                <p className="font-semibold">{item.name || 'Admission service'}</p>
+                {showPrices && item.amount != null && (
+                  <p className="text-xs text-base-content/60">₦{Number(item.amount).toLocaleString()} / day</p>
+                )}
+                {item.coverageDays && (
+                  <p className="text-xs text-base-content/60">Care-plan duration: {item.coverageDays} day(s)</p>
+                )}
+                {item.clinicalInstructions && (
+                  <p className="whitespace-pre-wrap text-sm">
+                    <strong>Doctor&apos;s instructions:</strong> {item.clinicalInstructions}
+                  </p>
+                )}
+              </div>
+            )}
+            emptyText="No admission services documented."
+          />
+        </SummarySection>
+      )}
 
       <SummarySection title="Presenting complaints">
         <SummaryList

@@ -24,6 +24,9 @@ const hasPlacementReview = (admission) => {
   )
 }
 
+const isProcedureLinkedAdmission = (admission) =>
+  Boolean(admission?.surgeryId || admission?.isProcedureLinked || admission?.coveredByProcedure)
+
 const CashierAdmissions = () => {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -190,6 +193,7 @@ const CashierAdmissions = () => {
 
         const cleanBed = resolveBedNumber(admission)
         const placementReviewed = hasPlacementReview(admission)
+        const isProcedureLinked = isProcedureLinkedAdmission(admission)
         const resolvedWard = placementReviewed ? resolveWardName(admission) : ''
         const finalBed = placementReviewed ? cleanBed : ''
 
@@ -281,6 +285,8 @@ const CashierAdmissions = () => {
           parentPatient,
           admission,
           placementReviewed,
+          isProcedureLinked,
+          billingReady: placementReviewed || isProcedureLinked,
           isFinalAdmission: Boolean(admission.confirmedAt),
           paymentInfo,
           raw: source,
@@ -321,8 +327,9 @@ const CashierAdmissions = () => {
   useEffect(() => { setCurrentPage(1) }, [search])
 
   const openPatientDetails = (item) => {
-    if (!item.placementReviewed) {
+    if (!item.placementReviewed && !item.isProcedureLinked) {
       toast('The nurse has not confirmed the ward and bed yet — you can view the orders, but billing opens after placement.')
+      return
     }
     // Navigates directly to the Cashier's view for this patient where they can manage billing.
     const targetId = item?.admission?._id || item?.admission?.id || item?.admission || item?.id;
@@ -494,11 +501,11 @@ const CashierAdmissions = () => {
                     <td className="py-3.5 px-4 text-right">
                       <button
                         onClick={() => openPatientDetails(item)}
-                        disabled={!item.placementReviewed}
+                        disabled={!item.billingReady}
                         className="btn btn-sm btn-primary rounded-xl gap-2 font-medium"
                       >
                         <FaReceipt className="w-3.5 h-3.5" />
-                        {item.placementReviewed ? 'Manage Billing' : 'Awaiting Placement'}
+                        {item.billingReady ? (item.isProcedureLinked ? 'Manage Procedure Billing' : 'Manage Billing') : 'Awaiting Placement'}
                       </button>
                     </td>
                   </tr>
@@ -659,11 +666,13 @@ const AdmittedCard = ({ item, onOpen }) => {
 
       <button
         onClick={onOpen}
-        disabled={!item.placementReviewed}
+        disabled={!item.billingReady}
         className="btn btn-primary btn-sm w-full rounded-xl gap-2 font-medium"
       >
         <FaReceipt className="w-3.5 h-3.5" />
-        {item.placementReviewed ? 'Manage Billing' : 'Awaiting Nurse Placement Review'}
+        {item.billingReady
+          ? (item.isProcedureLinked ? 'Manage Procedure Billing' : 'Manage Billing')
+          : 'Awaiting Nurse Placement Review'}
       </button>
     </div>
   )

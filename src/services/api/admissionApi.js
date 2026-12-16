@@ -112,11 +112,18 @@ export const confirmAdmissionPlacement = async (id, { wardId, bedNumber, admissi
   }
 }
 
-export const confirmAdmission = async (id, { emergencyOverride = false, emergencyReason } = {}) => {
+export const confirmAdmission = async (id, {
+  emergencyOverride = false,
+  emergencyReason,
+  wardId,
+  bedNumber,
+} = {}) => {
   try {
     const response = await apiClient.patch(`/admission/${id}/confirm`, {
       emergencyOverride,
       ...(emergencyReason && { emergencyReason }),
+      ...(wardId && { wardId }),
+      ...(bedNumber && { bedNumber }),
     })
     return response.data ?? {}
   } catch (err) {
