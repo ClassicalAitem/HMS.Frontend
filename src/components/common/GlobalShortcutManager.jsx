@@ -291,11 +291,14 @@ const GlobalShortcutManager = () => {
 
         if (isAdmissionPage) {
           window.dispatchEvent(new CustomEvent('switch-admission-tab', { detail: { tabNum: tabIndex } }));
-          const pharmacistTabs = ['Treatment Plan', 'Prescriptions', 'Blood Transfusion', 'IV Fluid', 'Exchange Transfusion (EBT)'];
-          const clinicalTabs = ['Vitals Chart', 'Ward Rounds', 'Treatment Plan', 'Blood Transfusion', 'IV Fluid', 'Exchange Transfusion (EBT)', 'Oxygen & Therapies', 'Neonatal Care (SCBU)'];
+          const pharmacistTabs = ['Treatment Plan', 'Prescriptions', 'Blood Transfusion', 'IV Fluid'];
+          const clinicalTabs = ['Vitals Chart', 'Ward Rounds', 'Treatment Plan', 'Blood Transfusion', 'IV Fluid', 'Oxygen & Therapies', 'Neonatal Care (SCBU)'];
+          const nurseTabs = [...clinicalTabs, 'Surgeries (Antenatal)'];
           const tabLabels = location.pathname.includes('/pharmacist/admissions')
             ? pharmacistTabs
-            : clinicalTabs;
+            : location.pathname.includes('/nurse')
+              ? nurseTabs
+              : clinicalTabs;
           const tabLabel = tabLabels[tabIndex - 1];
           if (tabLabel) {
             toast.success(`Switched to: ${tabLabel}`, { id: 'alt-tab', duration: 1200 });

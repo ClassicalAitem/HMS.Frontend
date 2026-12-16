@@ -36,9 +36,9 @@ const SHORTCUT_GROUPS = [
       { keys: ['Alt', '3'], desc: 'Switch to Treatment Plan' },
       { keys: ['Alt', '4'], desc: 'Switch to Blood Transfusion' },
       { keys: ['Alt', '5'], desc: 'Switch to IV Fluid' },
-      { keys: ['Alt', '6'], desc: 'Switch to Exchange Transfusion (EBT)' },
-      { keys: ['Alt', '7'], desc: 'Switch to Oxygen & Therapies' },
-      { keys: ['Alt', '8'], desc: 'Switch to Neonatal Care (SCBU), when available' },
+      { keys: ['Alt', '6'], desc: 'Switch to Oxygen & Therapies' },
+      { keys: ['Alt', '7'], desc: 'Switch to Neonatal Care (SCBU), when available' },
+      { keys: ['Alt', '8'], desc: 'Switch to Surgeries (Antenatal admissions; Nurse)' },
     ],
   },
   {
@@ -49,7 +49,6 @@ const SHORTCUT_GROUPS = [
       { keys: ['Alt', '2'], desc: 'Switch to Prescriptions' },
       { keys: ['Alt', '3'], desc: 'Switch to Blood Transfusion' },
       { keys: ['Alt', '4'], desc: 'Switch to IV Fluid' },
-      { keys: ['Alt', '5'], desc: 'Switch to Exchange Transfusion (EBT)' },
     ],
   },
   {

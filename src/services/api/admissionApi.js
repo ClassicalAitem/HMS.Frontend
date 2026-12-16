@@ -199,6 +199,39 @@ export const createNurseReport = async (admissionId, payload) => {
   }
 }
 
+export const getAdmissionSurgeryReports = async (admissionId) => {
+  try {
+    const response = await apiClient.get(`/admission/${admissionId}/surgeries`)
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: getAdmissionSurgeryReports error', err)
+    throw err
+  }
+}
+
+export const createAdmissionSurgeryReport = async (admissionId, payload) => {
+  try {
+    const response = await apiClient.post(`/admission/${admissionId}/surgeries`, payload)
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: createAdmissionSurgeryReport error', err)
+    throw err
+  }
+}
+
+export const updateAdmissionSurgeryReport = async (admissionId, reportId, payload) => {
+  try {
+    const response = await apiClient.patch(
+      `/admission/${admissionId}/surgeries/${reportId}`,
+      payload
+    )
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: updateAdmissionSurgeryReport error', err)
+    throw err
+  }
+}
+
 export const getNurseReports = async (admissionId) => {
   try {
     const response = await apiClient.get(`/admission/${admissionId}/reports`)
@@ -247,6 +280,9 @@ export default {
   createAdmission,
   deleteAdmission,
   createNurseReport,
+  getAdmissionSurgeryReports,
+  createAdmissionSurgeryReport,
+  updateAdmissionSurgeryReport,
   getNurseReports,
   getAdmissionSummaryData,
   scheduleMedicationDoses,

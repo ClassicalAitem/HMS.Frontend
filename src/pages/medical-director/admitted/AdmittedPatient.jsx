@@ -17,7 +17,6 @@ import VitalsTab from '@/components/admitted/VitalsTab'
 import WardRoundTab from '@/components/admitted/WardRoundTab'
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab'
 import IvFluidTab from '@/components/admitted/IvFluidTab'
-import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab'
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab'
@@ -28,7 +27,6 @@ import {
   FaHeartbeat,
   FaNotesMedical,
   FaTint,
-  FaExchangeAlt,
   FaBaby,
   FaBed,
   FaArrowLeft,
@@ -456,18 +454,6 @@ const MDAdmittedPatient = () => {
                   IV Fluid
                 </button>
 
-                <button
-                  onClick={() => setActiveTab('ebt')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'ebt'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaExchangeAlt className="w-4 h-4" />
-                  Exchange Transfusion (EBT)
-                </button>
-
                 {/* Neonatal Care Tab (Option A: age <= 28 days) */}
                 {isNeonatal && (
                   <button
@@ -541,15 +527,6 @@ const MDAdmittedPatient = () => {
                 consultationId={consultationId}
                 isDoctor={true}
                 isNurse={false}
-              />
-            )}
-
-            {activeTab === 'ebt' && (
-              <EbtTab
-                patientId={patientId}
-                dependantId={dependantId}
-                consultationId={consultationId}
-                isDoctor={true}
               />
             )}
 
