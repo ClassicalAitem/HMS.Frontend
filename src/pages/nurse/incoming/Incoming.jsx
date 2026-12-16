@@ -44,6 +44,7 @@ const Incoming = () => {
           PATIENT_STATUS.AWAITING_SAMPLING,
           PATIENT_STATUS.AWAITING_VITALS,
           PATIENT_STATUS.AWAITING_NURSE,
+          PATIENT_STATUS.AWAITING_ADMISSION,
         ];
 
         const [patientsRes, dependantsRes] = await Promise.allSettled([
@@ -78,6 +79,8 @@ const Incoming = () => {
               return "Awaiting Injection";
             case "awaiting_nurse":
               return "Awaiting Nurse";
+            case "awaiting_admission":
+              return "Awaiting Admission";
             default:
               return status || "—";
           }
@@ -172,6 +175,8 @@ const Incoming = () => {
 
 
   const handleClear = async (data) => {
+    if (data.status === PATIENT_STATUS.AWAITING_ADMISSION) return;
+
     if (data.type === "dependant") {
       await updateDependantStatus(data.dependantId, { status: PATIENT_STATUS.COMPLETED });
     } else {
@@ -191,10 +196,12 @@ const Incoming = () => {
       awaiting_sampling: 0,
       awaiting_injection: 0,
       awaiting_nurse: 0,
+      awaiting_admission: 0,
     };
     items.forEach((item) => {
       const s = (item.status || "").toLowerCase();
-      if (s.includes("vitals")) counts.awaiting_vitals++;
+      if (s === PATIENT_STATUS.AWAITING_ADMISSION) counts.awaiting_admission++;
+      else if (s.includes("vitals")) counts.awaiting_vitals++;
       else if (s.includes("sampling")) counts.awaiting_sampling++;
       else if (s.includes("injection")) counts.awaiting_injection++;
       else if (s.includes("nurse")) counts.awaiting_nurse++;
@@ -212,6 +219,7 @@ const Incoming = () => {
         if (activeFilter === "awaiting_sampling") return s.includes("sampling");
         if (activeFilter === "awaiting_injection") return s.includes("injection");
         if (activeFilter === "awaiting_nurse") return s.includes("nurse");
+        if (activeFilter === "awaiting_admission") return s === PATIENT_STATUS.AWAITING_ADMISSION;
         return true;
       });
     }
@@ -249,6 +257,9 @@ const Incoming = () => {
     if (s.includes("nurse")) {
       return "bg-base-200 text-base-content/80 border border-base-300 font-medium";
     }
+    if (s.includes("admission")) {
+      return "bg-warning/10 text-warning-content border border-warning/30 font-medium";
+    }
     return "badge-ghost";
   };
 
@@ -258,6 +269,7 @@ const Incoming = () => {
     { key: "awaiting_sampling", label: "Awaiting Sampling", count: filterCounts.awaiting_sampling },
     { key: "awaiting_injection", label: "Awaiting Injection", count: filterCounts.awaiting_injection },
     { key: "awaiting_nurse", label: "Awaiting Nurse", count: filterCounts.awaiting_nurse },
+    { key: "awaiting_admission", label: "Awaiting Admission", count: filterCounts.awaiting_admission },
   ];
 
   return (
@@ -277,7 +289,7 @@ const Incoming = () => {
                     Nurse Incoming Queue
                   </h1>
                   <p className="text-xs text-base-content/60">
-                    Patients routed to the nursing station awaiting vitals, sampling, injections, or nursing care.
+                    Patients waiting for nursing care, admission review, vitals, sampling, or injections.
                   </p>
                 </div>
               </div>
@@ -290,7 +302,11 @@ const Incoming = () => {
               >
                 Refresh Queue
               </button>
-              <ClearAllButton items={items} updateStatusFn={handleClear} onCleared={onRefresh} />
+              <ClearAllButton
+                items={items.filter((item) => item.status !== PATIENT_STATUS.AWAITING_ADMISSION)}
+                updateStatusFn={handleClear}
+                onCleared={onRefresh}
+              />
             </div>
           </div>
 
@@ -457,8 +473,14 @@ const Incoming = () => {
                       <div className="md:col-span-2 flex flex-wrap items-center justify-end gap-2">
                         <button
                           className="btn btn-xs sm:btn-sm btn-primary rounded-xl font-medium shadow-2xs min-w-16"
-                          onClick={() =>
-                            data.id &&
+                          onClick={() => {
+                            if (data.status === PATIENT_STATUS.AWAITING_ADMISSION) {
+                              navigate("/dashboard/nurse/admitted", {
+                                state: { activeTab: "pending", search: data.name },
+                              });
+                              return;
+                            }
+                            if (!data.id) return;
                             navigate(`/dashboard/nurse/patient/${data.patientId}`, {
                               state: {
                                 from: "incoming",
@@ -472,16 +494,18 @@ const Incoming = () => {
                                 dependantSnapshot:
                                   data.type === "dependant" ? data.snapshot : null,
                               },
-                            })
-                          }
+                            });
+                          }}
                         >
-                          View
+                          {data.status === PATIENT_STATUS.AWAITING_ADMISSION ? "Review Admission" : "View"}
                         </button>
-                        <ClearItemButton
-                          item={data}
-                          onClear={handleClear}
-                          onCleared={onRefresh}
-                        />
+                        {data.status !== PATIENT_STATUS.AWAITING_ADMISSION && (
+                          <ClearItemButton
+                            item={data}
+                            onClear={handleClear}
+                            onCleared={onRefresh}
+                          />
+                        )}
                       </div>
                     </div>
                   ));
