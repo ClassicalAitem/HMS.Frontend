@@ -13,7 +13,13 @@ const STEP = { SUBJECT: 'subject', ROLE: 'role', STATUS: 'status', WARNING: 'war
 const roleConfig = {
   nurse: {
     label: 'Nurse',
-    status: [PATIENT_STATUS.AWAITING_VITALS, PATIENT_STATUS.AWAITING_SAMPLING, PATIENT_STATUS.AWAITING_NURSE, PATIENT_STATUS.AWAITING_INJECTION],
+    status: [
+      PATIENT_STATUS.AWAITING_VITALS,
+      PATIENT_STATUS.AWAITING_SAMPLING,
+      PATIENT_STATUS.AWAITING_NURSE,
+      PATIENT_STATUS.AWAITING_INJECTION,
+      PATIENT_STATUS.AWAITING_ADMISSION,
+    ],
     icon: '🏥',
     color: 'btn-info',
   },
@@ -104,11 +110,7 @@ const SendPatientModal = ({
   const [pendingActionParams, setPendingActionParams] = useState(null);
 
   const getRoleStatuses = (role) => {
-    const statuses = roleConfig[role]?.status;
-    if (role === 'nurse' && (isDoctor || isMedicalDirector) && Array.isArray(statuses)) {
-      return [...statuses, PATIENT_STATUS.AWAITING_ADMISSION];
-    }
-    return statuses;
+    return roleConfig[role]?.status;
   };
 
   const dependants = patient?.dependants || [];
