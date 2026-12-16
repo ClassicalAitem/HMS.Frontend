@@ -29,6 +29,8 @@ const hasPlacementReview = (admission) => {
     !bedNumber.toLowerCase().includes('unassigned')
   );
 };
+const isProcedureLinkedAdmission = (admission) =>
+  Boolean(admission?.surgeryId || admission?.isProcedureLinked || admission?.coveredByProcedure);
 
 const getAdmissionChargeKey = (admissionId, serviceChargeId, description) =>
   `adm:${admissionId}:${String(serviceChargeId || description || '').trim().toLowerCase()}`;
@@ -64,6 +66,7 @@ const PendingUnbilledItemsCard = ({
   const [admissionForChargeEdit, setAdmissionForChargeEdit] = useState(null);
   const [isAdmissionChargeModalOpen, setIsAdmissionChargeModalOpen] = useState(false);
   const [updatingAdmissionCharges, setUpdatingAdmissionCharges] = useState(false);
+  const [admissionAwaitingPlacement, setAdmissionAwaitingPlacement] = useState(null);
 
   // Build count map of sub-items already billed in existing Billing records (supports identical duplicate items)
   const { billedSubItemCounts, billedAdmissionQuantities } = useMemo(() => {
@@ -247,6 +250,8 @@ const PendingUnbilledItemsCard = ({
           .filter(matchSubject)
           // Ward-round prescriptions are billed per administered dose (treatment bill), never up front.
           .filter((p) => !p.wardRoundId)
+          // Surgery-linked prescriptions are included in the procedure package at ₦0.
+          .filter((p) => !p.surgeryId)
           .filter((p) => !p.isBilled && String(p.status || '').toLowerCase() !== 'cancelled');
 
         presList.forEach((p) => {
@@ -425,7 +430,8 @@ const PendingUnbilledItemsCard = ({
       if (admRes.status === 'fulfilled') {
         const admList = unwrapList(admRes.value)
           .filter(matchSubject)
-          .filter((a) => String(a.status || '').toLowerCase() !== 'cancelled');
+          .filter((a) => String(a.status || '').toLowerCase() !== 'cancelled')
+          .filter((a) => !isProcedureLinkedAdmission(a));
 
         admList.forEach((a) => {
           const aId = String(getId(a));
@@ -498,7 +504,11 @@ const PendingUnbilledItemsCard = ({
         const admission = item.admissionId ? admissionById.get(String(item.admissionId)) : null;
         return {
           ...item,
-          awaitingPlacementReview: Boolean(admission && !hasPlacementReview(admission)),
+          awaitingPlacementReview: Boolean(
+            admission &&
+            !isProcedureLinkedAdmission(admission) &&
+            !hasPlacementReview(admission)
+          ),
           awaitingProcedurePrice: Boolean(item.surgeryId && !item.hasBillableProcedurePrice),
           awaitingPharmacistVerification: Boolean(
             admission &&
@@ -759,7 +769,20 @@ const PendingUnbilledItemsCard = ({
           key={group.admissionId}
           type="button"
           className="btn btn-info btn-sm"
-          onClick={() => navigate(admissionPagePath ? admissionPagePath(group.admissionId) : `/cashier/admissions/${group.admissionId}`)}
+          onClick={() => {
+            const admission = admissionRecords.find(
+              (record) => String(getId(record)) === String(group.admissionId)
+            );
+            if (
+              admission &&
+              !hasPlacementReview(admission) &&
+              !isProcedureLinkedAdmission(admission)
+            ) {
+              setAdmissionAwaitingPlacement(admission);
+              return;
+            }
+            navigate(admissionPagePath ? admissionPagePath(group.admissionId) : `/cashier/admissions/${group.admissionId}`);
+          }}
         >
           Open admission billing
         </button>
@@ -767,13 +790,39 @@ const PendingUnbilledItemsCard = ({
     </div>
   );
 
+  const admissionPlacementModal = admissionAwaitingPlacement && (
+    <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="admission-placement-title">
+      <div className="modal-box">
+        <h3 id="admission-placement-title" className="text-lg font-bold">
+          Waiting for nurse placement confirmation
+        </h3>
+        <p className="mt-3 text-sm text-base-content/80">
+          The nurse must confirm the ward, bed, and admission charges before a regular admission bill can be generated.
+          You can close this message and continue managing other bills on this patient page.
+        </p>
+        <div className="modal-action">
+          <button type="button" className="btn btn-primary" onClick={() => setAdmissionAwaitingPlacement(null)}>
+            Stay on patient details
+          </button>
+        </div>
+      </div>
+      <button
+        type="button"
+        className="modal-backdrop"
+        aria-label="Close placement confirmation message"
+        onClick={() => setAdmissionAwaitingPlacement(null)}
+      />
+    </div>
+  );
+
   if (!loading && items.length === 0 && !adjustableAdmission) {
-    return admissionBanner || null;
+    return <>{admissionBanner}{admissionPlacementModal}</>;
   }
 
   return (
     <>
     {admissionBanner}
+    {admissionPlacementModal}
     <div className="bg-base-100 rounded-xl shadow-lg p-6 mb-6 min-w-0 border border-primary/20">
       <div
         className="flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"

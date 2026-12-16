@@ -621,9 +621,9 @@ const AdmittedList = () => {
                             </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-4 max-w-[190px]">
                           {item.type === 'dependant' ? (
-                            <span className="badge badge-info badge-sm gap-1 capitalize font-medium">
+                            <span className="badge badge-info badge-sm inline-flex h-auto max-w-full whitespace-normal break-words leading-tight text-center">
                               Dependant ({item.relationshipType || 'Family'})
                             </span>
                           ) : (
@@ -646,17 +646,17 @@ const AdmittedList = () => {
                           ) : null}
                         </td>
                         {activeTab === 'pending' ? (
-                          <td className="py-3.5 px-4">
+                          <td className="py-3.5 px-4 min-w-0 max-w-[220px]">
                             {item.paymentInfo?.isProcedureCovered && (
-                              <div className="mb-1">
-                                <span className="badge badge-primary badge-xs font-semibold gap-1" title={item.paymentInfo.procedureName || 'Procedure Package'}>
+                              <div className="mb-1 min-w-0">
+                                <span className="badge badge-primary badge-xs inline-flex h-auto max-w-full whitespace-normal break-words leading-tight" title={item.paymentInfo.procedureName || 'Procedure Package'}>
                                   🏥 {item.paymentInfo.procedureName || 'Procedure Package'}
                                 </span>
                               </div>
                             )}
                             {item.paymentInfo?.status === 'paid' && (
-                              <div className="flex flex-col gap-0.5">
-                                <span className="badge badge-success badge-sm font-semibold gap-1">
+                              <div className="flex min-w-0 flex-col items-start gap-0.5">
+                                <span className="badge badge-success badge-sm max-w-full whitespace-normal break-words leading-tight">
                                   <FaCheckCircle className="w-3 h-3" /> Fully Paid
                                 </span>
                                 {item.paymentInfo.totalAmount > 0 && (
@@ -667,8 +667,8 @@ const AdmittedList = () => {
                               </div>
                             )}
                             {item.paymentInfo?.status === 'partial' && (
-                              <div className="flex flex-col gap-0.5">
-                                <span className="badge badge-warning badge-sm font-semibold gap-1">
+                              <div className="flex min-w-0 flex-col items-start gap-0.5">
+                                <span className="badge badge-warning badge-sm max-w-full whitespace-normal break-words leading-tight">
                                   <FaCoins className="w-3 h-3" /> Partial Payment
                                 </span>
                                 <span className="text-[11px] font-medium text-warning-content/90">
@@ -677,8 +677,8 @@ const AdmittedList = () => {
                               </div>
                             )}
                             {item.paymentInfo?.status === 'unpaid' && (
-                              <div className="flex flex-col gap-0.5">
-                                <span className="badge badge-error badge-sm font-semibold gap-1">
+                              <div className="flex min-w-0 flex-col items-start gap-0.5">
+                                <span className="badge badge-error badge-sm max-w-full whitespace-normal break-words leading-tight">
                                   <FaExclamationTriangle className="w-3 h-3" /> Unpaid Bill
                                 </span>
                                 {item.paymentInfo.totalAmount > 0 && (
@@ -889,9 +889,9 @@ const PendingCard = ({ item, onConfirm }) => {
       </div>
       <div className="text-xs text-base-content/70 space-y-1">
         {paymentInfo?.isProcedureCovered && (
-          <div className="flex items-center gap-1.5 text-primary font-medium text-[11px] bg-primary/10 px-2 py-1 rounded-lg">
+          <div className="flex min-w-0 items-start gap-1.5 text-primary font-medium text-[11px] bg-primary/10 px-2 py-1 rounded-lg">
             <span>🏥</span>
-            <span className="truncate">Procedure: {paymentInfo.procedureName || 'Surgical Procedure'} (Covered)</span>
+            <span className="min-w-0 whitespace-normal break-words">Procedure: {paymentInfo.procedureName || 'Surgical Procedure'} (Covered)</span>
           </div>
         )}
         {item.ward && <p><span className="font-semibold text-base-content">Ward:</span> {item.ward}</p>}
