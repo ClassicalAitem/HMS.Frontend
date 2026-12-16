@@ -14,9 +14,9 @@ import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinical
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab'
 import BloodAvailabilityTab from '@/components/admitted/BloodAvailabilityTab'
 import IvFluidTab from '@/components/admitted/IvFluidTab'
-import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
+import SurgeriesTab from '@/components/admitted/SurgeriesTab'
 import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
 import NurseReportModal from '@/components/modals/NurseReportModal'
@@ -27,7 +27,6 @@ import {
   FaHeartbeat,
   FaNotesMedical,
   FaTint,
-  FaExchangeAlt,
   FaBaby,
   FaBed,
   FaLungs,
@@ -207,6 +206,14 @@ const AdmittedPatient = () => {
     return ageInDays >= 0 && ageInDays <= 28
   }, [summarySubject])
 
+  const isAntenatalCard = summarySubject?.cardType === 'antenatal'
+
+  useEffect(() => {
+    if (activeTab === 'surgeries' && !isAntenatalCard) {
+      setActiveTab('vitals')
+    }
+  }, [activeTab, isAntenatalCard])
+
   // Listen to keyboard shortcut to switch admission tabs (Alt+1 to Alt+8)
   useEffect(() => {
     const handleSwitchAdmissionTab = (e) => {
@@ -217,18 +224,20 @@ const AdmittedPatient = () => {
         3: 'treatment',
         4: 'blood',
         5: 'ivfluid',
-        6: 'ebt',
-        7: 'timedTherapies',
-        8: 'neonatal',
+        6: 'timedTherapies',
+        7: 'neonatal',
+        8: 'surgeries',
+        9: 'surgeries',
       }
       if (num && tabMap[num]) {
         if (tabMap[num] === 'neonatal' && !isNeonatal) return
+        if (tabMap[num] === 'surgeries' && !isAntenatalCard) return
         setActiveTab(tabMap[num])
       }
     }
     window.addEventListener('switch-admission-tab', handleSwitchAdmissionTab)
     return () => window.removeEventListener('switch-admission-tab', handleSwitchAdmissionTab)
-  }, [isNeonatal])
+  }, [isAntenatalCard, isNeonatal])
 
   return (
     <NurseLayout>
@@ -490,18 +499,6 @@ const AdmittedPatient = () => {
                 </button>
 
                 <button
-                  onClick={() => setActiveTab('ebt')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'ebt'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaExchangeAlt className="w-4 h-4" />
-                  Exchange Transfusion (EBT)
-                </button>
-
-                <button
                   onClick={() => setActiveTab('timedTherapies')}
                   className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
                     activeTab === 'timedTherapies'
@@ -525,6 +522,20 @@ const AdmittedPatient = () => {
                   >
                     <FaBaby className="w-4 h-4" />
                     Neonatal Care (SCBU)
+                  </button>
+                )}
+
+                {isAntenatalCard && (
+                  <button
+                    onClick={() => setActiveTab('surgeries')}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+                      activeTab === 'surgeries'
+                        ? 'bg-primary text-primary-content shadow-sm'
+                        : 'text-base-content/70 hover:bg-base-200'
+                    }`}
+                  >
+                    <FaNotesMedical className="w-4 h-4" />
+                    Surgeries
                   </button>
                 )}
               </div>
@@ -594,16 +605,6 @@ const AdmittedPatient = () => {
               />
             )}
 
-            {activeTab === 'ebt' && (
-              <EbtTab
-                patientId={patientId}
-                dependantId={dependantId}
-                consultationId={consultationId}
-                isDoctor={false}
-                isNurse={true}
-              />
-            )}
-
             {activeTab === 'timedTherapies' && (
               <TimedTherapyTab
                 patientId={patientId}
@@ -619,6 +620,14 @@ const AdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
+              />
+            )}
+
+            {activeTab === 'surgeries' && isAntenatalCard && (
+              <SurgeriesTab
+                admissionId={admission?._id || admission?.id}
+                patientId={patientId}
+                dependantId={isViewingDependant ? dependantId : undefined}
               />
             )}
           </section>

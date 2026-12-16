@@ -21,6 +21,17 @@ export const getPrescriptionsForConsultation = async (consultationId) => {
   }
 }
 
+export const getPrescriptionsForAdmission = async (admissionId) => {
+  try {
+    if (!admissionId) throw new Error('Admission ID is required')
+    const response = await apiClient.get(`/admission/${admissionId}/prescriptions`)
+    return response.data ?? []
+  } catch (err) {
+    console.error('prescriptionsAPI: getPrescriptionsForAdmission error', err)
+    throw err
+  }
+}
+
 export const getPrescriptionsByAntenatalId = async (antenatalId) => {
   try {
     const response = await apiClient.get(`/prescription/antenatal/${antenatalId}`)
@@ -66,7 +77,8 @@ export const updatePrescription = async (id, updateData) => {
 export const createPrescription = async (data, contextId, contextType = 'consultation') => {
   try {
     const payload = data?.medications?.[0] || []
-    const requiredFields = ['drugName', 'frequency', 'duration', 'dosageAmount', 'dosageUnit']
+    const requiredFields = ['drugName', 'frequency', 'dosageAmount', 'dosageUnit']
+    if (!data?.postOperative) requiredFields.push('duration')
     for (const field of requiredFields) {
       if (!payload?.[field] && !data?.[field]) {
         throw new Error(`Missing required field: ${field}`)
@@ -78,11 +90,16 @@ export const createPrescription = async (data, contextId, contextType = 'consult
     } else if ((contextType === 'surgery' || data?.surgeryId) && (contextId || data?.surgeryId)) {
       endpoint = `/prescription/surgery/${contextId || data?.surgeryId}`
     } else if ((contextType === 'admission' || data?.admissionId) && (contextId || data?.admissionId)) {
-      endpoint = `/prescription/admission/${contextId || data?.admissionId}`
+      const admissionId = contextId || data?.admissionId
+      endpoint = data?.postOperative
+        ? `/prescription/admission/${admissionId}/post-operative`
+        : `/prescription/admission/${admissionId}`
     } else if (contextId) {
       endpoint = `/prescription/consultation/${contextId}`
     }
-    const response = await apiClient.post(endpoint, data)
+    const prescriptionData = { ...data }
+    delete prescriptionData.postOperative
+    const response = await apiClient.post(endpoint, prescriptionData)
     return response.data ?? {}
   } catch (err) {
     console.error('prescriptionsAPI: createPrescription error', err.response?.data || err.message, err)
@@ -125,6 +142,7 @@ export const deletePrescription = async (id) => {
 export default {
   getPrescriptions,
   getPrescriptionsForConsultation,
+  getPrescriptionsForAdmission,
   getPrescriptionsByAntenatalId,
   getPrescriptionById,
   getPrescriptionByPatientId,

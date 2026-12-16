@@ -11,7 +11,6 @@ import VitalsTab from '@/components/admitted/VitalsTab'
 import WardRoundTab from '@/components/admitted/WardRoundTab'
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab'
 import IvFluidTab from '@/components/admitted/IvFluidTab'
-import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab'
 import CreateBillModal from '@/components/modals/CreateBillModal'
@@ -262,11 +261,6 @@ const SuperAdminAdmittedPatient = () => {
       icon: FaExchangeAlt,
     },
     {
-      id: 'ebt',
-      label: 'EBT Monitoring',
-      icon: FaExchangeAlt,
-    },
-    {
       id: 'neonatal',
       label: 'Neonatal Care',
       icon: FaBaby,
@@ -477,16 +471,6 @@ const SuperAdminAdmittedPatient = () => {
 
         {activeTab === 'ivfluid' && (
           <IvFluidTab
-            patientId={patientId}
-            dependantId={dependantId}
-            consultationId={consultationId}
-            isDoctor={false}
-            isNurse={false}
-          />
-        )}
-
-        {activeTab === 'ebt' && (
-          <EbtTab
             patientId={patientId}
             dependantId={dependantId}
             consultationId={consultationId}

@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
-import { createPrescription, getPrescriptionsForConsultation } from '@/services/api/prescriptionsAPI'
+import {
+  createPrescription,
+  getPrescriptionsForAdmission,
+  getPrescriptionsForConsultation,
+} from '@/services/api/prescriptionsAPI'
 import { getInventories } from '@/services/api/inventoryAPI'
 
 const getPrescriptionList = (response) => {
@@ -59,7 +63,18 @@ const isDuplicateMedication = (medication, prescriptions) => prescriptions.some(
   })
 )
 
-const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreated }) => {
+const PrescriptionModal = ({
+  isOpen,
+  onClose,
+  consultationId,
+  admissionId,
+  patientId,
+  dependantId,
+  onCreated,
+  title = 'Create Prescription',
+  successMessage = 'Prescription created',
+  submitLabel = 'Create',
+}) => {
   const [loading, setLoading] = useState(false)
   const [drugName, setDrugName] = useState('')
   const [inventoryId, setInventoryId] = useState('')
@@ -71,6 +86,7 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
   const [dosageAmount, setDosageAmount] = useState('')
   const [dosageUnit, setDosageUnit] = useState('tablet')
   const [frequency, setFrequency] = useState('b.d')
+  const [duration, setDuration] = useState('')
   const [instructions, setInstructions] = useState('')
   const drugSearchRef = useRef(null)
 
@@ -92,7 +108,7 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
   }, [isOpen])
 
   useEffect(() => {
-    if (!isOpen || !consultationId) {
+    if (!isOpen || (!admissionId && !consultationId)) {
       setExistingPrescriptions([])
       setLoadingExisting(false)
       return
@@ -100,7 +116,10 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
 
     let active = true
     setLoadingExisting(true)
-    getPrescriptionsForConsultation(consultationId)
+    const request = admissionId
+      ? getPrescriptionsForAdmission(admissionId)
+      : getPrescriptionsForConsultation(consultationId)
+    request
       .then((res) => {
         if (active) setExistingPrescriptions(getPrescriptionList(res))
       })
@@ -112,7 +131,7 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
     return () => {
       active = false
     }
-  }, [isOpen, consultationId])
+  }, [isOpen, admissionId, consultationId])
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -133,6 +152,7 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
       setDosageAmount('')
       setDosageUnit('tablet')
       setFrequency('b.d')
+      setDuration('')
       setInstructions('')
     }
   }, [isOpen])
@@ -141,22 +161,26 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
     e.preventDefault()
     if (!drugName) return toast.error('Drug name is required')
     if (!dosageAmount || Number(dosageAmount) <= 0) return toast.error('Valid dosage amount is required')
+    if (!duration.trim()) return toast.error('Duration is required')
     if (loadingExisting) return toast.error('Please wait while existing prescriptions load')
+    if (!admissionId && !consultationId) return toast.error('Admission or consultation is required')
 
     setLoading(true)
     try {
-      const latestPrescriptions = getPrescriptionList(
-        await getPrescriptionsForConsultation(consultationId)
-      )
+      const latestResponse = admissionId
+        ? await getPrescriptionsForAdmission(admissionId)
+        : await getPrescriptionsForConsultation(consultationId)
+      const latestPrescriptions = getPrescriptionList(latestResponse)
       setExistingPrescriptions(latestPrescriptions)
-      if (isDuplicateMedication({ inventoryId, medicationType, drugName }, latestPrescriptions)) {
+      if (!admissionId && isDuplicateMedication({ inventoryId, medicationType, drugName }, latestPrescriptions)) {
         toast.error('This medication is already prescribed for this consultation')
         return
       }
 
       const payload = {
         patientId,
-        consultationId,
+        ...(dependantId ? { dependantId } : {}),
+        ...(admissionId ? { admissionId } : { consultationId }),
         medications: [
           {
             medicationType,
@@ -166,14 +190,19 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
             dosageAmount: Number(dosageAmount),
             dosageUnit,
             frequency,
+            duration: duration.trim(),
             instructions: instructions || undefined,
             availability: inventoryId ? 'available' : 'unavailable',
           },
         ],
         status: 'pending',
       }
-      await createPrescription(payload, consultationId, 'consultation')
-      toast.success('Prescription created')
+      await createPrescription(
+        payload,
+        admissionId || consultationId,
+        admissionId ? 'admission' : 'consultation'
+      )
+      toast.success(successMessage)
       onCreated && onCreated()
       onClose()
     } catch (err) {
@@ -190,7 +219,7 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
       <div className="w-full max-w-lg bg-base-100 rounded-xl p-5 shadow-2xl">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-semibold text-primary">Create Prescription</h3>
+          <h3 className="text-lg font-semibold text-primary">{title}</h3>
           <button className="btn btn-ghost btn-sm" onClick={onClose}>Close</button>
         </div>
         <form onSubmit={handleSubmit} className="space-y-3">
@@ -240,7 +269,7 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
                   return (
                     <>
                       {filteredList.map((item) => {
-                        const isDuplicate = existingPrescriptions.some(prescription => 
+                        const isDuplicate = !admissionId && existingPrescriptions.some(prescription => 
                           (prescription?.medications || []).some(existing => {
                             const existingId = medicationInventoryId(existing);
                             return existingId && String(existingId) === String(item._id || item.id);
@@ -275,7 +304,7 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
                       })}
 
                       {filteredList.length === 0 && drugName.trim() && (() => {
-                        const isCustomDuplicate = existingPrescriptions.some(prescription => 
+                        const isCustomDuplicate = !admissionId && existingPrescriptions.some(prescription => 
                           (prescription?.medications || []).some(existing => {
                             return !existing.inventoryId && existing.drugName?.trim().toLowerCase() === drugName.trim().toLowerCase();
                           })
@@ -390,6 +419,17 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
           </div>
 
           <div>
+            <label className="text-xs text-base-content/70 block mb-1">Duration *</label>
+            <input
+              value={duration}
+              onChange={(e) => setDuration(e.target.value)}
+              className="input input-bordered w-full input-sm"
+              placeholder="e.g. 5 days"
+              required
+            />
+          </div>
+
+          <div>
             <label className="text-xs text-base-content/70 block mb-1">Instructions (optional)</label>
             <input
               value={instructions}
@@ -401,7 +441,7 @@ const PrescriptionModal = ({ isOpen, onClose, consultationId, patientId, onCreat
 
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={loading || loadingExisting}>{loading ? 'Saving...' : 'Create'}</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={loading || loadingExisting}>{loading ? 'Saving...' : submitLabel}</button>
           </div>
         </form>
       </div>

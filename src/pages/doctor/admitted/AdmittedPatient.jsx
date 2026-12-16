@@ -14,7 +14,6 @@ import WardRoundTab from '@/components/admitted/WardRoundTab'
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab'
 import BloodAvailabilityTab from '@/components/admitted/BloodAvailabilityTab'
 import IvFluidTab from '@/components/admitted/IvFluidTab'
-import EbtTab from '@/components/admitted/EbtTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab'
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab'
@@ -25,7 +24,6 @@ import {
   FaHeartbeat,
   FaNotesMedical,
   FaTint,
-  FaExchangeAlt,
   FaBaby,
   FaBed,
   FaLungs,
@@ -229,9 +227,8 @@ const DRAdmittedPatient = () => {
         3: 'treatment',
         4: 'blood',
         5: 'ivfluid',
-        6: 'ebt',
-        7: 'timedTherapies',
-        8: 'neonatal',
+        6: 'timedTherapies',
+        7: 'neonatal',
       }
       if (num && tabMap[num]) {
         if (tabMap[num] === 'neonatal' && !isNeonatal) return
@@ -393,18 +390,6 @@ const DRAdmittedPatient = () => {
                 </button>
 
                 <button
-                  onClick={() => setActiveTab('ebt')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'ebt'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaExchangeAlt className="w-4 h-4" />
-                  Exchange Transfusion (EBT)
-                </button>
-
-                <button
                   onClick={() => setActiveTab('timedTherapies')}
                   className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
                     activeTab === 'timedTherapies'
@@ -495,15 +480,6 @@ const DRAdmittedPatient = () => {
                 consultationId={consultationId}
                 isDoctor={true}
                 isNurse={false}
-              />
-            )}
-
-            {activeTab === 'ebt' && (
-              <EbtTab
-                patientId={patientId}
-                dependantId={dependantId}
-                consultationId={consultationId}
-                isDoctor={true}
               />
             )}
 

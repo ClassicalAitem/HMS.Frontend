@@ -4,7 +4,7 @@ import { PharmacistLayout } from '@/layouts/pharmacist';
 import KolakLoader from '@/components/common/KolakLoader';
 import api from '@/services/api/apiClient';
 import toast from 'react-hot-toast';
-import { FaArrowLeft, FaBed, FaTint, FaExchangeAlt, FaFileInvoiceDollar, FaPills } from 'react-icons/fa';
+import { FaArrowLeft, FaBed, FaTint, FaFileInvoiceDollar, FaPills } from 'react-icons/fa';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { getPrescriptionByPatientId } from '@/services/api/prescriptionsAPI';
 import { getVitalsByPatient, normalizeVitalsResponse } from '@/services/api/vitalsAPI';
@@ -14,7 +14,6 @@ import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab';
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab';
 import IvFluidTab from '@/components/admitted/IvFluidTab';
-import EbtTab from '@/components/admitted/EbtTab';
 import { FaDroplet } from 'react-icons/fa6';
 import { getDependantById } from '@/services/api/dependantAPI';
 import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi';
@@ -66,7 +65,6 @@ const PharmacyAdmittedPatient = () => {
         2: 'prescriptions',
         3: 'blood',
         4: 'iv-fluids',
-        5: 'ebt',
       };
       if (num && tabMap[num]) {
         setActiveTab(tabMap[num]);
@@ -329,16 +327,6 @@ const PharmacyAdmittedPatient = () => {
           >
             <FaTint className="w-3.5 h-3.5" /> IV Fluids Consumables
           </button>
-          <button
-            onClick={() => setActiveTab('ebt')}
-            className={`btn btn-sm rounded-none border-b-2 font-bold ${
-              activeTab === 'ebt'
-                ? 'btn-ghost border-secondary text-secondary'
-                : 'btn-ghost border-transparent text-base-content/60'
-            }`}
-          >
-            <FaExchangeAlt className="w-3.5 h-3.5" /> EBT Consumables
-          </button>
         </div>
 
         {/* Tab Content */}
@@ -440,14 +428,6 @@ const PharmacyAdmittedPatient = () => {
           )}
           {activeTab === 'iv-fluids' && (
             <IvFluidTab
-              patientId={patientId}
-              dependantId={dependantId}
-              admissionId={admissionId}
-              isPharmacist={true}
-            />
-          )}
-          {activeTab === 'ebt' && (
-            <EbtTab
               patientId={patientId}
               dependantId={dependantId}
               admissionId={admissionId}
