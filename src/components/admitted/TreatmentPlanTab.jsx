@@ -595,15 +595,49 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
       if (isPharmacy) {
         await dispenseMedicationSlot(admissionId, payload);
         toast.success('Dose dispensed successfully.');
+        fetchData();
       } else {
-        await administerMedication(admissionId, payload);
+        const response = await administerMedication(admissionId, payload);
+        const administration =
+          response?.data?.data ??
+          response?.data ??
+          response;
+        const loggedAt = administration?.administeredAt || payload.administeredAt;
+        setAdministrations((current) => [...current, administration]);
+        setDispenses((current) =>
+          current.map((dispense) =>
+            getId(dispense) === activeSlot.dispenseSlotId
+              ? {
+                  ...dispense,
+                  quantityAdministered:
+                    Number(dispense.quantityAdministered || 0) + Number(doseGiven),
+                }
+              : dispense
+          )
+        );
+        setPrescriptions((current) =>
+          current.map((prescription) => {
+            if (getId(prescription) !== activeSlot.prescriptionId) return prescription;
+            return {
+              ...prescription,
+              medications: prescription.medications.map((medication, index) =>
+                index === activeSlot.medicationIndex
+                  ? {
+                      ...medication,
+                      dosesGiven: Number(medication.dosesGiven || 0) + Number(doseGiven),
+                      lastAdministeredAt: loggedAt,
+                    }
+                  : medication
+              ),
+            };
+          })
+        );
         toast.success('Dose administered successfully.');
       }
 
       setActiveSlot(null);
       setDoseGiven(1);
       setNotes('');
-      fetchData();
     } catch (error) {
       console.error('Action error:', error);
       toast.error(error?.response?.data?.error || `Failed to log ${isPharmacy ? 'dispense' : 'administration'}.`);
