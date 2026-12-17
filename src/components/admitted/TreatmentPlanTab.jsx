@@ -932,6 +932,12 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                 </div>
                               </div>
                               <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-base-content/70">
+                                {(med.form || med.dosageForm || med.medicationType) && (
+                                  <span>
+                                    <strong className="text-base-content/90">Form:</strong>{' '}
+                                    {med.form || med.dosageForm || med.medicationType}
+                                  </span>
+                                )}
                                 <span>
                                   <strong className="text-base-content/90">Dose:</strong> {med.dosage || med.dosageAmount}{' '}
                                 </span>
