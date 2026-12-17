@@ -9,6 +9,7 @@ const createEmptyMedication = (id) => ({
   medicationType: 'tablet',
   drugName: '',
   inventoryId: '',
+  form: '',
   dosageAmount: '',
   dosageUnit: 'tablet',
   frequency: 'b.d',
@@ -166,6 +167,7 @@ const PostOperativeOrdersModal = ({
     updateMedication(medicationId, {
       drugName: item.name || '',
       inventoryId: String(item._id || item.id),
+      form: item.form || '',
     })
     setOpenSearchId(null)
   }
@@ -198,6 +200,7 @@ const PostOperativeOrdersModal = ({
         medications: medications.map((medication) => ({
           medicationType: medication.medicationType,
           drugName: medication.drugName.trim(),
+          ...(medication.form ? { form: medication.form } : {}),
           ...(medication.inventoryId ? { inventoryId: medication.inventoryId } : {}),
           dosage: `${medication.dosageAmount} ${medication.dosageUnit.trim()}`,
           dosageAmount: Number(medication.dosageAmount),
@@ -298,6 +301,7 @@ const PostOperativeOrdersModal = ({
                           updateMedication(medication.id, {
                             drugName: event.target.value,
                             inventoryId: '',
+                            form: '',
                           })
                           setOpenSearchId(medication.id)
                         }}

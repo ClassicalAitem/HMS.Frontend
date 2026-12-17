@@ -78,6 +78,7 @@ const PrescriptionModal = ({
   const [loading, setLoading] = useState(false)
   const [drugName, setDrugName] = useState('')
   const [inventoryId, setInventoryId] = useState('')
+  const [dosageForm, setDosageForm] = useState('')
   const [inventories, setInventories] = useState([])
   const [existingPrescriptions, setExistingPrescriptions] = useState([])
   const [loadingExisting, setLoadingExisting] = useState(false)
@@ -93,6 +94,7 @@ const PrescriptionModal = ({
   const selectInventoryItem = (item) => {
     setDrugName(item.name || '')
     setInventoryId(String(item._id || item.id))
+    setDosageForm(item.form || '')
     setDrugSearchOpen(false)
   }
 
@@ -147,6 +149,7 @@ const PrescriptionModal = ({
     if (!isOpen) {
       setDrugName('')
       setInventoryId('')
+      setDosageForm('')
       setDrugSearchOpen(false)
       setMedicationType('tablet')
       setDosageAmount('')
@@ -186,6 +189,7 @@ const PrescriptionModal = ({
             medicationType,
             drugName,
             ...(inventoryId ? { inventoryId } : {}),
+            ...(dosageForm ? { form: dosageForm } : {}),
             dosage: `${dosageAmount} ${dosageUnit}`,
             dosageAmount: Number(dosageAmount),
             dosageUnit,
@@ -232,6 +236,7 @@ const PrescriptionModal = ({
                 onChange={(e) => {
                   setDrugName(e.target.value)
                   setInventoryId('')
+                  setDosageForm('')
                   setDrugSearchOpen(true)
                 }}
                 className={`input input-bordered w-full input-sm ${inventoryId ? 'pr-20' : ''}`}
@@ -246,6 +251,7 @@ const PrescriptionModal = ({
                   onClick={() => {
                     setDrugName('')
                     setInventoryId('')
+                    setDosageForm('')
                     setDrugSearchOpen(true)
                   }}
                   aria-label="Clear selected inventory item"
