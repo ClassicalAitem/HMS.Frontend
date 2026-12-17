@@ -39,6 +39,7 @@ const SHORTCUT_GROUPS = [
       { keys: ['Alt', '6'], desc: 'Switch to Oxygen & Therapies' },
       { keys: ['Alt', '7'], desc: 'Switch to Neonatal Care (SCBU), when available' },
       { keys: ['Alt', '8'], desc: 'Switch to Surgeries (Antenatal admissions; Nurse)' },
+      { keys: ['Alt', '9'], desc: 'Switch to Baby Delivery (Antenatal admissions; Nurse)' },
     ],
   },
   {

@@ -232,6 +232,29 @@ export const updateAdmissionSurgeryReport = async (admissionId, reportId, payloa
   }
 }
 
+export const getPendingBabyProfiles = async (patientId) => {
+  try {
+    const response = await apiClient.get(`/admission/pending-babies/${patientId}`)
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: getPendingBabyProfiles error', err)
+    throw err
+  }
+}
+
+export const linkBabyToDependant = async (patientId, reportId, babyId, dependantId) => {
+  try {
+    const response = await apiClient.post(
+      `/admission/pending-babies/${patientId}/${reportId}/${babyId}/link`,
+      { dependantId }
+    )
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: linkBabyToDependant error', err)
+    throw err
+  }
+}
+
 export const getNurseReports = async (admissionId) => {
   try {
     const response = await apiClient.get(`/admission/${admissionId}/reports`)
@@ -283,6 +306,8 @@ export default {
   getAdmissionSurgeryReports,
   createAdmissionSurgeryReport,
   updateAdmissionSurgeryReport,
+  getPendingBabyProfiles,
+  linkBabyToDependant,
   getNurseReports,
   getAdmissionSummaryData,
   scheduleMedicationDoses,

@@ -269,12 +269,13 @@ const GlobalShortcutManager = () => {
       }
 
       // =========================================================================
-      // 7. Alt + 1..8 (Switch Admission Clinical Tabs / On-page Tabs)
+      // 7. Alt + 1..9 (Switch Admission Clinical Tabs / On-page Tabs)
       // =========================================================================
       const isAltDigit = e.altKey && !isCtrlOrCmd && (
-        ['1', '2', '3', '4', '5', '6', '7', '8'].includes(key) ||
+        ['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(key) ||
         ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8',
-         'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7', 'Numpad8'].includes(code)
+         'Digit9', 'Numpad1', 'Numpad2', 'Numpad3', 'Numpad4', 'Numpad5', 'Numpad6', 'Numpad7', 'Numpad8',
+         'Numpad9'].includes(code)
       );
       if (isAltDigit) {
         e.preventDefault();
@@ -282,7 +283,7 @@ const GlobalShortcutManager = () => {
         if (!tabIndex || isNaN(tabIndex)) {
           tabIndex = parseInt(code.replace(/\D/g, ''), 10);
         }
-        if (!tabIndex || tabIndex < 1 || tabIndex > 8) return;
+        if (!tabIndex || tabIndex < 1 || tabIndex > 9) return;
 
         // A. If on Admission / Inpatient Clinical Record page (Doctor, Nurse, Pharmacist)
         const isAdmissionPage = 
@@ -293,7 +294,7 @@ const GlobalShortcutManager = () => {
           window.dispatchEvent(new CustomEvent('switch-admission-tab', { detail: { tabNum: tabIndex } }));
           const pharmacistTabs = ['Treatment Plan', 'Prescriptions', 'Blood Transfusion', 'IV Fluid'];
           const clinicalTabs = ['Vitals Chart', 'Ward Rounds', 'Treatment Plan', 'Blood Transfusion', 'IV Fluid', 'Oxygen & Therapies', 'Neonatal Care (SCBU)'];
-          const nurseTabs = [...clinicalTabs, 'Surgeries (Antenatal)'];
+          const nurseTabs = [...clinicalTabs, 'Surgeries (Antenatal)', 'Baby Delivery'];
           const tabLabels = location.pathname.includes('/pharmacist/admissions')
             ? pharmacistTabs
             : location.pathname.includes('/nurse')
