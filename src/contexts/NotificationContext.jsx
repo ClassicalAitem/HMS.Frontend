@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { useSelector } from 'react-redux';
+import { useLocation } from 'react-router-dom';
 import { connectSocket, disconnectSocket, getSocket } from '@/services/socket';
 import { getQueueCount } from '@/services/api/notificationAPI';
 import { getPatients } from '@/services/api/patientsAPI';
@@ -12,12 +13,14 @@ const NotificationContext = createContext(null);
 
 export const NotificationProvider = ({ children }) => {
   const { isAuthenticated, user } = useSelector((state) => state.auth);
+  const location = useLocation();
   const [incomingCount, setIncomingCount] = useState(0);
   const [labReadyCount, setLabReadyCount] = useState(0);
   const [lastUpdate, setLastUpdate] = useState(Date.now());
   const [incomingUpdate, setIncomingUpdate] = useState(0);
   const [labReadyUpdate, setLabReadyUpdate] = useState(0);
   const roleRef = useRef(null);
+  const pathnameRef = useRef(location.pathname);
   const lastLabRefreshRef = useRef(0);
   const queueDebounceRef = useRef(null);
 
@@ -30,6 +33,14 @@ export const NotificationProvider = ({ children }) => {
   }, []);
 
   const refreshLabReadyCount = useCallback(async (force = false) => {
+    const normalizedRole = String(roleRef.current || '').toLowerCase().trim().replace(/[_ ]/g, '-');
+    if (
+      normalizedRole === 'nurse' &&
+      pathnameRef.current.startsWith('/dashboard/nurse/admitted')
+    ) {
+      return;
+    }
+
     const nowTime = Date.now();
     // Throttle: avoid hitting database for full 100-item arrays if fetched within last 3 minutes
     if (!force && nowTime - lastLabRefreshRef.current < 180000) {
@@ -75,6 +86,18 @@ export const NotificationProvider = ({ children }) => {
       console.error('Failed to refresh lab results count:', error);
     }
   }, []);
+
+  useEffect(() => {
+    pathnameRef.current = location.pathname;
+    const role = String(user?.role || user?.accountType || '').toLowerCase().trim().replace(/[_ ]/g, '-');
+    if (
+      isAuthenticated &&
+      ['doctor', 'medical-director', 'nurse'].includes(role) &&
+      !(role === 'nurse' && location.pathname.startsWith('/dashboard/nurse/admitted'))
+    ) {
+      refreshLabReadyCount();
+    }
+  }, [isAuthenticated, user, location.pathname, refreshLabReadyCount]);
 
   useEffect(() => {
     const role = user?.role || user?.accountType;

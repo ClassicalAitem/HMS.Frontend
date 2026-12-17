@@ -28,10 +28,17 @@ import {
   dispenseTreatmentConsumables,
   returnTreatmentConsumables,
 } from '@/services/api/dispensesAPI';
-import { getInventories } from '@/services/api/inventoryAPI';
+import {
+  createInventory,
+  getInventories,
+  reduceInventory,
+  restockInventory,
+} from '@/services/api/inventoryAPI';
 import { getBillingsByAdmissionId } from '@/services/api/billingAPI';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
 import ConfirmationModal from '@/components/modals/ConfirmationModal';
+import { ALL_FORMS, InventoryFormModal } from '@/components/modals/InventoryFormModal';
+import MedicationStockAdjustmentModal from './MedicationStockAdjustmentModal';
 import ScheduleMedicationModal from './ScheduleMedicationModal';
 
 const TIME_SLOTS = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Night', 'Overnight'];
@@ -97,6 +104,64 @@ const getTreatmentMedications = (prescription) =>
   (prescription?.medications || [])
     .map((medication, index) => ({ medication, index }));
 
+const getInventoryRecords = (response) => {
+  const records = response?.data?.data ?? response?.data ?? response ?? [];
+  return Array.isArray(records) ? records : [];
+};
+
+const getMedicationInventoryCandidates = (medication, inventoryRecords) => {
+  const inventoryId = getId(medication?.inventoryId);
+  if (inventoryId) {
+    const linkedRecord = inventoryRecords.find((item) => getId(item) === inventoryId);
+    if (linkedRecord) return [linkedRecord];
+  }
+
+  const medicationName = String(medication?.drugName || '').trim().toLowerCase();
+  if (!medicationName) return [];
+
+  let candidates = inventoryRecords.filter(
+    (item) => String(item?.name || item?.itemName || '').trim().toLowerCase() === medicationName
+  );
+  const medicationForm = String(medication?.form || medication?.dosageForm || '').trim().toLowerCase();
+  if (medicationForm) {
+    const formMatches = candidates.filter(
+      (item) => String(item?.form || '').trim().toLowerCase() === medicationForm
+    );
+    if (formMatches.length) candidates = formMatches;
+  }
+  const medicationStrength = String(medication?.strength || '').trim().toLowerCase();
+  if (medicationStrength) {
+    const strengthMatches = candidates.filter(
+      (item) => String(item?.strength || '').trim().toLowerCase() === medicationStrength
+    );
+    if (strengthMatches.length) candidates = strengthMatches;
+  }
+  return candidates;
+};
+
+const getInventoryFormForMedication = (medication) => {
+  const form = String(
+    medication?.form || medication?.dosageForm || medication?.medicationType || ''
+  ).trim().toLowerCase();
+  const matchingForm = ALL_FORMS.find((option) => option.toLowerCase() === form);
+  if (matchingForm) return matchingForm;
+
+  const commonForms = {
+    tablet: 'Tablet',
+    capsule: 'Capsule',
+    syrup: 'Syrup',
+    injection: 'Injection',
+    infusion: 'Infusion',
+    cream: 'Cream',
+    ointment: 'Ointment',
+    drops: 'Drops',
+    suspension: 'Suspension',
+    solution: 'Solution',
+    gutt: 'Gutt',
+  };
+  return commonForms[form] || '';
+};
+
 const getDose = (medication) => {
   const dose = medication.dosageAmount || medication.dosage || medication.dose;
   const parsed = Number.parseFloat(String(dose || ''));
@@ -142,6 +207,13 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
   const [isStatOrder, setIsStatOrder] = useState(false);
   const [inventoryList, setInventoryList] = useState([]);
   const [loadingInventory, setLoadingInventory] = useState(false);
+  const [medicationInventory, setMedicationInventory] = useState([]);
+  const [loadingMedicationInventory, setLoadingMedicationInventory] = useState(false);
+  const [medicationInventoryLoadError, setMedicationInventoryLoadError] = useState(false);
+  const [stockAdjustmentItem, setStockAdjustmentItem] = useState(null);
+  const [inventoryBatchSelection, setInventoryBatchSelection] = useState(null);
+  const [creatingInventoryForMedication, setCreatingInventoryForMedication] = useState(null);
+  const [savingStockAdjustment, setSavingStockAdjustment] = useState(false);
   const [submittingConsumables, setSubmittingConsumables] = useState(false);
   const [issuingMedicationBatch, setIssuingMedicationBatch] = useState(false);
   const [returningMedicationBatch, setReturningMedicationBatch] = useState(false);
@@ -278,7 +350,11 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
       const [adminRecords, dispenseRecords, consumableRecords, billsRes, admissionRes] = await Promise.all([
         getMedicationAdministrations(admissionId).catch(() => []),
         getMedicationDispenseSlots(admissionId).catch(() => []),
-        getTreatmentConsumables(admissionId).catch(() => []),
+        getTreatmentConsumables(admissionId).catch((error) => {
+          console.error('Failed to load treatment consumable history:', error);
+          toast.error(error?.response?.data?.message || 'Failed to load consumable order history.');
+          return [];
+        }),
         getBillingsByAdmissionId(admissionId).catch(() => []),
         api.get(`/admission/${admissionId}`).catch(() => null),
       ]);
@@ -387,7 +463,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
     try {
       setLoadingInventory(true);
       const res = await getInventories();
-      const items = res?.data?.data || res?.data || res || [];
+      const items = getInventoryRecords(res);
       setInventoryList(Array.isArray(items) ? items : []);
     } catch (err) {
       console.error('Failed to load inventory for consumables:', err);
@@ -398,10 +474,134 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
   };
 
   useEffect(() => {
-    if (showConsumablesModal && inventoryList.length === 0) {
+    if (!isPharmacy) return undefined;
+
+    let isMounted = true;
+    setLoadingMedicationInventory(true);
+    setMedicationInventoryLoadError(false);
+    getInventories()
+      .then((response) => {
+        const records = getInventoryRecords(response);
+        if (!isMounted) return;
+        setMedicationInventory(records);
+        setInventoryList((current) => current.length ? current : records);
+      })
+      .catch((error) => {
+        console.error('Failed to load medication stock availability:', error);
+        if (isMounted) {
+          setMedicationInventoryLoadError(true);
+          toast.error('Failed to load medication stock availability.');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setLoadingMedicationInventory(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isPharmacy]);
+
+  useEffect(() => {
+    if (
+      showConsumablesModal &&
+      inventoryList.length === 0 &&
+      !(isPharmacy && loadingMedicationInventory)
+    ) {
       loadConsumablesInventory();
     }
-  }, [showConsumablesModal]);
+  }, [showConsumablesModal, inventoryList.length, isPharmacy, loadingMedicationInventory]);
+
+  const handleOpenMedicationStock = (medication, candidates) => {
+    if (candidates.length === 0) {
+      setCreatingInventoryForMedication(medication);
+    } else if (candidates.length === 1) {
+      setStockAdjustmentItem(candidates[0]);
+    } else {
+      setInventoryBatchSelection({ medication, candidates });
+    }
+  };
+
+  const handleStockAdjustment = async ({ mode, quantity, reason }) => {
+    const inventoryId = getId(stockAdjustmentItem);
+    if (!inventoryId) {
+      toast.error('This inventory item is missing its ID. Refresh and try again.');
+      return;
+    }
+
+    setSavingStockAdjustment(true);
+    try {
+      const currentStock = Number(stockAdjustmentItem.stock) || 0;
+      const response = mode === 'restock'
+        ? await restockInventory(inventoryId, { quantity })
+        : await reduceInventory(inventoryId, {
+          quantity,
+          reason,
+          currentStock,
+          packSize: Number(stockAdjustmentItem.packSize) || 1,
+        });
+      const result = response?.data?.data ?? response?.data ?? response;
+      const nextStock = Number.isFinite(Number(result?.stock))
+        ? Number(result.stock)
+        : mode === 'restock'
+          ? currentStock + quantity
+          : currentStock - quantity;
+      const updatedItem = {
+        ...stockAdjustmentItem,
+        ...(result && typeof result === 'object' ? result : {}),
+        stock: nextStock,
+        status: nextStock === 0
+          ? 'out_of_stock'
+          : nextStock <= (Number(stockAdjustmentItem.reorderLevel) || 0)
+            ? 'low_stock'
+            : 'in_stock',
+      };
+      setMedicationInventory((current) =>
+        current.map((item) => getId(item) === inventoryId ? updatedItem : item)
+      );
+      setInventoryList((current) =>
+        current.map((item) => getId(item) === inventoryId ? updatedItem : item)
+      );
+      setStockAdjustmentItem(null);
+      toast.success(mode === 'restock' ? 'Medication stock updated.' : 'Medication stock reduced.');
+    } catch (error) {
+      console.error('Failed to update medication stock:', error);
+      toast.error(
+        error?.response?.data?.message ||
+          error?.response?.data?.error ||
+          'Failed to update medication stock.'
+      );
+    } finally {
+      setSavingStockAdjustment(false);
+    }
+  };
+
+  const handleCreateMedicationInventory = async (payload) => {
+    try {
+      const response = await createInventory(payload);
+      let records = getInventoryRecords(response);
+      const createdRecord = response?.data?.data ?? response?.data ?? response;
+      const item = createdRecord?.inventory ?? createdRecord;
+
+      if (!getId(item)) {
+        records = getInventoryRecords(await getInventories());
+      } else {
+        records = [...medicationInventory.filter((record) => getId(record) !== getId(item)), item];
+      }
+
+      setMedicationInventory(records);
+      setInventoryList(records);
+      setCreatingInventoryForMedication(null);
+      toast.success('Medication added to inventory.');
+    } catch (error) {
+      console.error('Failed to add medication to inventory:', error);
+      toast.error(
+        error?.response?.data?.message ||
+          error?.response?.data?.error ||
+          'Failed to add medication to inventory.'
+      );
+    }
+  };
 
   const filteredInventory = useMemo(() => {
     const q = consumableSearch.trim().toLowerCase();
@@ -754,6 +954,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
   }
 
   const pendingConsumableOrders = treatmentConsumables.filter((order) => !order.isDispensed);
+  const dispensedConsumableOrders = treatmentConsumables.filter((order) => order.isDispensed);
   const selectedPendingConsumableOrders = pendingConsumableOrders.filter((order) =>
     selectedConsumableOrderIds.includes(getId(order))
   );
@@ -909,6 +1110,25 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                   <div className="collapse-content p-0 m-0 divide-y divide-base-200">
                     {getTreatmentMedications(prescription).map(({ medication: med, index: mIdx }) => {
                       const medicationId = getId(med);
+                      const stockCandidates = isPharmacy
+                        ? getMedicationInventoryCandidates(med, medicationInventory)
+                        : [];
+                      const stockVariants = new Set(
+                        stockCandidates.map((item) =>
+                          `${String(item.form || '').trim().toLowerCase()}|${String(item.strength || '').trim().toLowerCase()}`
+                        )
+                      );
+                      const hasAmbiguousStockMatch =
+                        !getId(med.inventoryId) && stockVariants.size > 1;
+                      const totalMedicationStock = stockCandidates.reduce(
+                        (total, item) => total + (Number(item.stock) || 0),
+                        0
+                      );
+                      const totalReorderLevel = stockCandidates.reduce(
+                        (total, item) => total + (Number(item.reorderLevel) || 0),
+                        0
+                      );
+                      const medicationStockUnit = stockCandidates[0]?.unit || 'units';
                       const totalDays = parseDurationDays(med.duration);
                       const startDate = prescription.createdAt || new Date();
 
@@ -939,7 +1159,54 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                <h4 className="font-bold text-base-content text-lg">{med.drugName}</h4>
+                                <div className="group flex min-w-0 flex-wrap items-center gap-2">
+                                  <h4 className="font-bold text-base-content text-lg">{med.drugName}</h4>
+                                  {isPharmacy && (
+                                    <>
+                                      <span
+                                        className={`badge badge-sm font-semibold ${
+                                          loadingMedicationInventory || medicationInventoryLoadError
+                                            ? 'badge-ghost'
+                                              : hasAmbiguousStockMatch
+                                                ? 'badge-warning badge-outline'
+                                                : stockCandidates.length === 0 || totalMedicationStock <= 0
+                                              ? 'badge-error badge-outline'
+                                              : totalMedicationStock <= totalReorderLevel
+                                                ? 'badge-warning badge-outline'
+                                                : 'badge-success badge-outline'
+                                        }`}
+                                      >
+                                        {loadingMedicationInventory
+                                          ? 'Checking stock...'
+                                          : medicationInventoryLoadError
+                                            ? 'Stock data unavailable'
+                                            : stockCandidates.length === 0
+                                            ? 'Not in inventory'
+                                            : hasAmbiguousStockMatch
+                                              ? 'Select stock record'
+                                            : totalMedicationStock <= 0
+                                              ? 'Out of stock'
+                                              : totalMedicationStock <= totalReorderLevel
+                                                  ? `Low stock · ${totalMedicationStock} ${medicationStockUnit}`
+                                                  : `In stock · ${totalMedicationStock} ${medicationStockUnit}`}
+                                      </span>
+                                      {!loadingMedicationInventory && !medicationInventoryLoadError && (
+                                        <button
+                                          type="button"
+                                          title={
+                                            stockCandidates.length === 0
+                                              ? 'Add this medication to inventory'
+                                              : 'Update this medication’s stock'
+                                          }
+                                          onClick={() => handleOpenMedicationStock(med, stockCandidates)}
+                                          className="btn btn-xs btn-outline btn-primary rounded-lg md:opacity-0 md:transition-opacity md:group-hover:opacity-100 focus:opacity-100"
+                                        >
+                                          {stockCandidates.length === 0 ? 'Add to inventory' : 'Update stock'}
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
                                 <div className="flex items-center gap-2 flex-wrap">
                                   {!isPharmacy && (
                                     <button
@@ -1430,12 +1697,12 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
           </div>
 
           {/* Consumables Orders List */}
-          {treatmentConsumables.length === 0 ? (
+          {pendingConsumableOrders.length === 0 ? (
             <div className="bg-base-100 rounded-xl border border-dashed border-base-300 p-8 text-center space-y-2">
               <FaBoxOpen className="w-8 h-8 text-base-300 mx-auto" />
-              <p className="text-sm font-medium text-base-content/70">No Consumables Ordered Yet</p>
+              <p className="text-sm font-medium text-base-content/70">No Pending Consumable Orders</p>
               <p className="text-xs text-base-content/50 max-w-sm mx-auto">
-                Nurses can order syringes, needles, cannula, cotton wool, giving sets, and other consumables needed for treatment.
+                New nurse orders awaiting pharmacist issue will appear here.
               </p>
               {!isPharmacy && (
                 <button
@@ -1449,9 +1716,8 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
             </div>
           ) : (
             <div className="space-y-3">
-              {treatmentConsumables.map((order, orderIdx) => {
+              {pendingConsumableOrders.map((order, orderIdx) => {
                 const orderId = getId(order) || `tc-${orderIdx}`;
-                const isDispensed = !!order.isDispensed;
                 const isStat = Boolean(order.isStat || String(order.priority || '').toLowerCase() === 'stat');
 
                 const consumableStatus = getConsumablePaymentStatus(order);
@@ -1460,7 +1726,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                   <div
                     key={orderId}
                     className={`bg-base-100 rounded-xl border overflow-hidden shadow-xs hover:border-primary/30 transition-all ${
-                      isStat && !isDispensed ? 'border-error/50' : 'border-base-200'
+                      isStat ? 'border-error/50' : 'border-base-200'
                     }`}
                   >
                     {/* Order Header */}
@@ -1488,7 +1754,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                             Rx: {order.prescriptionName}
                           </span>
                         )}
-                        {isPharmacy && !isDispensed && (
+                        {isPharmacy && (
                           <label className="flex items-center gap-1.5 text-xs font-medium text-primary cursor-pointer">
                             <input
                               type="checkbox"
@@ -1515,15 +1781,9 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                           hasHmo={consumableStatus.hasHmo}
                           isPaid={consumableStatus.isPaid}
                         />
-                        {isDispensed ? (
-                          <span className="badge badge-success text-white text-xs font-bold gap-1 shadow-xs">
-                            <FaCheckCircle className="w-3 h-3" /> Issued to {order.dispensedToNurseName || 'Nurse'}
-                          </span>
-                        ) : (
-                          <span className="badge badge-warning text-xs font-bold gap-1 shadow-xs">
-                            <FaClock className="w-3 h-3" /> Pending Dispense
-                          </span>
-                        )}
+                        <span className="badge badge-warning text-xs font-bold gap-1 shadow-xs">
+                          <FaClock className="w-3 h-3" /> Pending Dispense
+                        </span>
                         {order.isBilled && (
                           <span className="badge badge-info text-white text-xs font-bold shadow-xs">
                             Billed
@@ -1546,38 +1806,9 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                             <span className="badge badge-neutral badge-sm font-bold shrink-0">
                               Qty: {item.quantity}
                             </span>
-                            {isDispensed && Number(item.quantityReturned) > 0 && (
-                              <span className="badge badge-warning badge-sm">
-                                Returned: {item.quantityReturned}
-                              </span>
-                            )}
                           </div>
                         ))}
                       </div>
-
-                      {isDispensed && (
-                        <div className="flex flex-wrap gap-2 text-xs text-base-content/70">
-                          <span>Issued by {order.dispensedByName || 'Pharmacist'}</span>
-                          {(order.items || []).some((item) => Number(item.quantityReturned) > 0) && (
-                            <span>
-                              Returned: {(order.items || []).reduce(
-                                (sum, item) => sum + (Number(item.quantityReturned) || 0), 0
-                              )}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {order.returns?.length > 0 && (
-                        <div className="space-y-1 rounded-lg bg-warning/5 border border-warning/20 p-2.5">
-                          {order.returns.map((returnEvent) => (
-                            <p key={getId(returnEvent)} className="text-[11px] text-base-content/70">
-                              Returned by {returnEvent.returnedByNurseName} · received by {returnEvent.receivedByPharmacistName}
-                              {' · '}{(returnEvent.items || []).map((item) => `${item.quantity} × ${item.itemName}`).join(', ')}
-                            </p>
-                          ))}
-                        </div>
-                      )}
 
                       {order.notes && (
                         <p className="text-xs text-base-content/70 bg-base-200/40 p-2 rounded-lg italic">
@@ -1587,10 +1818,92 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                     </div>
 
                     {/* Pharmacist Action Bar */}
-                    {isPharmacy && isDispensed && (order.items || []).some((item) => getConsumableReturnableQuantity(item) > 0) && (
-                      <div className="p-3 px-4 bg-primary/5 border-t border-base-200 flex items-center justify-between gap-3">
-                        <span className="text-xs font-medium text-base-content/70">
-                          Unused quantities can be returned to pharmacy
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <section className="space-y-3 rounded-xl border border-base-200 bg-base-100 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-bold text-base-content">Dispensed Consumables History</h4>
+                <p className="text-xs text-base-content/60">
+                  Orders issued by pharmacy to nurses for this admission.
+                </p>
+              </div>
+              <span className="badge badge-success badge-outline">
+                {dispensedConsumableOrders.length} issued
+              </span>
+            </div>
+
+            {dispensedConsumableOrders.length === 0 ? (
+              <p className="rounded-lg bg-base-200/50 p-4 text-center text-sm text-base-content/60">
+                No consumable orders have been dispensed yet.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {dispensedConsumableOrders.map((order) => (
+                  <article
+                    key={getId(order)}
+                    className="rounded-xl border border-success/20 bg-success/5 p-4"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-base-content">
+                          Ordered by {order.orderedByName || 'Nurse'}
+                        </p>
+                        <p className="text-xs text-base-content/60">
+                          Ordered: {order.orderedAt || order.createdAt
+                            ? new Date(order.orderedAt || order.createdAt).toLocaleString()
+                            : 'Time unavailable'}
+                        </p>
+                      </div>
+                      <div className="text-xs text-base-content/70 sm:text-right">
+                        <p className="font-semibold text-success">
+                          Issued to {order.dispensedToNurseName || 'Nurse'}
+                        </p>
+                        <p>
+                          By {order.dispensedByName || 'Pharmacist'} ·{' '}
+                          {order.dispensedAt
+                            ? new Date(order.dispensedAt).toLocaleString()
+                            : 'Time unavailable'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {(order.items || []).map((item, index) => (
+                        <div
+                          key={item._id || index}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-base-200 bg-base-100 p-3"
+                        >
+                          <span className="text-sm font-medium">{item.itemName}</span>
+                          <span className="badge badge-neutral badge-sm">Issued: {item.quantity}</span>
+                          {Number(item.quantityReturned) > 0 && (
+                            <span className="badge badge-warning badge-sm">
+                              Returned: {item.quantityReturned}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+
+                    {order.returns?.length > 0 && (
+                      <div className="mt-3 space-y-1 rounded-lg border border-warning/20 bg-warning/5 p-3">
+                        {order.returns.map((returnEvent) => (
+                          <p key={getId(returnEvent)} className="text-xs text-base-content/70">
+                            Returned by {returnEvent.returnedByNurseName} · received by {returnEvent.receivedByPharmacistName}
+                            {' · '}{(returnEvent.items || []).map((item) => `${item.quantity} × ${item.itemName}`).join(', ')}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+
+                    {isPharmacy && (order.items || []).some((item) => getConsumableReturnableQuantity(item) > 0) && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-success/20 pt-3">
+                        <span className="text-xs text-base-content/70">
+                          Record unused quantities returned by the receiving nurse.
                         </span>
                         <button
                           type="button"
@@ -1603,11 +1916,11 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                         </button>
                       </div>
                     )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       </div>
 
@@ -2213,6 +2526,72 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
         confirmText="Complete Plan"
         isSubmitting={Boolean(updatingPrescriptionId && pendingCompletionPrescriptionId)}
       />
+      {inventoryBatchSelection && (
+        <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg space-y-3 rounded-2xl bg-base-100 p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-base-content">Choose an inventory batch</h3>
+                <p className="text-sm text-base-content/60">
+                  Multiple inventory records match {inventoryBatchSelection.medication?.drugName}. Check the form and strength, then select the correct record.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setInventoryBatchSelection(null)}
+              >
+                Close
+              </button>
+            </div>
+            <div className="max-h-72 space-y-2 overflow-y-auto">
+              {inventoryBatchSelection.candidates.map((item) => (
+                <button
+                  type="button"
+                  key={getId(item)}
+                  onClick={() => {
+                    setInventoryBatchSelection(null);
+                    setStockAdjustmentItem(item);
+                  }}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-base-300 p-3 text-left hover:border-primary hover:bg-primary/5"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{item.name}</span>
+                    <span className="block text-xs text-base-content/60">
+                      {[item.form, item.strength, item.batchNumber && `Batch ${item.batchNumber}`]
+                        .filter(Boolean)
+                        .join(' · ') || 'Inventory record'}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-sm font-bold">
+                    {Number(item.stock) || 0} {item.unit || 'units'}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {stockAdjustmentItem && (
+        <MedicationStockAdjustmentModal
+          inventoryItem={stockAdjustmentItem}
+          onClose={() => setStockAdjustmentItem(null)}
+          onSubmit={handleStockAdjustment}
+          isSaving={savingStockAdjustment}
+        />
+      )}
+      {creatingInventoryForMedication && (
+        <InventoryFormModal
+          title={`Add ${creatingInventoryForMedication.drugName} to Inventory`}
+          item={{
+            name: creatingInventoryForMedication.drugName,
+            form: getInventoryFormForMedication(creatingInventoryForMedication),
+            strength: creatingInventoryForMedication.strength || '',
+          }}
+          onClose={() => setCreatingInventoryForMedication(null)}
+          onSubmit={handleCreateMedicationInventory}
+        />
+      )}
     </div>
   );
 };

@@ -159,14 +159,19 @@ const CashierAdmissionDetails = () => {
         }
         const findCharge = (name, chargeId) => {
           if (chargeId) {
-            const matchingCharge = serviceCharges.find(charge => String(charge.id || charge._id) === String(chargeId));
-            if (matchingCharge) return matchingCharge;
+            return serviceCharges.find(
+              charge =>
+                String(charge.id || charge._id) === String(chargeId) &&
+                String(charge.status || 'active').toLowerCase() === 'active'
+            ) || null;
           }
           const normalizedName = String(name || '').trim().toLowerCase();
           if (!normalizedName) return null;
           return serviceCharges.find(charge => {
             const chargeName = String(charge.service || charge.name || '').trim().toLowerCase();
-            return chargeName && (chargeName === normalizedName || chargeName.includes(normalizedName) || normalizedName.includes(chargeName));
+            return String(charge.status || 'active').toLowerCase() === 'active' &&
+              chargeName &&
+              (chargeName === normalizedName || chargeName.includes(normalizedName) || normalizedName.includes(chargeName));
           });
         };
 
@@ -182,24 +187,34 @@ const CashierAdmissionDetails = () => {
           })
           .forEach(l => {
             const tests = Array.isArray(l.tests) && l.tests.length > 0 ? l.tests : [{ name: l.testName || l.type || 'Investigation' }];
+            const isRadiology = /radiology|scan|sonography/i.test(String(l.type || ''));
             tests.forEach(test => {
               const testName = typeof test === 'string' ? test : test?.name || test?.code || l.type || 'Investigation';
-              const charge = findCharge(testName, test?.serviceChargeId || l.serviceChargeId);
-              const configuredPrice = test?.price ?? l.price ?? charge?.amount ?? charge?.price;
+              const serviceChargeId = test?.serviceChargeId || l.serviceChargeId;
+              const charge = test?.isCustom && !serviceChargeId
+                ? null
+                : findCharge(testName, serviceChargeId);
+              const configuredPrice = charge
+                ? (charge.isBillable === false ? 0 : charge.amount ?? charge.price)
+                : serviceChargeId
+                  ? undefined
+                  : test?.isCustom
+                    ? test?.price ?? l.price
+                    : undefined;
               const hasConfiguredPrice = configuredPrice !== undefined && configuredPrice !== null &&
                 !(typeof configuredPrice === 'string' && !configuredPrice.trim()) &&
                 Number.isFinite(Number(configuredPrice));
               const price = hasConfiguredPrice ? Number(configuredPrice) : 0;
               unbilledLabs.push({
-                code: 'LAB',
-                description: `${testName} (Lab Test)`,
+                code: isRadiology ? 'RAD' : 'LAB',
+                description: `${testName} (${isRadiology ? 'Scan' : 'Lab Test'})`,
                 quantity: 1,
                 unitPrice: price,
                 price,
                 total: price,
                 isBilled: false,
-                category: 'Investigation',
-                serviceChargeId: test?.serviceChargeId || l.serviceChargeId || charge?.id || charge?._id || null,
+                category: isRadiology ? 'Radiology / Scan' : 'Laboratory',
+                serviceChargeId: serviceChargeId || charge?.id || charge?._id || null,
                 investigationId: l._id || l.id,
                 hasConfiguredPrice,
               });

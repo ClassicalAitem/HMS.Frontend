@@ -42,6 +42,48 @@ const unwrapList = (res) => {
   return raw ? [raw] : [];
 };
 
+const resolveInvestigationBillingCharge = (
+  serviceCharges,
+  { name, id, category, explicitPrice, isCustom = false }
+) => {
+  const activeCharges = serviceCharges.filter(
+    (item) => String(item.status || 'active').toLowerCase() === 'active'
+  );
+  if (id) {
+    const charge = activeCharges.find(
+      (item) => String(item.id || item._id) === String(id)
+    );
+    if (!charge) {
+      return { serviceChargeId: id, price: 0, hasConfiguredPrice: false };
+    }
+    const price = charge.isBillable === false ? 0 : Number(charge.amount ?? charge.price);
+    return {
+      serviceChargeId: id,
+      price: Number.isFinite(price) && price >= 0 ? price : 0,
+      hasConfiguredPrice: Number.isFinite(price) && price >= 0,
+    };
+  }
+
+  if (isCustom) {
+    const price = Number(explicitPrice);
+    return {
+      serviceChargeId: null,
+      price: Number.isFinite(price) && price >= 0 ? price : 0,
+      hasConfiguredPrice: Number.isFinite(price) && price >= 0,
+    };
+  }
+
+  const resolved = resolveServiceCharge(activeCharges, { name, category });
+  const price = Number(resolved.charge?.isBillable === false
+    ? 0
+    : resolved.charge?.amount ?? resolved.charge?.price);
+  return {
+    serviceChargeId: resolved.serviceChargeId,
+    price: Number.isFinite(price) && price >= 0 ? price : 0,
+    hasConfiguredPrice: Boolean(resolved.charge) && Number.isFinite(price) && price >= 0,
+  };
+};
+
 const PendingUnbilledItemsCard = ({
   patientId,
   dependantId = null,
@@ -186,14 +228,14 @@ const PendingUnbilledItemsCard = ({
         invList.forEach((inv) => {
           const invId = String(getId(inv));
           const tests = Array.isArray(inv.tests) ? inv.tests : [];
-          const isRadiology = String(inv.type || '').toLowerCase() === 'radiology';
+          const isRadiology = /radiology|scan|sonography/i.test(String(inv.type || ''));
           const code = isRadiology ? 'RAD' : 'LAB';
           const admissionGroupId = getAdmissionGroup(inv);
 
           if (tests.length === 0) {
             const description = inv.type || (isRadiology ? 'Radiology Scan' : 'Lab Test');
             if (consumeBilled(`inv:${invId}:${description.trim().toLowerCase()}`)) return;
-            const resolved = resolveServiceCharge(scList, {
+            const resolved = resolveInvestigationBillingCharge(scList, {
               name: inv.type,
               id: inv.serviceChargeId,
               category: inv.type,
@@ -204,12 +246,13 @@ const PendingUnbilledItemsCard = ({
               parentId: admissionGroupId || invId,
               investigationId: invId,
               ...(admissionGroupId && { admissionId: admissionGroupId }),
-              serviceChargeId: inv.serviceChargeId || resolved.serviceChargeId || null,
+              serviceChargeId: resolved.serviceChargeId || null,
               code: admissionGroupId ? 'ADMISSION' : code,
               category: admissionGroupId ? 'Admission' : isRadiology ? 'Radiology / Scan' : 'Laboratory',
               description,
               quantity: 1,
-              price: Number(resolved.price || 0),
+              price: resolved.price,
+              hasConfiguredServiceChargePrice: resolved.hasConfiguredPrice,
               orderedBy: inv.doctorName || 'Doctor',
             });
           } else {
@@ -218,11 +261,12 @@ const PendingUnbilledItemsCard = ({
               const description = testName || (isRadiology ? 'Radiology Scan' : 'Lab Test');
               if (consumeBilled(`inv:${invId}:${description.trim().toLowerCase()}`)) return;
               const isCustom = test?.isCustom === true;
-              const resolved = resolveServiceCharge(scList, {
+              const serviceChargeId = test?.serviceChargeId || inv.serviceChargeId;
+              const resolved = resolveInvestigationBillingCharge(scList, {
                 name: testName,
-                id: test?.serviceChargeId || inv.serviceChargeId,
+                id: serviceChargeId,
                 category: inv.type,
-                price: test?.price,
+                explicitPrice: test?.price,
                 isCustom,
               });
               pending.push({
@@ -231,12 +275,13 @@ const PendingUnbilledItemsCard = ({
                 parentId: admissionGroupId || invId,
                 investigationId: invId,
                 ...(admissionGroupId && { admissionId: admissionGroupId }),
-                serviceChargeId: test?.serviceChargeId || inv.serviceChargeId || resolved.serviceChargeId || null,
+                serviceChargeId: resolved.serviceChargeId || null,
                 code: admissionGroupId ? 'ADMISSION' : code,
                 category: admissionGroupId ? 'Admission' : isRadiology ? 'Radiology / Scan' : 'Laboratory',
                 description,
                 quantity: 1,
-                price: Number(resolved.price || 0),
+                price: resolved.price,
+                hasConfiguredServiceChargePrice: resolved.hasConfiguredPrice,
                 orderedBy: inv.doctorName || 'Doctor',
               });
             });
@@ -346,6 +391,7 @@ const PendingUnbilledItemsCard = ({
               availability,
               isUnavailable,
               isPharmacistVerified,
+              hasPharmacistConfirmedPrice: hasVerifiedValues || isUnavailable,
               orderedBy: p.doctorName || 'Doctor',
             });
           });
@@ -503,7 +549,11 @@ const PendingUnbilledItemsCard = ({
 
       const admissionsAwaitingPharmacistReview = new Set(
         pending
-          .filter((item) => item.admissionId && item.prescriptionId && !item.isPharmacistVerified)
+          .filter((item) =>
+            item.admissionId &&
+            item.prescriptionId &&
+            (!item.isPharmacistVerified || !item.hasPharmacistConfirmedPrice)
+          )
           .map((item) => String(item.admissionId))
       );
       const pendingWithAdmissionStatus = pending.map((item) => {
@@ -516,6 +566,9 @@ const PendingUnbilledItemsCard = ({
             !hasPlacementReview(admission)
           ),
           awaitingProcedurePrice: Boolean(item.surgeryId && !item.hasBillableProcedurePrice),
+          awaitingServiceChargePrice: Boolean(
+            item.investigationId && !item.hasConfiguredServiceChargePrice
+          ),
           awaitingPharmacistVerification: Boolean(
             admission &&
             (admission.antenatalId || admission.consultationId) &&
@@ -555,6 +608,7 @@ const PendingUnbilledItemsCard = ({
           .filter((item) =>
             !item.awaitingPlacementReview &&
             !item.awaitingProcedurePrice &&
+              !item.awaitingServiceChargePrice &&
             !item.awaitingPharmacistVerification
           )
           .map((item) => item.key)
@@ -619,6 +673,7 @@ const PendingUnbilledItemsCard = ({
     (item) =>
       !item.awaitingPlacementReview &&
       !item.awaitingProcedurePrice &&
+      !item.awaitingServiceChargePrice &&
       !item.awaitingPharmacistVerification
   );
   const allBillableSelected = billableItems.length > 0 && billableItems.every((item) => selectedKeys.has(item.key));
@@ -637,6 +692,7 @@ const PendingUnbilledItemsCard = ({
     if (
       item?.awaitingPlacementReview ||
       item?.awaitingProcedurePrice ||
+      item?.awaitingServiceChargePrice ||
       item?.awaitingPharmacistVerification
     ) return;
     setSelectedKeys((prev) => {
@@ -652,6 +708,7 @@ const PendingUnbilledItemsCard = ({
       (it) =>
         !it.awaitingPlacementReview &&
         !it.awaitingProcedurePrice &&
+        !it.awaitingServiceChargePrice &&
         !it.awaitingPharmacistVerification &&
         selectedKeys.has(it.key)
     ),
@@ -963,6 +1020,7 @@ const PendingUnbilledItemsCard = ({
                     const checked =
                       !it.awaitingPlacementReview &&
                       !it.awaitingProcedurePrice &&
+                      !it.awaitingServiceChargePrice &&
                       !it.awaitingPharmacistVerification &&
                       selectedKeys.has(it.key);
                     const lineTotal = Number(it.price || 0) * Number(it.quantity || 1);
@@ -980,6 +1038,7 @@ const PendingUnbilledItemsCard = ({
                             disabled={
                               it.awaitingPlacementReview ||
                               it.awaitingProcedurePrice ||
+                              it.awaitingServiceChargePrice ||
                               it.awaitingPharmacistVerification
                             }
                             onChange={() => toggleItem(it.key)}
@@ -1002,6 +1061,11 @@ const PendingUnbilledItemsCard = ({
                           {it.awaitingProcedurePrice && (
                             <span className="badge badge-error badge-xs mt-0.5">
                               Missing billable surgical service charge
+                            </span>
+                          )}
+                          {it.awaitingServiceChargePrice && (
+                            <span className="badge badge-error badge-xs mt-0.5">
+                              Missing or inactive investigation service charge
                             </span>
                           )}
                           {it.awaitingPharmacistVerification && (
