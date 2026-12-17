@@ -4,7 +4,6 @@ import { NurseLayout } from '@/layouts/nurse'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { getAdmissions } from '@/services/api/admissionApi'
 import { getAllWards } from '@/services/api/wardAPI'
-import { getVitals } from '@/services/api/vitalsAPI'
 import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import ConfirmAdmissionModal from '@/pages/nurse/admitted/modal/ConfirmAdmissionModal'
@@ -15,7 +14,7 @@ import MedicationDoseScheduleTab from '@/components/admitted/MedicationDoseSched
 import KolakLoader from '@/components/common/KolakLoader'
 import { isAdmissionPaymentCleared } from '@/utils/admissionBilling'
 import toast from 'react-hot-toast'
-import { FaBed, FaSearch, FaNotesMedical, FaHeartbeat, FaCheckCircle, FaExclamationTriangle, FaCoins, FaClock, FaTh, FaPills } from 'react-icons/fa'
+import { FaBed, FaSearch, FaNotesMedical, FaCheckCircle, FaExclamationTriangle, FaCoins, FaClock, FaTh, FaPills } from 'react-icons/fa'
 
 const normalizeFloor = (floor) => String(floor || 'Main Wing').trim().toLowerCase()
 
@@ -65,11 +64,8 @@ const AdmittedList = () => {
       setLoading(true)
       setError(null)
 
-      const [admissionsRes, vitalsRes, billingsRes, receiptsRes, wardsRes] = await Promise.allSettled([
+      const [admissionsRes, wardsRes] = await Promise.allSettled([
         getAdmissions(),
-        getVitals(),
-        getAllBillings({ skipErrorToast: true }),
-        getAllReceipts({ skipErrorToast: true }),
         getAllWards(),
       ])
 
@@ -93,31 +89,45 @@ const AdmittedList = () => {
       setAvailableWards(wardList)
       setAllAdmissionsList(allAdmissions)
 
-      const allVitals = vitalsRes.status === 'fulfilled'
-        ? (() => {
-            const raw = vitalsRes.value?.data ?? vitalsRes.value ?? []
-            return Array.isArray(raw) ? raw : []
-          })()
-        : []
-
-      const allBillings = billingsRes.status === 'fulfilled'
-        ? (() => {
-            const raw = billingsRes.value?.data?.data ?? billingsRes.value?.data ?? []
-            return Array.isArray(raw) ? raw : (raw?.billings ?? [])
-          })()
-        : []
-
-      const allReceipts = receiptsRes.status === 'fulfilled'
-        ? (() => {
-            const raw = receiptsRes.value?.data?.data ?? receiptsRes.value?.data ?? []
-            return Array.isArray(raw) ? raw : (raw?.receipts ?? [])
-          })()
-        : []
-
       if (admissionsRes.status === 'rejected') console.error('AdmittedList: getAdmissions failed', admissionsRes.reason)
       const activeAdmissions = allAdmissions.filter(
         (a) => !['discharged', 'cancelled'].includes(String(a.status || '').toLowerCase())
       )
+      const admittedPatientIds = Array.from(new Set(
+        activeAdmissions.map((admission) => String(admission.patientId || '')).filter(Boolean)
+      ))
+      let allBillings = []
+      if (admittedPatientIds.length > 0) {
+        try {
+          const billingsRes = await getAllBillings({
+            patientId: admittedPatientIds.join(','),
+            skipErrorToast: true,
+          })
+          const raw = billingsRes?.data?.data ?? billingsRes?.data ?? billingsRes
+          allBillings = Array.isArray(raw) ? raw : (raw?.billings ?? [])
+        } catch (billingError) {
+          console.error('AdmittedList: failed to load billing for admitted patients', billingError)
+          toast.error('Admission billing information could not be loaded')
+        }
+      }
+
+      const billingIds = Array.from(new Set(
+        allBillings.map((bill) => String(bill.id || bill._id || '')).filter(Boolean)
+      ))
+      let allReceipts = []
+      if (billingIds.length > 0) {
+        try {
+          const receiptsRes = await getAllReceipts({
+            billingId: billingIds.join(','),
+            skipErrorToast: true,
+          })
+          const raw = receiptsRes?.data?.data ?? receiptsRes?.data ?? receiptsRes
+          allReceipts = Array.isArray(raw) ? raw : (raw?.receipts ?? [])
+        } catch (receiptError) {
+          console.error('AdmittedList: failed to load admission receipts', receiptError)
+          toast.error('Admission payment receipts could not be loaded')
+        }
+      }
 
       // Resolve missing parent patients for dependants so their Patient ID is always available
       const missingPatientIds = Array.from(new Set(
@@ -137,18 +147,6 @@ const AdmittedList = () => {
         })
       }
 
-      // Map latest vitals per patient/dependant ID
-      const vitalsMap = new Map()
-      allVitals.forEach(v => {
-        const key = v.dependantId || v.patientId
-        if (!key) return
-        const vTime = new Date(v.createdAt || 0).getTime()
-        const existing = vitalsMap.get(key)
-        if (!existing || vTime > existing.time) {
-          vitalsMap.set(key, { time: vTime, createdAt: v.createdAt })
-        }
-      })
-
       const buildItem = (admission) => {
         const isDependant = !!admission.dependantId
         const source = isDependant ? admission.dependant : admission.patient
@@ -157,9 +155,6 @@ const AdmittedList = () => {
           ? (parentPatient?.hospitalId || admission.patient?.hospitalId || admission.dependant?.patient?.hospitalId || patientMap.get(String(admission.patientId))?.hospitalId)
           : (source?.hospitalId || admission.patient?.hospitalId || patientMap.get(String(admission.patientId))?.hospitalId)
         const displayId = parentHospitalId || '—'
-
-        const targetId = admission.dependantId || admission.patientId
-        const latestVitalInfo = vitalsMap.get(targetId)
 
         // Normalize bed number: avoid "Bed Bed X"
         const cleanBed = String(admission.bedNumber || '').trim().replace(/^bed\s*/i, '')
@@ -194,18 +189,20 @@ const AdmittedList = () => {
         const patientIdStr = String(admission.patientId || '')
         const dependantIdStr = admission.dependantId ? String(admission.dependantId) : null
 
-        let matchedBills = []
+        const matchedBillsById = new Map()
+        const addMatchedBill = (bill) => {
+          const billId = String(bill?.id || bill?._id || '')
+          if (billId) matchedBillsById.set(billId, bill)
+        }
         if (admission.billId) {
           const bDirect = allBillings.find(b => String(b.id || b._id) === String(admission.billId))
-          if (bDirect) matchedBills.push(bDirect)
+          if (bDirect) addMatchedBill(bDirect)
         }
-        if (matchedBills.length === 0) {
-          const itemMatched = allBillings.filter(b =>
-            Array.isArray(b.itemDetails) && b.itemDetails.some(it => String(it.admissionId || '') === admissionIdStr)
-          )
-          if (itemMatched.length > 0) matchedBills.push(...itemMatched)
-        }
-        if (matchedBills.length === 0 && admission.consultationId) {
+        const itemMatched = allBillings.filter(b =>
+          Array.isArray(b.itemDetails) && b.itemDetails.some(it => String(it.admissionId || '') === admissionIdStr)
+        )
+        itemMatched.forEach(addMatchedBill)
+        if (matchedBillsById.size === 0 && admission.consultationId) {
           const consultBills = allBillings.filter(b => {
             const bPatient = String(b.patientId || b.patient?.id || b.patient?._id || '')
             const bDep = b.dependantId ? String(b.dependantId) : null
@@ -214,17 +211,17 @@ const AdmittedList = () => {
               it.code === 'admission' || it.code === 'bed' || String(it.admissionId || '') === admissionIdStr
             )
           })
-          if (consultBills.length > 0) matchedBills.push(...consultBills)
+          consultBills.forEach(addMatchedBill)
         }
 
         // Match bills covering this procedure for procedure-linked admissions
         const isProcedureLinked = !!(admission.isProcedureLinked || admission.coveredByProcedure || admission.surgeryId || admission.appointmentId)
         const apptId = admission.appointmentId ? String(admission.appointmentId) : null
         const surgId = admission.surgeryId ? String(admission.surgeryId) : null
+        const procedureChargeId = admission.serviceChargeId ? String(admission.serviceChargeId) : null
         const procName = admission.procedureName ? String(admission.procedureName).toLowerCase().trim() : null
 
         if (isProcedureLinked) {
-          const scId = admission.serviceChargeId ? String(admission.serviceChargeId) : null
           const procBills = allBillings.filter(b => {
             const bPatient = String(b.patientId || b.patient?.id || b.patient?._id || '')
             const bDep = b.dependantId ? String(b.dependantId) : null
@@ -234,7 +231,7 @@ const AdmittedList = () => {
             return Array.isArray(b.itemDetails) && b.itemDetails.some(it => {
               if (apptId && String(it.appointmentId || '') === apptId) return true
               if (surgId && String(it.surgeryId || '') === surgId) return true
-              if (scId && String(it.serviceChargeId || '') === scId) return true
+              if (procedureChargeId && String(it.serviceChargeId || '') === procedureChargeId) return true
               if (String(it.code || '').toUpperCase() === 'SURGERY') {
                 if (!procName) return true
                 const itDesc = String(it.description || '').toLowerCase()
@@ -244,29 +241,73 @@ const AdmittedList = () => {
             })
           })
 
-          procBills.forEach(pb => {
-            const pbId = String(pb.id || pb._id || '')
-            if (!matchedBills.some(mb => String(mb.id || mb._id || '') === pbId)) {
-              matchedBills.push(pb)
-            }
-          })
+          procBills.forEach(addMatchedBill)
         }
 
+        const matchedBills = Array.from(matchedBillsById.values())
         let totalAmount = 0
         let totalPaid = 0
 
         if (matchedBills.length > 0) {
           matchedBills.forEach(bill => {
             const billIdStr = String(bill.id || bill._id || '')
-            totalAmount += Number(bill.totalAmount || 0)
-            const receipts = allReceipts.filter(r => String(r.billingId || '') === billIdStr)
-            totalPaid += receipts.reduce((sum, r) => sum + (Number(r.amountPaid) || 0), 0)
+            const billItems = Array.isArray(bill.itemDetails) ? bill.itemDetails : []
+            let relatedItems = billItems.filter(it =>
+              String(it.admissionId || '') === admissionIdStr ||
+              (isProcedureLinked && (
+                (apptId && String(it.appointmentId || '') === apptId) ||
+                (surgId && String(it.surgeryId || '') === surgId) ||
+                (procedureChargeId && String(it.serviceChargeId || '') === procedureChargeId)
+              ))
+            )
+            const directBill = String(admission.billId || '') === billIdStr
+            if (
+              relatedItems.length === 0 &&
+              directBill &&
+              !billItems.some(it => it.admissionId || it.appointmentId || it.surgeryId)
+            ) {
+              relatedItems = billItems
+            }
+            if (relatedItems.length === 0 && admission.consultationId) {
+              relatedItems = billItems.filter(it =>
+                it.code === 'admission' || it.code === 'bed'
+              )
+            }
+
+            const lineTotal = (line) => {
+              const storedTotal = Number(line.total)
+              if (Number.isFinite(storedTotal)) return Math.max(0, storedTotal)
+              return Math.max(
+                0,
+                (Number(line.quantity) || 1) * (Number(line.unitPrice ?? line.price) || 0)
+              )
+            }
+            const billItemSubtotal = billItems.reduce((sum, line) => sum + lineTotal(line), 0)
+            const relatedSubtotal = relatedItems.reduce((sum, line) => sum + lineTotal(line), 0)
+            const billTotal = Math.max(0, Number(bill.totalAmount) || 0)
+            const relatedShare = billItemSubtotal > 0
+              ? Math.min(1, relatedSubtotal / billItemSubtotal)
+              : directBill
+                ? 1
+                : 0
+            const admissionBillTotal = Math.round(billTotal * relatedShare)
+            totalAmount += admissionBillTotal
+
+            const receipts = allReceipts.filter(r =>
+              String(r.billingId || r.billing?.id || r.billing?._id || '') === billIdStr &&
+              String(r.status || '').toLowerCase() === 'paid'
+            )
+            const billPaid = receipts.reduce((sum, receipt) => sum + (Number(receipt.amountPaid) || 0), 0)
+            totalPaid += Math.min(admissionBillTotal, Math.round(billPaid * relatedShare))
           })
         }
 
         // If no matched bills found by items/id, check if admission has estimated fee in admission.admissions
         if (totalAmount === 0 && Array.isArray(admission.admissions) && admission.admissions.length > 0) {
-          const estimated = admission.admissions.reduce((sum, it) => sum + (Number(it.amount) || 0), 0)
+          const estimated = admission.admissions.reduce(
+            (sum, it) => sum + (Number(it.amount) || 0) * Math.max(1, Number(it.billingDays) || 1),
+            0
+          )
           if (estimated > 0 && !admission.isBilled) totalAmount = estimated
         }
 
@@ -314,7 +355,6 @@ const AdmittedList = () => {
           isConfirmed: isConfirmedByNurse,
           hasPlacement,
           admittedAt: admission.confirmedAt || admission.admittedAt || admission.createdAt,
-          lastVitalsTime: latestVitalInfo?.createdAt || null,
           relationshipType: isDependant ? source?.relationshipType : null,
           parentPatient,
           admission,
@@ -940,12 +980,6 @@ const AdmittedCard = ({ item, onOpen }) => (
       <div className="flex justify-between">
         <span className="text-base-content/60">Admitted:</span>
         <span className="font-medium text-base-content">{formatNigeriaDateTimeShort(item.admittedAt)}</span>
-      </div>
-      <div className="flex justify-between">
-        <span className="text-base-content/60">Last Vitals:</span>
-        <span className="font-medium text-base-content">
-          {item.lastVitalsTime ? formatNigeriaDateTimeShort(item.lastVitalsTime) : 'None logged'}
-        </span>
       </div>
     </div>
 

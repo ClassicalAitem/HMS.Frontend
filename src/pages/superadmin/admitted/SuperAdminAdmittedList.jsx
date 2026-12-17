@@ -11,7 +11,6 @@ import {
   FaSearch,
   FaUserInjured,
   FaNotesMedical,
-  FaHeartbeat,
   FaCheckCircle,
   FaExclamationTriangle,
   FaClock,

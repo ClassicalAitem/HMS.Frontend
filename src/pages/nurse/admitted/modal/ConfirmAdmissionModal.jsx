@@ -994,7 +994,14 @@ const ConfirmAdmissionModal = ({
                           </button>
                         </div>
                         <p className="text-xs text-base-content/60">
-                          ₦{Number(charge.amount || 0).toLocaleString()} per day
+                          ₦{Number(charge.amount || 0).toLocaleString()} per day ×{' '}
+                          {Number(charge.billingDays) > 0 ? Number(charge.billingDays) : '—'} days ={' '}
+                          <span className="font-semibold text-base-content">
+                            ₦{(
+                              (Number(charge.amount) || 0) *
+                              (Number(charge.billingDays) > 0 ? Number(charge.billingDays) : 0)
+                            ).toLocaleString()}
+                          </span>
                         </p>
                         {charge.clinicalInstructions && (
                           <p className="whitespace-pre-wrap text-xs text-base-content/70">
@@ -1005,6 +1012,18 @@ const ConfirmAdmissionModal = ({
                       </article>
                     );
                   })}
+                  <div className="flex items-center justify-between gap-3 rounded-lg bg-primary/5 px-3 py-2 text-sm">
+                    <span className="font-medium">Estimated admission services</span>
+                    <strong>
+                      ₦{selectedAdmissionCharges.reduce(
+                        (total, charge) =>
+                          total +
+                          (Number(charge.amount) || 0) *
+                            (Number(charge.billingDays) > 0 ? Number(charge.billingDays) : 0),
+                        0
+                      ).toLocaleString()}
+                    </strong>
+                  </div>
                 </div>
               ) : (
                 <p className="text-sm text-base-content/60">No admission services selected. Add charges if needed.</p>

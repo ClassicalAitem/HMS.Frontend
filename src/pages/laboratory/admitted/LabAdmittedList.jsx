@@ -5,12 +5,11 @@ import KolakLoader from '@/components/common/KolakLoader'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { getAdmissions } from '@/services/api/admissionApi'
 import { getAllWards } from '@/services/api/wardAPI'
-import { getVitals } from '@/services/api/vitalsAPI'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab'
 import AdmissionListTabs from '@/components/admitted/AdmissionListTabs'
 import toast from 'react-hot-toast'
-import { FaBed, FaSearch, FaNotesMedical, FaHeartbeat } from 'react-icons/fa'
+import { FaBed, FaSearch, FaNotesMedical } from 'react-icons/fa'
 
 const AdmittedList = () => {
   const navigate = useNavigate()
@@ -28,9 +27,8 @@ const AdmittedList = () => {
       setLoading(true)
       setError(null)
 
-      const [admissionsRes, vitalsRes, wardsRes] = await Promise.allSettled([
+      const [admissionsRes, wardsRes] = await Promise.allSettled([
         getAdmissions({ limit: 100 }),
-        getVitals({ limit: 100 }),
         getAllWards(),
       ])
 
@@ -41,13 +39,6 @@ const AdmittedList = () => {
       const allAdmissions = admissionsRes.status === 'fulfilled'
         ? (() => {
             const raw = admissionsRes.value?.data ?? admissionsRes.value ?? []
-            return Array.isArray(raw) ? raw : []
-          })()
-        : []
-
-      const allVitals = vitalsRes.status === 'fulfilled'
-        ? (() => {
-            const raw = vitalsRes.value?.data ?? vitalsRes.value ?? []
             return Array.isArray(raw) ? raw : []
           })()
         : []
@@ -79,18 +70,6 @@ const AdmittedList = () => {
         })
       }
 
-      // Map latest vitals per patient/dependant ID
-      const vitalsMap = new Map()
-      allVitals.forEach(v => {
-        const key = v.dependantId || v.patientId
-        if (!key) return
-        const vTime = new Date(v.createdAt || 0).getTime()
-        const existing = vitalsMap.get(key)
-        if (!existing || vTime > existing.time) {
-          vitalsMap.set(key, { time: vTime, createdAt: v.createdAt })
-        }
-      })
-
       const buildItem = (admission) => {
         const isDependant = !!admission.dependantId
         const source = isDependant ? admission.dependant : admission.patient
@@ -99,9 +78,6 @@ const AdmittedList = () => {
           ? (parentPatient?.hospitalId || admission.patient?.hospitalId || admission.dependant?.patient?.hospitalId || patientMap.get(String(admission.patientId))?.hospitalId)
           : (source?.hospitalId || admission.patient?.hospitalId || patientMap.get(String(admission.patientId))?.hospitalId)
         const displayId = parentHospitalId || '—'
-
-        const targetId = admission.dependantId || admission.patientId
-        const latestVitalInfo = vitalsMap.get(targetId)
 
         // Normalize bed number: avoid "Bed Bed X"
         const cleanBed = String(admission.bedNumber || '').trim().replace(/^bed\s*/i, '')
@@ -133,7 +109,6 @@ const AdmittedList = () => {
           bedNumber: finalBed,
           isConfirmed: isConfirmedByNurse,
           admittedAt: admission.admissionDate || admission.admittedAt || admission.createdAt,
-          lastVitalsTime: latestVitalInfo?.createdAt || null,
           raw: admission,
         }
       }
@@ -444,12 +419,6 @@ const AdmittedCard = ({ item, onOpen }) => (
       <div className="flex justify-between">
         <span className="text-base-content/60">Admitted:</span>
         <span className="font-medium text-base-content">{formatNigeriaDateTimeShort(item.admittedAt)}</span>
-      </div>
-      <div className="flex justify-between">
-        <span className="text-base-content/60">Last Vitals:</span>
-        <span className="font-medium text-base-content">
-          {item.lastVitalsTime ? formatNigeriaDateTimeShort(item.lastVitalsTime) : 'None logged'}
-        </span>
       </div>
     </div>
 
