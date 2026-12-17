@@ -576,19 +576,20 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
     }
   };
 
-  const handleLogAction = async (e) => {
-    e.preventDefault();
-    if (!activeSlot) return;
+  const handleLogAction = async (e, slotOverride = null, doseOverride = null) => {
+    e?.preventDefault();
+    const slot = slotOverride || activeSlot;
+    if (!slot) return;
 
     try {
       setIsSubmitting(true);
 
       const payload = {
-        prescriptionId: activeSlot.prescriptionId,
-        ...(activeSlot.medicationId ? { medicationId: activeSlot.medicationId } : { medicationIndex: activeSlot.medicationIndex }),
-        ...(isPharmacy ? { doseDispensed: Number(doseGiven) } : { doseGiven: Number(doseGiven) }),
-        ...(!isPharmacy && activeSlot.dispenseSlotId ? { dispenseSlotId: activeSlot.dispenseSlotId } : {}),
-        notes: `${isPharmacy ? 'Dispensed' : 'Administered'} ${activeSlot.slotName}, day ${activeSlot.dayIdx + 1}${notes.trim() ? ` - ${notes.trim()}` : ''}`,
+        prescriptionId: slot.prescriptionId,
+        ...(slot.medicationId ? { medicationId: slot.medicationId } : { medicationIndex: slot.medicationIndex }),
+        ...(isPharmacy ? { doseDispensed: Number(doseOverride ?? doseGiven) } : { doseGiven: Number(doseOverride ?? doseGiven) }),
+        ...(!isPharmacy && slot.dispenseSlotId ? { dispenseSlotId: slot.dispenseSlotId } : {}),
+        notes: `${isPharmacy ? 'Dispensed' : 'Administered'} ${slot.slotName}, day ${slot.dayIdx + 1}${notes.trim() ? ` - ${notes.trim()}` : ''}`,
         ...(isPharmacy ? { dispensedAt: new Date().toISOString() } : { administeredAt: new Date().toISOString() }),
       };
 
@@ -606,25 +607,25 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
         setAdministrations((current) => [...current, administration]);
         setDispenses((current) =>
           current.map((dispense) =>
-            getId(dispense) === activeSlot.dispenseSlotId
+            getId(dispense) === slot.dispenseSlotId
               ? {
                   ...dispense,
                   quantityAdministered:
-                    Number(dispense.quantityAdministered || 0) + Number(doseGiven),
+                    Number(dispense.quantityAdministered || 0) + Number(doseOverride ?? doseGiven),
                 }
               : dispense
           )
         );
         setPrescriptions((current) =>
           current.map((prescription) => {
-            if (getId(prescription) !== activeSlot.prescriptionId) return prescription;
+            if (getId(prescription) !== slot.prescriptionId) return prescription;
             return {
               ...prescription,
               medications: prescription.medications.map((medication, index) =>
-                index === activeSlot.medicationIndex
+                index === slot.medicationIndex
                   ? {
                       ...medication,
-                      dosesGiven: Number(medication.dosesGiven || 0) + Number(doseGiven),
+                      dosesGiven: Number(medication.dosesGiven || 0) + Number(doseOverride ?? doseGiven),
                       lastAdministeredAt: loggedAt,
                     }
                   : medication
@@ -1091,7 +1092,9 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                           isPharmacy && (isToday || dayDate < today) && !hasDispenseRecord && dispensedCount < frequencyCount;
                                         const nurseTappable =
                                           isNurse && (isToday || dayDate < today) && isDispensed && !isAdministered && adminCount < frequencyCount;
-                                        const tappable = isPharmacy ? pharmacyTappable : nurseTappable;
+                                        const tappable =
+                                          !isSubmitting &&
+                                          (isPharmacy ? pharmacyTappable : nurseTappable);
 
                                         let btnClass =
                                           'w-6 h-6 rounded-lg border-2 flex items-center justify-center mx-auto transition-all duration-200 shadow-sm ';
@@ -1169,8 +1172,8 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                               type="button"
                                               disabled={!tappable}
                                               title={title}
-                                              onClick={() =>
-                                                setActiveSlot({
+                                              onClick={() => {
+                                                const slot = {
                                                   prescriptionId: getId(prescription),
                                                   medicationId: getId(med),
                                                   medicationIndex: mIdx,
@@ -1181,8 +1184,10 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                                   slotName: slotName,
                                                   defaultDose: getDose(med),
                                                   dispenseSlotId: isPharmacy || !isDispensed ? undefined : getId(dispenseRecord),
-                                                })
-                                              }
+                                                };
+                                                if (isPharmacy) setActiveSlot(slot);
+                                                else handleLogAction(null, slot, slot.defaultDose);
+                                              }}
                                               className={btnClass}
                                             >
                                               {showCheck && <FaCheckCircle className="w-3.5 h-3.5" />}
@@ -1833,7 +1838,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
       )}
 
       {/* Medication Slot Action Modal (Dispense or Administer) */}
-      {activeSlot && (
+      {isPharmacy && activeSlot && (
         <div className="modal modal-open modal-bottom sm:modal-middle">
           <div className="modal-box bg-base-100 rounded-2xl shadow-2xl border border-base-200 p-0 overflow-hidden">
             <div className={`p-5 border-b border-base-200 ${isPharmacy ? 'bg-primary/10' : 'bg-success/10'}`}>
