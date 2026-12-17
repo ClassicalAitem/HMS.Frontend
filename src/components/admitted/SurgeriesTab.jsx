@@ -22,6 +22,26 @@ const todayDate = () => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
+const emptyBabyAssessment = () => ({
+  babyId: '',
+  sex: '',
+  apgarScore: {
+    appearance: '',
+    pulse: '',
+    grimace: '',
+    activity: '',
+    respiration: '',
+  },
+  weight: '',
+  length: '',
+  deliveryTime: '',
+  headCircumference: '',
+  abdominalCircumference: '',
+  randomBloodSugar: '',
+  vitalSign: '',
+  deformity: '',
+})
+
 const emptyForm = () => ({
   operationDate: todayDate(),
   startTime: '',
@@ -45,13 +65,10 @@ const emptyForm = () => ({
   swabsUsed: '',
   sutureCount: '',
   sutureType: '',
-  deliveryTime: '',
-  birthWeight: '',
-  apgarScore: '',
-  babySex: '',
   transfusionGiven: false,
   transfusionPints: '',
   recommendations: '',
+  babyAssessment: [],
 })
 
 const reportToForm = (report) => {
@@ -61,6 +78,15 @@ const reportToForm = (report) => {
       form[key] = report[key]
     }
   })
+  form.babyAssessment = (report.babyAssessment || []).map((baby) => ({
+    ...emptyBabyAssessment(),
+    ...baby,
+    babyId: String(baby._id || baby.babyId || ''),
+    apgarScore: {
+      ...emptyBabyAssessment().apgarScore,
+      ...(baby.apgarScore || {}),
+    },
+  }))
   return form
 }
 
@@ -131,15 +157,17 @@ const SurgicalReportDetails = ({ report }) => {
         ['Recommendations / instructions', report.recommendations],
       ],
     },
-    {
-      title: 'Delivery details',
-      fields: [
-        ['Time of delivery', report.deliveryTime],
-        ['Birth weight', report.birthWeight],
-        ['Apgar score', report.apgarScore],
-        ['Sex', report.babySex],
-      ],
-    },
+    ...(!report.babyAssessment?.length && (report.deliveryTime || report.birthWeight || report.apgarScore || report.babySex)
+      ? [{
+          title: 'Delivery details',
+          fields: [
+            ['Time of delivery', report.deliveryTime],
+            ['Birth weight', report.birthWeight],
+            ['Apgar score', report.apgarScore],
+            ['Sex', report.babySex],
+          ],
+        }]
+      : []),
   ]
 
   return (
@@ -163,7 +191,7 @@ const SurgicalReportDetails = ({ report }) => {
   )
 }
 
-const SurgeriesTab = ({ admissionId, patientId, dependantId }) => {
+const SurgeriesTab = ({ admissionId, patientId, dependantId, motherFirstName }) => {
   const [reports, setReports] = useState([])
   const [loadingReports, setLoadingReports] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -218,12 +246,47 @@ const SurgeriesTab = ({ admissionId, patientId, dependantId }) => {
     setForm((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }))
   }
 
+  const handleBabyChange = (index, field, value) => {
+    setForm((current) => ({
+      ...current,
+      babyAssessment: current.babyAssessment.map((baby, babyIndex) =>
+        babyIndex === index ? { ...baby, [field]: value } : baby
+      ),
+    }))
+  }
+
+  const handleApgarChange = (index, field, value) => {
+    setForm((current) => ({
+      ...current,
+      babyAssessment: current.babyAssessment.map((baby, babyIndex) =>
+        babyIndex === index
+          ? { ...baby, apgarScore: { ...baby.apgarScore, [field]: value } }
+          : baby
+      ),
+    }))
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (!admissionId) return toast.error('Admission is required to save a surgery report')
 
-    const payload = { ...form }
-    ;['pulse', 'respiration', 'temperature', 'swabsUsed', 'sutureCount', 'birthWeight', 'apgarScore', 'transfusionPints']
+    const payload = {
+      ...form,
+      babyAssessment: form.babyAssessment.map((baby) => ({
+        ...(baby.babyId ? { babyId: baby.babyId } : {}),
+        ...(baby.sex ? { sex: baby.sex } : {}),
+        apgarScore: baby.apgarScore,
+        weight: baby.weight,
+        length: baby.length,
+        deliveryTime: baby.deliveryTime,
+        headCircumference: baby.headCircumference,
+        abdominalCircumference: baby.abdominalCircumference,
+        randomBloodSugar: baby.randomBloodSugar,
+        vitalSign: baby.vitalSign,
+        deformity: baby.deformity,
+      })),
+    }
+    ;['pulse', 'respiration', 'temperature', 'swabsUsed', 'sutureCount', 'transfusionPints']
       .forEach((key) => {
         payload[key] = payload[key] === '' ? null : Number(payload[key])
       })
@@ -404,24 +467,140 @@ const SurgeriesTab = ({ admissionId, patientId, dependantId }) => {
 
           <section className="space-y-4 rounded-xl border border-base-200 bg-base-200/20 p-4 sm:p-5">
             <h4 className="flex items-center gap-2 text-sm font-bold">
-              <FaBaby className="text-primary" /> Delivery & transfusion
+              <FaTint className="text-primary" /> Maternal transfusion
             </h4>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {renderTextField('Time of delivery', 'deliveryTime', { type: 'time' })}
-              {renderTextField('Birth weight (g)', 'birthWeight', { type: 'number', min: 0, step: 'any' })}
-              {renderTextField('Apgar score (0-10)', 'apgarScore', { type: 'number', min: 0, step: 1 })}
-              <label>
-                <span className="mb-1.5 block text-sm font-medium text-base-content/80">Sex</span>
-                <select name="babySex" value={form.babySex} onChange={handleChange} className={selectClass}>
-                  <option value="">Select sex</option>
-                  <option value="female">Female</option>
-                  <option value="male">Male</option>
-                  <option value="unknown">Unknown</option>
-                </select>
-              </label>
               {renderBooleanField('Transfusion given', 'transfusionGiven')}
               {renderTextField('Number of pints', 'transfusionPints', { type: 'number', min: 0, step: 'any' })}
             </div>
+          </section>
+
+          <section className="space-y-4 rounded-xl border border-base-200 bg-base-200/20 p-4 sm:p-5">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div>
+                <h4 className="flex items-center gap-2 text-sm font-bold">
+                  <FaBaby className="text-primary" /> Baby Assessment
+                </h4>
+                <p className="mt-1 text-xs text-base-content/60">
+                  Add one assessment for each baby delivered. Each recorded baby becomes a pending Front Desk profile.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-outline btn-primary btn-sm gap-2"
+                onClick={() => setForm((current) => ({
+                  ...current,
+                  babyAssessment: [...current.babyAssessment, emptyBabyAssessment()],
+                }))}
+              >
+                <FaPlus /> Add Baby
+              </button>
+            </div>
+
+            {form.babyAssessment.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-base-300 bg-base-100 p-6 text-center text-sm text-base-content/60">
+                No baby assessments added. Use “Add Baby” for delivery-related procedures.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {form.babyAssessment.map((baby, index) => {
+                  const babyName = `Baby ${motherFirstName || 'Mother'} ${baby.birthNumber || index + 1}`
+                  return (
+                    <div
+                      key={baby.babyId || index}
+                      className="rounded-xl border border-base-300 bg-base-100 p-4 shadow-xs sm:p-5"
+                    >
+                      <div className="mb-4 flex items-center justify-between gap-3 border-b border-base-200 pb-3">
+                        <div className="flex items-center gap-3">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-warning/15 text-warning">
+                            <FaBaby />
+                          </span>
+                          <div>
+                            <h5 className="font-bold">{babyName}</h5>
+                            <p className="text-xs text-base-content/55">Newborn assessment #{baby.birthNumber || index + 1}</p>
+                          </div>
+                        </div>
+                        {!baby.dependantId && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs gap-1 text-error"
+                            onClick={() => setForm((current) => ({
+                              ...current,
+                              babyAssessment: current.babyAssessment.filter((_, babyIndex) => babyIndex !== index),
+                            }))}
+                          >
+                            <FaTimes /> Remove
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        <label className="sm:col-span-2 lg:col-span-3">
+                          <span className="mb-1.5 block text-sm font-medium text-base-content/80">Apgar Score (0–2 each)</span>
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                            {[
+                              ['appearance', 'Appearance'],
+                              ['pulse', 'Pulse'],
+                              ['grimace', 'Grimace'],
+                              ['activity', 'Activity'],
+                              ['respiration', 'Respiration'],
+                            ].map(([field, label]) => (
+                              <label key={field}>
+                                <span className="mb-1 block text-xs text-base-content/60">{label}</span>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="2"
+                                  step="1"
+                                  value={baby.apgarScore[field]}
+                                  onChange={(event) => handleApgarChange(index, field, event.target.value)}
+                                  className={inputClass}
+                                  placeholder="0–2"
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        </label>
+
+                        <label>
+                          <span className="mb-1.5 block text-sm font-medium text-base-content/80">Sex</span>
+                          <select
+                            value={baby.sex}
+                            onChange={(event) => handleBabyChange(index, 'sex', event.target.value)}
+                            className={selectClass}
+                          >
+                            <option value="">Select sex</option>
+                            <option value="female">Female</option>
+                            <option value="male">Male</option>
+                            <option value="other">Other</option>
+                          </select>
+                        </label>
+                        {[
+                          ['weight', 'Weight'],
+                          ['length', 'Length'],
+                          ['deliveryTime', 'Time of Delivery'],
+                          ['headCircumference', 'Head Circumference'],
+                          ['abdominalCircumference', 'Abdominal Circumference'],
+                          ['randomBloodSugar', 'Random Blood Sugar'],
+                          ['vitalSign', 'Vital Signs'],
+                          ['deformity', 'Deformity'],
+                        ].map(([field, label]) => (
+                          <label key={field}>
+                            <span className="mb-1.5 block text-sm font-medium text-base-content/80">{label}</span>
+                            <input
+                              type={field === 'deliveryTime' ? 'datetime-local' : 'text'}
+                              value={baby[field]}
+                              onChange={(event) => handleBabyChange(index, field, event.target.value)}
+                              className={inputClass}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </section>
 
           <section className="space-y-4 rounded-xl border border-base-200 bg-base-200/20 p-4 sm:p-5">

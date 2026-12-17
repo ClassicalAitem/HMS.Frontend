@@ -40,6 +40,7 @@ import { formatNigeriaDate, formatNigeriaDateTime } from '@/utils/formatDateTime
 import { getDependantById } from '@/services/api/dependantAPI';
 import ViewPatientModal from '@/components/frontdesk/modal/ViewPatientModal';
 import { ConsultationDetailModal, AntenatalDetailModal } from '@/components/modals';
+import { getPendingBabyProfiles, linkBabyToDependant } from '@/services/api/admissionApi';
 
 const PatientDetails = () => {
   const { patientId } = useParams();
@@ -51,6 +52,9 @@ const PatientDetails = () => {
   const [hmoTargetDependantId, setHmoTargetDependantId] = useState(null);
   const [isEditHmoOpen, setIsEditHmoOpen] = useState(false);
   const [isAddDependantOpen, setIsAddDependantOpen] = useState(false);
+  const [pendingBabyProfiles, setPendingBabyProfiles] = useState([]);
+  const [pendingBabyProfilesLoading, setPendingBabyProfilesLoading] = useState(false);
+  const [selectedPendingBaby, setSelectedPendingBaby] = useState(null);
   const [isEditDependantOpen, setIsEditDependantOpen] = useState(false);
   const [isSendToCashierOpen, setIsSendToCashierOpen] = useState(false);
   const [isCreateBillOpen, setIsCreateBillOpen] = useState(false);
@@ -80,6 +84,45 @@ const PatientDetails = () => {
     // Prefer snapshot passed from Incoming; fallback to store
     const snapshot = location?.state?.patientSnapshot || null;
     const patient = currentPatient || snapshot || null;
+
+    const loadPendingBabyProfiles = React.useCallback(async () => {
+      if (!patientId || isViewingDependant) {
+        setPendingBabyProfiles([]);
+        setPendingBabyProfilesLoading(false);
+        return;
+      }
+
+      setPendingBabyProfilesLoading(true);
+      try {
+        const response = await getPendingBabyProfiles(patientId);
+        const records = response?.data?.data ?? response?.data ?? response;
+        setPendingBabyProfiles(Array.isArray(records) ? records : []);
+      } catch (loadError) {
+        console.error('PatientDetails: pending baby profiles load error', loadError);
+        toast.error(loadError?.response?.data?.message || loadError?.message || 'Failed to load pending baby profiles');
+      } finally {
+        setPendingBabyProfilesLoading(false);
+      }
+    }, [patientId, isViewingDependant]);
+
+    useEffect(() => {
+      loadPendingBabyProfiles();
+    }, [loadPendingBabyProfiles]);
+
+    const initialBabyDependant = useMemo(() => {
+      if (!selectedPendingBaby) return null;
+      const deliveryTime = selectedPendingBaby.baby?.deliveryTime || '';
+      return {
+        firstName: selectedPendingBaby.pendingName,
+        middleName: '',
+        lastName: selectedPendingBaby.motherLastName || patient?.lastName || '',
+        dob: deliveryTime.includes('T') ? deliveryTime.split('T')[0] : deliveryTime,
+        gender: ['male', 'female', 'other'].includes(selectedPendingBaby.baby?.sex)
+          ? selectedPendingBaby.baby.sex
+          : '',
+        relationshipType: 'child',
+      };
+    }, [patient?.lastName, selectedPendingBaby]);
   
      const filterSubjectRecords = (items) => {
       if (!Array.isArray(items)) return [];
@@ -340,6 +383,10 @@ const PatientDetails = () => {
   });
 
   const isTransitionLoading = isLoading || (currentPatient && String(currentPatient.id) !== String(patientId));
+  const patientCardTypes = Array.isArray(patient?.cardTypes)
+    ? patient.cardTypes
+    : String(patient?.cardTypes || patient?.cardType || '').split(',').map((type) => type.trim());
+  const canRegisterDependants = patientCardTypes.some((type) => ['family', 'company'].includes(type));
 
   // Loading handled via Skeleton overlays; do not early return.
 
@@ -515,6 +562,54 @@ const PatientDetails = () => {
               {/* Additional Info */}
               <AdditionalInfoCard patient={displayPatient} isTransitionLoading={isTransitionLoading} />
 
+              {!isViewingDependant && (pendingBabyProfilesLoading || pendingBabyProfiles.length > 0) && (
+                <section className="space-y-3 rounded-2xl border border-warning/30 bg-warning/5 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-lg font-bold">Pending Baby Profiles</h2>
+                      <p className="text-sm text-base-content/60">
+                        Complete each newborn’s dependant registration under this mother.
+                      </p>
+                    </div>
+                    <span className="badge badge-warning badge-lg">
+                      {pendingBabyProfilesLoading ? 'Loading...' : `${pendingBabyProfiles.length} pending`}
+                    </span>
+                  </div>
+                  {!pendingBabyProfilesLoading && (
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {pendingBabyProfiles.map((baby) => (
+                        <article
+                          key={`${baby.reportId}-${baby.babyId}`}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-base-200 bg-base-100 p-4 shadow-sm"
+                        >
+                          <div className="min-w-0">
+                            <h3 className="truncate font-semibold">{baby.pendingName}</h3>
+                            <p className="mt-1 text-xs text-base-content/60">
+                              {baby.baby?.sex ? `${baby.baby.sex} · ` : ''}
+                              {baby.baby?.weight ? `Weight ${baby.baby.weight} · ` : ''}
+                              {baby.operationDate || 'Delivery date not recorded'}
+                            </p>
+                            <span className="badge badge-warning badge-sm mt-2">Awaiting registration</span>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm shrink-0"
+                            disabled={!canRegisterDependants}
+                            title={!canRegisterDependants ? 'A family or company card is required to register dependants' : undefined}
+                            onClick={() => {
+                              setSelectedPendingBaby(baby);
+                              setIsAddDependantOpen(true);
+                            }}
+                          >
+                            {canRegisterDependants ? 'Complete Profile' : 'Family Card Required'}
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
+
               {/* HMO & Dependants Info */}
               <HmoDependantsSection
                 patient={patient}
@@ -601,13 +696,32 @@ const PatientDetails = () => {
       />
       <AddDependantModal
         isOpen={isAddDependantOpen}
-        onClose={() => setIsAddDependantOpen(false)}
-        patient={patient}
-        onSuccess={() => {
-          if (patientId) {
-            dispatch(fetchPatientById(patientId));
-          }
+        onClose={() => {
           setIsAddDependantOpen(false);
+          setSelectedPendingBaby(null);
+        }}
+        patient={patient}
+        initialDependant={initialBabyDependant}
+        singleDependant={!!selectedPendingBaby}
+        dialogTitle={selectedPendingBaby ? `Complete ${selectedPendingBaby.pendingName} Profile` : 'Add Dependant'}
+        submitLabel={selectedPendingBaby ? 'Create Baby Profile' : 'Save Dependant(s)'}
+        onSuccess={async (createdDependants) => {
+          if (patientId) dispatch(fetchPatientById(patientId));
+          if (selectedPendingBaby) {
+            const response = createdDependants?.[0];
+            const createdDependant = response?.data?.data ?? response?.data ?? response;
+            const createdDependantId = createdDependant?.id || createdDependant?._id;
+            if (!createdDependantId) {
+              throw new Error('Baby profile was created, but its dependant ID was not returned');
+            }
+            await linkBabyToDependant(
+              patientId,
+              selectedPendingBaby.reportId,
+              selectedPendingBaby.babyId,
+              createdDependantId
+            );
+            await loadPendingBabyProfiles();
+          }
         }}
       />
       <EditDependantModal

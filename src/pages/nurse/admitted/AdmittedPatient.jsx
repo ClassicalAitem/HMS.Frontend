@@ -17,6 +17,7 @@ import IvFluidTab from '@/components/admitted/IvFluidTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
 import SurgeriesTab from '@/components/admitted/SurgeriesTab'
+import BabyDeliveryTab from '@/components/admitted/BabyDeliveryTab'
 import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
 import NurseReportModal from '@/components/modals/NurseReportModal'
@@ -209,12 +210,12 @@ const AdmittedPatient = () => {
   const isAntenatalCard = summarySubject?.cardType === 'antenatal'
 
   useEffect(() => {
-    if (activeTab === 'surgeries' && !isAntenatalCard) {
+    if (['surgeries', 'babyDelivery'].includes(activeTab) && !isAntenatalCard) {
       setActiveTab('vitals')
     }
   }, [activeTab, isAntenatalCard])
 
-  // Listen to keyboard shortcut to switch admission tabs (Alt+1 to Alt+8)
+  // Listen to keyboard shortcut to switch admission tabs (Alt+1 to Alt+9)
   useEffect(() => {
     const handleSwitchAdmissionTab = (e) => {
       const num = e?.detail?.tabNum
@@ -227,11 +228,11 @@ const AdmittedPatient = () => {
         6: 'timedTherapies',
         7: 'neonatal',
         8: 'surgeries',
-        9: 'surgeries',
+        9: 'babyDelivery',
       }
       if (num && tabMap[num]) {
         if (tabMap[num] === 'neonatal' && !isNeonatal) return
-        if (tabMap[num] === 'surgeries' && !isAntenatalCard) return
+        if (['surgeries', 'babyDelivery'].includes(tabMap[num]) && !isAntenatalCard) return
         setActiveTab(tabMap[num])
       }
     }
@@ -524,7 +525,6 @@ const AdmittedPatient = () => {
                     Neonatal Care (SCBU)
                   </button>
                 )}
-
                 {isAntenatalCard && (
                   <button
                     onClick={() => setActiveTab('surgeries')}
@@ -536,6 +536,19 @@ const AdmittedPatient = () => {
                   >
                     <FaNotesMedical className="w-4 h-4" />
                     Surgeries
+                  </button>
+                )}
+                {isAntenatalCard && (
+                  <button
+                    onClick={() => setActiveTab('babyDelivery')}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
+                      activeTab === 'babyDelivery'
+                        ? 'bg-primary text-primary-content shadow-sm'
+                        : 'text-base-content/70 hover:bg-base-200'
+                    }`}
+                  >
+                    <FaBaby className="w-4 h-4" />
+                    Baby Delivery
                   </button>
                 )}
               </div>
@@ -628,6 +641,14 @@ const AdmittedPatient = () => {
                 admissionId={admission?._id || admission?.id}
                 patientId={patientId}
                 dependantId={isViewingDependant ? dependantId : undefined}
+                motherFirstName={summarySubject.firstName}
+              />
+            )}
+
+            {activeTab === 'babyDelivery' && isAntenatalCard && (
+              <BabyDeliveryTab
+                admissionId={admission?._id || admission?.id}
+                motherFirstName={summarySubject.firstName}
               />
             )}
           </section>

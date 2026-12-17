@@ -1,5 +1,5 @@
 /* eslint-disable no-unused-vars */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FaTimes, FaShieldAlt, FaCopy } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { addDependantForPatient } from '@/services/api/dependantAPI';
@@ -34,9 +34,31 @@ const emptyDependant = {
   },
 };
 
-const AddDependantModal = ({ isOpen, onClose, patient, onSuccess }) => {
+const AddDependantModal = ({
+  isOpen,
+  onClose,
+  patient,
+  onSuccess,
+  initialDependant,
+  singleDependant = false,
+  dialogTitle = 'Add Dependant',
+  submitLabel = 'Save Dependant(s)',
+}) => {
   const [dependants, setDependants] = useState([{ ...emptyDependant }]);
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    if (isOpen && initialDependant) {
+      setDependants([{
+        ...emptyDependant,
+        ...initialDependant,
+        isHmo: false,
+        hmo: { ...emptyDependant.hmo },
+      }]);
+    } else if (isOpen && !initialDependant) {
+      setDependants([{ ...emptyDependant }]);
+    }
+  }, [isOpen, initialDependant]);
 
   if (!isOpen || !patient) return null;
 
@@ -179,21 +201,14 @@ const AddDependantModal = ({ isOpen, onClose, patient, onSuccess }) => {
         return addDependantForPatient(patientId, payload);
       });
 
-      const promise = Promise.all(promises);
-      toast.promise(
-        promise,
-        {
-          loading: `Adding ${dependants.length} dependant${dependants.length > 1 ? 's' : ''}...`,
-          success: 'Dependants added successfully',
-          error: (err) => getErrorMessage(err, 'Failed to add dependants'),
-        },
-        { duration: 3000 }
+      const results = await Promise.all(promises);
+      if (onSuccess) await onSuccess(results);
+      toast.success(
+        `${dependants.length} dependant${dependants.length === 1 ? '' : 's'} created successfully`
       );
-
-      await promise;
-      onSuccess && onSuccess();
       onClose();
-    } catch {
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to add dependant'));
     } finally {
       setIsLoading(false);
     }
@@ -212,7 +227,7 @@ const AddDependantModal = ({ isOpen, onClose, patient, onSuccess }) => {
           {/* Header */}
           <div className="flex justify-between items-center mb-4">
             <div>
-              <h2 className="text-2xl font-bold text-base-content">Add Dependant</h2>
+              <h2 className="text-2xl font-bold text-base-content">{dialogTitle}</h2>
               <p className="text-xs text-base-content/70">
                 Register dependants for {patient.firstName} {patient.lastName} ({patient.cardNo})
               </p>
@@ -245,7 +260,7 @@ const AddDependantModal = ({ isOpen, onClose, patient, onSuccess }) => {
                 <div key={index} className="p-4 border rounded-xl border-base-300 bg-base-100 space-y-4">
                   <div className="flex justify-between items-center border-b border-base-200 pb-2">
                     <h3 className="text-sm font-bold uppercase tracking-wider text-base-content/80">
-                      Dependant #{index + 1}
+                      {singleDependant ? 'Baby profile' : `Dependant #${index + 1}`}
                     </h3>
                     {dependants.length > 1 && (
                       <button
@@ -463,15 +478,17 @@ const AddDependantModal = ({ isOpen, onClose, patient, onSuccess }) => {
             </div>
 
             <div className="flex justify-between items-center pt-2">
-              <button type="button" className="btn btn-outline btn-sm" onClick={addRow}>
-                + Add Another Dependant
-              </button>
+              {!singleDependant ? (
+                <button type="button" className="btn btn-outline btn-sm" onClick={addRow}>
+                  + Add Another Dependant
+                </button>
+              ) : <span />}
               <div className="space-x-2">
                 <button type="button" className="btn btn-ghost btn-sm" onClick={handleCancel} disabled={isLoading}>
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary btn-sm" disabled={isLoading}>
-                  {isLoading ? 'Saving...' : 'Save Dependant(s)'}
+                  {isLoading ? 'Saving...' : submitLabel}
                 </button>
               </div>
             </div>
