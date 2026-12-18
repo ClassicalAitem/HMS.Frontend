@@ -210,7 +210,7 @@ const CashierPatientDetails = () => {
     const fetchCredits = async () => {
       try {
         setCreditsLoading(true);
-        const data = await getPatientCredits(patientId);
+        const data = await getPatientCredits(patientId, dependantId);
         if (!active) return;
         setPatientCredits(Array.isArray(data?.entries) ? data.entries : []);
         setTotalCredit(Number(data?.totalCredit) || 0);
@@ -223,7 +223,7 @@ const CashierPatientDetails = () => {
     };
     if (patientId) fetchCredits();
     return () => { active = false; };
-  }, [patientId]);
+  }, [patientId, dependantId]);
 
   useEffect(() => {
     let active = true;
@@ -372,8 +372,8 @@ const CashierPatientDetails = () => {
 
     setSavingCredit(true);
     try {
-      await createPatientCredit(patientId, { amount, reason, sourceReference });
-      const data = await getPatientCredits(patientId);
+      await createPatientCredit(patientId, { amount, reason, sourceReference }, dependantId);
+      const data = await getPatientCredits(patientId, dependantId);
       setPatientCredits(Array.isArray(data?.entries) ? data.entries : []);
       setTotalCredit(Number(data?.totalCredit) || 0);
       setCreditForm({ amount: '', reason: '', sourceReference: '' });
@@ -418,7 +418,7 @@ const CashierPatientDetails = () => {
       const billingsData = billingsRes?.data?.data || billingsRes?.data || [];
       setBillings(filterSubjectRecords(Array.isArray(billingsData) ? billingsData : []));
 
-      const creditData = await getPatientCredits(patientId);
+      const creditData = await getPatientCredits(patientId, dependantId);
       setPatientCredits(Array.isArray(creditData?.entries) ? creditData.entries : []);
       setTotalCredit(Number(creditData?.totalCredit) || 0);
     } catch (refreshError) {
