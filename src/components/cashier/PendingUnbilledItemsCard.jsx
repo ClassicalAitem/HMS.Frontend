@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaFileInvoice, FaTag, FaChevronDown, FaChevronRight, FaCheckSquare, FaPlus, FaTrash } from 'react-icons/fa';
@@ -109,6 +109,7 @@ const PendingUnbilledItemsCard = ({
   const [isAdmissionChargeModalOpen, setIsAdmissionChargeModalOpen] = useState(false);
   const [updatingAdmissionCharges, setUpdatingAdmissionCharges] = useState(false);
   const [admissionAwaitingPlacement, setAdmissionAwaitingPlacement] = useState(null);
+  const lastFocusRefreshAt = useRef(0);
 
   // Build count map of sub-items already billed in existing Billing records (supports identical duplicate items)
   const { billedSubItemCounts, billedAdmissionQuantities } = useMemo(() => {
@@ -136,7 +137,7 @@ const PendingUnbilledItemsCard = ({
     return { billedSubItemCounts: counts, billedAdmissionQuantities: admissionQuantities };
   }, [billings]);
 
-  const loadPendingItems = useCallback(async () => {
+  const loadPendingItems = useCallback(async ({ preserveSelection = false } = {}) => {
     if (!patientId) return;
     setLoading(true);
     try {
@@ -547,15 +548,6 @@ const PendingUnbilledItemsCard = ({
         });
       }
 
-      const admissionsAwaitingPharmacistReview = new Set(
-        pending
-          .filter((item) =>
-            item.admissionId &&
-            item.prescriptionId &&
-            (!item.isPharmacistVerified || !item.hasPharmacistConfirmedPrice)
-          )
-          .map((item) => String(item.admissionId))
-      );
       const pendingWithAdmissionStatus = pending.map((item) => {
         const admission = item.admissionId ? admissionById.get(String(item.admissionId)) : null;
         return {
@@ -568,11 +560,6 @@ const PendingUnbilledItemsCard = ({
           awaitingProcedurePrice: Boolean(item.surgeryId && !item.hasBillableProcedurePrice),
           awaitingServiceChargePrice: Boolean(
             item.investigationId && !item.hasConfiguredServiceChargePrice
-          ),
-          awaitingPharmacistVerification: Boolean(
-            admission &&
-            (admission.antenatalId || admission.consultationId) &&
-            admissionsAwaitingPharmacistReview.has(String(item.admissionId))
           ),
         };
       });
@@ -603,16 +590,16 @@ const PendingUnbilledItemsCard = ({
         setHiddenAdmissionGroups([]);
       }
       setItems(visiblePendingItems);
-      setSelectedKeys(new Set(
-        visiblePendingItems
-          .filter((item) =>
-            !item.awaitingPlacementReview &&
-            !item.awaitingProcedurePrice &&
-              !item.awaitingServiceChargePrice &&
-            !item.awaitingPharmacistVerification
-          )
-          .map((item) => item.key)
-      ));
+      const billableKeys = visiblePendingItems
+        .filter((item) =>
+          !item.awaitingPlacementReview &&
+          !item.awaitingProcedurePrice &&
+          !item.awaitingServiceChargePrice
+        )
+        .map((item) => item.key);
+      setSelectedKeys((previous) => preserveSelection
+        ? new Set(Array.from(previous).filter((key) => billableKeys.includes(key)))
+        : new Set(billableKeys));
     } catch (err) {
       console.error('Failed to load pending unbilled items:', err);
     } finally {
@@ -669,12 +656,28 @@ const PendingUnbilledItemsCard = ({
     loadPendingItems();
   }, [loadPendingItems]);
 
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastFocusRefreshAt.current < 1000) return;
+      lastFocusRefreshAt.current = now;
+      loadPendingItems({ preserveSelection: true });
+    };
+
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [loadPendingItems]);
+
   const billableItems = items.filter(
     (item) =>
       !item.awaitingPlacementReview &&
       !item.awaitingProcedurePrice &&
-      !item.awaitingServiceChargePrice &&
-      !item.awaitingPharmacistVerification
+      !item.awaitingServiceChargePrice
   );
   const allBillableSelected = billableItems.length > 0 && billableItems.every((item) => selectedKeys.has(item.key));
   const someSelected = selectedKeys.size > 0 && !allBillableSelected;
@@ -692,8 +695,7 @@ const PendingUnbilledItemsCard = ({
     if (
       item?.awaitingPlacementReview ||
       item?.awaitingProcedurePrice ||
-      item?.awaitingServiceChargePrice ||
-      item?.awaitingPharmacistVerification
+      item?.awaitingServiceChargePrice
     ) return;
     setSelectedKeys((prev) => {
       const next = new Set(prev);
@@ -709,7 +711,6 @@ const PendingUnbilledItemsCard = ({
         !it.awaitingPlacementReview &&
         !it.awaitingProcedurePrice &&
         !it.awaitingServiceChargePrice &&
-        !it.awaitingPharmacistVerification &&
         selectedKeys.has(it.key)
     ),
     [items, selectedKeys]
@@ -1021,7 +1022,6 @@ const PendingUnbilledItemsCard = ({
                       !it.awaitingPlacementReview &&
                       !it.awaitingProcedurePrice &&
                       !it.awaitingServiceChargePrice &&
-                      !it.awaitingPharmacistVerification &&
                       selectedKeys.has(it.key);
                     const lineTotal = Number(it.price || 0) * Number(it.quantity || 1);
                     return (
@@ -1038,8 +1038,7 @@ const PendingUnbilledItemsCard = ({
                             disabled={
                               it.awaitingPlacementReview ||
                               it.awaitingProcedurePrice ||
-                              it.awaitingServiceChargePrice ||
-                              it.awaitingPharmacistVerification
+                              it.awaitingServiceChargePrice
                             }
                             onChange={() => toggleItem(it.key)}
                           />
@@ -1066,11 +1065,6 @@ const PendingUnbilledItemsCard = ({
                           {it.awaitingServiceChargePrice && (
                             <span className="badge badge-error badge-xs mt-0.5">
                               Missing or inactive investigation service charge
-                            </span>
-                          )}
-                          {it.awaitingPharmacistVerification && (
-                            <span className="badge badge-warning badge-xs mt-0.5">
-                              Waiting for pharmacist prescription confirmation
                             </span>
                           )}
                           {it.regimenSummary && (
