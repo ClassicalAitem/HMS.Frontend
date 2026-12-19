@@ -151,6 +151,7 @@ const initialApgarScore = {
 };
 
 const initialBabyAssessment = {
+  sex: '',
   apgarScore: { ...initialApgarScore },
   weight: '',
   length: '',
@@ -982,6 +983,11 @@ const CreateSurgicalNote = () => {
         surgeryResult?.id ||
         targetSurgeryId
       );
+      const admissionId =
+        surgeryResult?.data?.admissionId ||
+        surgeryResult?.admissionId ||
+        editSurgery?.admissionId ||
+        appointmentSnapshot?.admissionId;
 
       // Create prescription in pharmacy queue if medications were entered
       if (validPrescriptions.length > 0) {
@@ -1012,6 +1018,7 @@ const CreateSurgicalNote = () => {
             ...(dependantId ? { dependantId } : {}),
             ...(consultationId ? { consultationId } : {}),
             surgeryId: createdSurgeryId,
+            ...(admissionId ? { admissionId } : {}),
             status: 'pending',
             medications: rxMedications,
           }, createdSurgeryId, 'surgery');
@@ -1831,6 +1838,19 @@ const CreateSurgicalNote = () => {
                       </Field>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <Field label="Sex">
+                          <select
+                            name="sex"
+                            value={b.sex || ''}
+                            onChange={e => handleBabyChange(idx, e)}
+                            className="select select-bordered w-full"
+                          >
+                            <option value="">Select sex</option>
+                            <option value="female">Female</option>
+                            <option value="male">Male</option>
+                            <option value="other">Other</option>
+                          </select>
+                        </Field>
                         <Field label="Weight">
                           <input name="weight" value={b.weight} onChange={e => handleBabyChange(idx, e)} className="input input-bordered w-full" />
                         </Field>

@@ -285,6 +285,7 @@ const LaboratoryPatientDetails = () => {
         <ConsultationAntenatalHistory
           patientId={patientId}
           patient={patient}
+          subject={dependant || patient}
           dependantId={dependantId}
           enabled={Boolean(patient)}
         />

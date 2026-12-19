@@ -10,6 +10,7 @@ import PatientTagSelector from "@/components/chat/PatientTagSelector";
 import MessageInfoModal from "@/components/chat/MessageInfoModal";
 import AlertModal from "@/components/modals/AlertModal";
 import { MessageReactionPicker, MessageReactionBadges } from "@/components/chat/MessageReactions";
+import toast from "react-hot-toast";
 import {
   FaPaperPlane,
   FaComments,
@@ -29,6 +30,7 @@ import {
   FaSmile,
   FaCheckDouble,
   FaInfoCircle,
+  FaLifeRing,
 } from "react-icons/fa";
 
 const renderMessageContent = (content, highlight = "") => {
@@ -189,6 +191,7 @@ export const MessagesPage = () => {
 
   // Modals
   const [showStaffModal, setShowStaffModal] = useState(false);
+  const [openingSupportChat, setOpeningSupportChat] = useState(false);
   const [showBroadcastModal, setShowBroadcastModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState(null);
@@ -624,6 +627,35 @@ export const MessagesPage = () => {
     }
   };
 
+  const handleOpenDeveloperSupport = async () => {
+    setOpeningSupportChat(true);
+    try {
+      const response = await chatAPI.getOrCreateSupportConversation();
+      const conversation = response?.data;
+      if (!conversation?.id) {
+        throw new Error("Could not open developer support chat");
+      }
+
+      setConversations((previous) => [
+        conversation,
+        ...previous.filter((item) => item.id !== conversation.id),
+      ]);
+      handleSelectConversation(conversation);
+      if (conversation.supportRoute === "administrators") {
+        toast("Hospital administrators are monitoring this support chat.");
+      }
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message ||
+          error?.response?.data?.error ||
+          error?.message ||
+          "Could not open developer support chat",
+      );
+    } finally {
+      setOpeningSupportChat(false);
+    }
+  };
+
   const filteredConversations = conversations.filter((c) => {
     if (isManagementRole && c.type === "direct") return false;
     if (activeTab === "roles" && c.type !== "role_group" && c.type !== "group") return false;
@@ -658,6 +690,21 @@ export const MessagesPage = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleOpenDeveloperSupport}
+              disabled={openingSupportChat}
+              className="btn btn-sm btn-outline rounded-xl px-2 text-xs font-semibold"
+              title="Open a private developer support conversation"
+            >
+              {openingSupportChat ? (
+                <FaSpinner className="animate-spin" />
+              ) : (
+                <FaLifeRing />
+              )}
+              <span className="hidden xl:inline">Developer Support</span>
+              <span className="xl:hidden">Support</span>
+            </button>
             {!isManagementRole && (
               <button
                 onClick={() => setShowStaffModal(true)}

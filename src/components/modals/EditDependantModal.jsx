@@ -4,7 +4,13 @@ import toast from 'react-hot-toast';
 import { updateDependant } from '@/services/api/dependantAPI';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { useAppSelector } from '@/store/hooks';
-import { CARD_TYPE_LABELS, MAX_CARD_LIMIT, getDependantCardTypes, normalizeCardTypes } from '@/constants/cardTypes';
+import {
+  CARD_TYPE,
+  CARD_TYPE_LABELS,
+  MAX_CARD_LIMIT,
+  getDependantCardTypes,
+  normalizeCardTypes,
+} from '@/constants/cardTypes';
 
 const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSuccess }) => {
   const { user } = useAppSelector((state) => state.auth);
@@ -13,8 +19,11 @@ const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSu
   const dependants = useMemo(() => patient?.dependants || [], [patient]);
   const [selectedDependantId, setSelectedDependantId] = useState('');
   const selectedDependant = dependants.find((d) => (d.id || d._id) === selectedDependantId) || {};
-  const originalCardTypes = getDependantCardTypes(selectedDependant);
-  const guardianCardTypes = normalizeCardTypes(patient?.cardTypes, patient?.cardType);
+  const guardianCardTypes = useMemo(
+    () => normalizeCardTypes(patient?.cardTypes, patient?.cardType),
+    [patient?.cardTypes, patient?.cardType],
+  );
+  const existingCardTypes = getDependantCardTypes(selectedDependant);
   const [form, setForm] = useState({
     firstName: '',
     middleName: '',
@@ -27,9 +36,18 @@ const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSu
     familyName: '',
     companyName: ''
   });
-  const addedCardTypes = form.cardTypes.filter((type) => !originalCardTypes.includes(type));
-  const inheritedFamilyAvailable =
-    guardianCardTypes.includes('family') && !form.cardTypes.includes('family');
+  const addedCardTypes = form.cardTypes.filter((type) =>
+    !existingCardTypes.includes(type) &&
+    !(type === CARD_TYPE.FAMILY && guardianCardTypes.includes(CARD_TYPE.FAMILY))
+  );
+  const cardTypesChanged =
+    form.cardTypes.length !== existingCardTypes.length ||
+    form.cardTypes.some((type) => !existingCardTypes.includes(type));
+  const cardSelectionChanged =
+    form.cardType !== (selectedDependant.cardType || existingCardTypes[0] || '');
+  const inheritedFamilyRegistered =
+    guardianCardTypes.includes(CARD_TYPE.FAMILY) &&
+    form.cardTypes.includes(CARD_TYPE.FAMILY);
   const [isLoading, setIsLoading] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
 
@@ -40,6 +58,7 @@ const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSu
         : (dependants[0]?.id || dependants[0]?._id || '');
       setSelectedDependantId(targetId);
       const initial = dependants.find(d => (d.id || d._id) === targetId) || dependants[0] || {};
+      const initialCardTypes = getDependantCardTypes(initial, guardianCardTypes);
       setForm({
         firstName: initial.firstName || '',
         middleName: initial.middleName || '',
@@ -47,8 +66,10 @@ const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSu
         dob: initial.dob ? String(initial.dob).split('T')[0] : '',
         gender: (initial.gender || '').toLowerCase(),
         relationshipType: initial.relationshipType || '',
-        cardType: initial.cardType || '',
-        cardTypes: getDependantCardTypes(initial),
+        cardType: initialCardTypes.includes(initial.cardType)
+          ? initial.cardType
+          : initialCardTypes[0] || '',
+        cardTypes: initialCardTypes,
         familyName: initial.familyName || '',
         companyName: initial.companyName || ''
       });
@@ -58,13 +79,14 @@ const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSu
       setForm({ firstName: '', middleName: '', lastName: '', dob: '', gender: '', relationshipType: '', cardType: '', cardTypes: [], familyName: '', companyName: '' });
       setPaymentConfirmed(false);
     }
-  }, [isOpen, dependants, initialDependantId]);
+  }, [isOpen, dependants, initialDependantId, guardianCardTypes]);
 
   if (!isOpen || !patient) return null;
 
   const onSelectChange = (id) => {
     setSelectedDependantId(id);
     const selected = dependants.find(d => (d.id || d._id) === id) || {};
+    const selectedCardTypes = getDependantCardTypes(selected, guardianCardTypes);
     setForm({
       firstName: selected.firstName || '',
       middleName: selected.middleName || '',
@@ -72,8 +94,10 @@ const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSu
       dob: selected.dob || '',
       gender: (selected.gender || '').toLowerCase(),
       relationshipType: selected.relationshipType || '',
-      cardType: selected.cardType || '',
-      cardTypes: getDependantCardTypes(selected),
+      cardType: selectedCardTypes.includes(selected.cardType)
+        ? selected.cardType
+        : selectedCardTypes[0] || '',
+      cardTypes: selectedCardTypes,
       familyName: selected.familyName || '',
       companyName: selected.companyName || ''
     });
@@ -88,14 +112,21 @@ const handleChange = (field, value) =>
     if (!form.firstName || !form.lastName || !form.relationshipType) {
       return 'First name, last name, and relationship type are required';
     }
-    if (form.cardTypes.length > MAX_CARD_LIMIT) {
-      return `A dependant can hold a maximum of ${MAX_CARD_LIMIT} cards`;
+    if (canEditCardType && (form.cardTypes.length === 0 || form.cardTypes.length > MAX_CARD_LIMIT)) {
+      return `A dependant profile must have between 1 and ${MAX_CARD_LIMIT} card types`;
+    }
+    const inheritedFamilySelected =
+      form.cardType === CARD_TYPE.FAMILY &&
+      guardianCardTypes.includes(CARD_TYPE.FAMILY) &&
+      !form.cardTypes.includes(CARD_TYPE.FAMILY);
+    if (canEditCardType && !form.cardTypes.includes(form.cardType) && !inheritedFamilySelected) {
+      return 'The active card type must be registered';
     }
     if (canEditCardType && addedCardTypes.length > 0 && !paymentConfirmed) {
-      return 'Confirm that payment for the new card was verified outside HMS';
+      return 'Confirm that payment for the added card types was verified outside HMS';
     }
-    if (canEditCardType && form.cardTypes.includes('family') && !form.familyName.trim()) return 'Family name is required for a family card';
-    if (canEditCardType && form.cardTypes.includes('company') && !form.companyName.trim()) return 'Company name is required for a company card';
+    if (canEditCardType && form.cardTypes.includes(CARD_TYPE.FAMILY) && !inheritedFamilyRegistered && !form.familyName.trim()) return 'Family name is required for a family card';
+    if (canEditCardType && form.cardTypes.includes(CARD_TYPE.COMPANY) && !form.companyName.trim()) return 'Company name is required for a company card';
     if (form.dob) {
       const isoPattern = /^\d{4}-\d{2}-\d{2}$/; // YYYY-MM-DD
       if (!isoPattern.test(form.dob)) return 'Date of birth must be in YYYY-MM-DD format';
@@ -114,20 +145,11 @@ const handleChange = (field, value) =>
       const newVal = (val || '').toString().toLowerCase();
       if (val !== undefined && newVal !== origVal) payload[key] = val || null;
     });
-    const originalCardTypes = getDependantCardTypes(original);
-    const cardListChanged =
-      form.cardTypes.length !== originalCardTypes.length ||
-      form.cardTypes.some((type) => !originalCardTypes.includes(type));
-    if (
-      canEditCardType &&
-      (cardListChanged || (form.cardType || null) !== (original.cardType || null))
-    ) {
+    if (canEditCardType && (cardTypesChanged || cardSelectionChanged)) {
       payload.cardTypes = form.cardTypes;
-      if ((form.cardType || null) !== (original.cardType || null)) {
-        payload.cardType = form.cardType || null;
-      }
-      if (form.cardTypes.includes('family')) payload.familyName = form.familyName || null;
-      if (form.cardTypes.includes('company')) payload.companyName = form.companyName || null;
+      payload.cardType = form.cardType;
+      if (form.cardTypes.includes(CARD_TYPE.FAMILY) && !inheritedFamilyRegistered) payload.familyName = form.familyName || null;
+      if (form.cardTypes.includes(CARD_TYPE.COMPANY)) payload.companyName = form.companyName || null;
       if (addedCardTypes.length > 0) payload.paymentConfirmed = true;
     }
     return payload;
@@ -277,110 +299,98 @@ const handleChange = (field, value) =>
             {canEditCardType && (
               <div className="space-y-4">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h3 className="text-sm font-medium text-base-content">
-                      Registered cards for this dependant (Maximum {MAX_CARD_LIMIT} Cards)
-                    </h3>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded ${form.cardTypes.length >= MAX_CARD_LIMIT ? 'bg-warning/20 text-warning-content' : 'text-base-content/60'}`}>
-                      {form.cardTypes.length}/{MAX_CARD_LIMIT} registered
-                    </span>
+                  <div className="mb-2 flex items-center justify-between">
+                    <label className="text-sm font-medium text-base-content">Registered card types</label>
+                    <span className="text-xs text-base-content/60">{form.cardTypes.length}/{MAX_CARD_LIMIT}</span>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                     {Object.entries(CARD_TYPE_LABELS).map(([type, label]) => {
                       const registered = form.cardTypes.includes(type);
-                      const previouslyRegistered = originalCardTypes.includes(type);
                       const limitReached = !registered && form.cardTypes.length >= MAX_CARD_LIMIT;
+                      const lastCard = registered && form.cardTypes.length === 1;
                       return (
-                        <label
-                          key={type}
-                          className={`flex items-center gap-2 text-sm ${previouslyRegistered ? 'cursor-not-allowed opacity-80' : limitReached ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-                          title={limitReached ? `Maximum limit of ${MAX_CARD_LIMIT} cards reached` : ''}
-                        >
+                        <label key={type} className="flex items-center gap-2 text-sm">
                           <input
                             type="checkbox"
                             className="checkbox checkbox-sm checkbox-primary"
                             checked={registered}
-                            disabled={previouslyRegistered || limitReached}
+                            disabled={
+                              limitReached ||
+                              lastCard ||
+                              (!registered &&
+                                type === CARD_TYPE.ANTENATAL &&
+                                String(form.gender).toLowerCase() !== "female")
+                            }
                             onChange={(e) => {
-                              if (e.target.checked && form.cardTypes.length >= MAX_CARD_LIMIT) {
-                                toast.error(`A dependant can hold a maximum of ${MAX_CARD_LIMIT} cards`);
-                                return;
-                              }
+                              const nextCardTypes = e.target.checked
+                                ? [...form.cardTypes, type]
+                                : form.cardTypes.filter((cardType) => cardType !== type);
                               setForm((current) => ({
                                 ...current,
-                                cardTypes: e.target.checked
-                                  ? [...current.cardTypes, type]
-                                  : current.cardTypes.filter((item) => item !== type),
-                                cardType: e.target.checked
-                                  ? type
-                                  : current.cardType === type
-                                    ? ''
-                                    : current.cardType,
+                                cardTypes: nextCardTypes,
+                                cardType: nextCardTypes.includes(current.cardType)
+                                  ? current.cardType
+                                  : nextCardTypes[0],
                               }));
                               if (e.target.checked) setPaymentConfirmed(false);
                             }}
                           />
-                          <span className={registered ? "font-semibold text-primary" : ""}>
-                            {label} Card {previouslyRegistered && <span className="text-xs text-base-content/50">(Registered)</span>}
-                          </span>
+                          <span className={registered ? 'font-semibold text-primary' : ''}>{label} Card</span>
                         </label>
                       );
                     })}
                   </div>
-                  <p className="mt-2 text-xs text-base-content/60">
-                    Registered cards cannot be removed. Dependants can hold a maximum of {MAX_CARD_LIMIT} cards. Adding a card requires payment confirmation outside HMS.
-                  </p>
                 </div>
 
                 <div>
-                  <label className="block mb-1 text-sm text-base-content/70">Current card for future visits</label>
+                  <label className="block mb-1 text-sm text-base-content/70">Active card for future visits</label>
                   <select
                     className="w-full select select-bordered"
                     value={form.cardType}
                     onChange={(e) => handleChange('cardType', e.target.value)}
                   >
-                    <option value="">No individual card selected</option>
                     {form.cardTypes.map((type) => (
-                      <option key={type} value={type}>{CARD_TYPE_LABELS[type]} Card</option>
+                      <option key={type} value={type}>
+                        {CARD_TYPE_LABELS[type]} Card
+                        {type === CARD_TYPE.FAMILY && guardianCardTypes.includes(CARD_TYPE.FAMILY)
+                          ? ' (guardian coverage)'
+                          : ''}
+                      </option>
                     ))}
-                    {inheritedFamilyAvailable && (
-                      <option value="family">Family Card (guardian coverage)</option>
-                    )}
                   </select>
-                  {inheritedFamilyAvailable && (
-                    <p className="mt-1 text-xs text-base-content/60">
-                      The guardian's family card is available without changing the guardian's card or registering a separate family card.
-                    </p>
-                  )}
-                  {form.cardTypes.includes('family') && (
-                    <input
-                      type="text"
-                      className="mt-2 w-full input input-bordered"
-                      placeholder="Family name"
-                      value={form.familyName}
-                      onChange={(e) => handleChange('familyName', e.target.value)}
-                    />
-                  )}
-                  {form.cardTypes.includes('company') && (
-                    <input
-                      type="text"
-                      className="mt-2 w-full input input-bordered"
-                      placeholder="Company name"
-                      value={form.companyName}
-                      onChange={(e) => handleChange('companyName', e.target.value)}
-                    />
-                  )}
                 </div>
-
+                {inheritedFamilyRegistered && form.cardType === CARD_TYPE.FAMILY && (
+                  <p className="text-xs text-base-content/60">
+                    This dependant uses the guardian's family card.
+                  </p>
+                )}
+                {form.cardTypes.includes(CARD_TYPE.FAMILY) && !inheritedFamilyRegistered && (
+                  <input
+                    type="text"
+                    className="mt-2 w-full input input-bordered"
+                    placeholder="Family name"
+                    value={form.familyName}
+                    onChange={(e) => handleChange('familyName', e.target.value)}
+                  />
+                )}
+                {form.cardTypes.includes(CARD_TYPE.COMPANY) && (
+                  <input
+                    type="text"
+                    className="mt-2 w-full input input-bordered"
+                    placeholder="Company name"
+                    value={form.companyName}
+                    onChange={(e) => handleChange('companyName', e.target.value)}
+                  />
+                )}
                 {addedCardTypes.length > 0 && (
-                  <label className="flex items-start gap-2 text-sm">
+                  <label className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/10 p-3 text-sm">
                     <input
                       type="checkbox"
                       className="mt-0.5 checkbox checkbox-sm checkbox-primary"
                       checked={paymentConfirmed}
                       onChange={(e) => setPaymentConfirmed(e.target.checked)}
                     />
-                    <span>I confirm payment for the added card was verified outside HMS.</span>
+                    <span>I confirm payment for the added card types was verified outside HMS.</span>
                   </label>
                 )}
               </div>

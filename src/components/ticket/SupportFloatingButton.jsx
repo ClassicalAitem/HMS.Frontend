@@ -42,7 +42,7 @@ const SupportFloatingButton = () => {
       }
       setIsMenuOpen(false);
       if (conversation.supportRoute === 'administrators') {
-        toast('Developer Support is not configured; your chat is routed to hospital administrators.');
+        toast('No active Developer or IT Support account was found. Hospital administrators will monitor this chat until one is added.');
       }
       navigate(`/messages?conversationId=${encodeURIComponent(conversation.id)}`);
     } catch (error) {

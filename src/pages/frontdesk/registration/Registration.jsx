@@ -544,6 +544,11 @@ const Registration = () => {
                         <option value="emergency">Emergency Card</option>
                         <option value="antenatal">Antenatal Card</option>
                       </select>
+                      {formData.cardType === 'antenatal' && (
+                        <p className="mt-2 text-xs text-base-content/60">
+                          Antenatal is a separate patient profile. Register a second profile if this patient also needs a personal or family card.
+                        </p>
+                      )}
                     </div>
                     {formData.cardType === 'family' && (
                       <div>

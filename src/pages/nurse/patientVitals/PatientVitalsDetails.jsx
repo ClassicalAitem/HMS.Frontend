@@ -1089,7 +1089,7 @@ useEffect(() => {
           /> */}
 
           {/* Antenatal Records (Nurse view) */}
-          {(summarySubject?.gender?.toLowerCase() === 'female' || antenatalRecords.length > 0) && (
+          {summarySubject?.gender?.toLowerCase() === 'female' && (
           <div className="shadow-xl card bg-base-100 mb-4">
             <div className="p-4 card-body">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">

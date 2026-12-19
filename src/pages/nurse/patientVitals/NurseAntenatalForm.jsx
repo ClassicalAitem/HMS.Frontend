@@ -77,6 +77,11 @@ const NurseAntenatalForm = () => {
     if (!selectedDependantId) return null;
     return dependants.find(d => (d.id || d._id) === selectedDependantId) || null;
   }, [selectedDependantId, dependants]);
+  const antenatalSubject = isViewingDependant
+    ? selectedDependant || incomingDependantSnapshot || dependantSnapshot
+    : patient;
+  const isAntenatalEligible =
+    String(antenatalSubject?.gender || "").toLowerCase() === "female";
 
   const [openSections, setOpenSections] = useState({
     medical: true,
@@ -418,6 +423,10 @@ const NurseAntenatalForm = () => {
   };
 
   const handleSave = async () => {
+    if (!isAntenatalEligible) {
+      toast.error("Antenatal records can only be created for female profiles");
+      return;
+    }
     setSaving(true);
     const backendData = transformFrontendToBackend(formData);
     toast.promise(
@@ -505,10 +514,30 @@ const NurseAntenatalForm = () => {
     }
   };
 
-  if (loadingPatient || loadingData) {
+  if (
+    loadingPatient ||
+    loadingData ||
+    (isViewingDependant && !selectedDependant && !incomingDependantSnapshot && !dependantSnapshot)
+  ) {
     return (
       <NurseLayout>
         <KolakLoader fullscreen />
+      </NurseLayout>
+    );
+  }
+
+  if (!isAntenatalEligible) {
+    return (
+      <NurseLayout>
+        <div className="mx-auto max-w-xl rounded-xl border border-base-300 bg-base-100 p-6 text-center shadow-sm">
+          <h1 className="text-xl font-semibold text-base-content">Antenatal records unavailable</h1>
+          <p className="mt-2 text-sm text-base-content/70">
+            Antenatal records are only available for female profiles.
+          </p>
+          <button type="button" className="btn btn-primary btn-sm mt-4" onClick={handleCancelOrClose}>
+            Back
+          </button>
+        </div>
       </NurseLayout>
     );
   }

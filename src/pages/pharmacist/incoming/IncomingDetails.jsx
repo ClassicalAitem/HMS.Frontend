@@ -502,11 +502,7 @@ const getDispenseInfo = (med) => {
       const isUnavailable = m.availability === 'unavailable'
       const computedLineTotal = isUnavailable
         ? 0
-        : isVerified && m.lineTotal !== undefined
-        ? Number(m.lineTotal)
-        : isVerified
-        ? verifiedBilledQty * verifiedUnitPrice
-        : Number(dispenseInfo.lineTotal ?? (verifiedBilledQty * verifiedUnitPrice))
+        : verifiedBilledQty * verifiedUnitPrice
 
       return {
         ...m,

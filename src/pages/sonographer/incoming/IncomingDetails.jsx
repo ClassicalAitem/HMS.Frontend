@@ -767,6 +767,7 @@ useEffect(() => {
           <ConsultationAntenatalHistory
             patientId={patient?.id || patient?._id || patientId}
             patient={patient}
+            subject={isViewingDependant ? dependantInfo : patient}
             dependantId={dependantId}
             enabled={Boolean(patient) && patientType !== "opd"}
           />

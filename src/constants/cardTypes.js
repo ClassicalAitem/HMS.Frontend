@@ -25,7 +25,7 @@ export const CARD_TYPE_STYLES = {
   antenatal: 'badge badge-warning',
 };
 
-export const MAX_CARD_LIMIT = 2;
+export const MAX_CARD_LIMIT = 3;
 
 export const normalizeCardTypes = (cardTypes, currentCardType) => {
   let parsedTypes = [];
@@ -42,10 +42,19 @@ export const normalizeCardTypes = (cardTypes, currentCardType) => {
   return unique.length > 0 ? unique : ['personal'];
 };
 
-export const getDependantCardTypes = (dependant) =>
-  Array.isArray(dependant?.cardTypes)
+export const getDependantCardTypes = (dependant, guardianCardTypes = []) => {
+  const cardTypes = Array.isArray(dependant?.cardTypes)
     ? normalizeCardTypes(dependant.cardTypes)
     : normalizeCardTypes(undefined, dependant?.cardType);
+  if (
+    cardTypes.length === 1 &&
+    cardTypes[0] === CARD_TYPE.PERSONAL &&
+    guardianCardTypes.includes(CARD_TYPE.FAMILY)
+  ) {
+    return [CARD_TYPE.FAMILY];
+  }
+  return cardTypes;
+};
 
 export const SERVICE_CHARGE_CATEGORY = {
   LABORATORY:  "laboratory",
