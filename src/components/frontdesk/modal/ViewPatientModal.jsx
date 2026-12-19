@@ -1,16 +1,22 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import SwitchPrincipalModal from '@/components/modals/SwitchPrincipalModal';
 
 const initials = (firstName = '', lastName = '') =>
   `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || '?';
 
-const ViewPatientModal = ({ patientId, patient }) => {
+const ViewPatientModal = ({
+  patientId,
+  patient,
+  enableTransfer = false,
+  onTransferSuccess,
+}) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
+  const [switchSubject, setSwitchSubject] = useState(null);
 
   const dependants = patient?.dependants || [];
-  const hasDependants = dependants.length > 0;
 
   const goTo = (subject) => {
     setIsOpen(false);
@@ -19,78 +25,141 @@ const ViewPatientModal = ({ patientId, patient }) => {
         state: { dependantId: subject.id, dependantSnapshot: subject.raw },
       });
     } else {
-      // Back to the guardian patient — clear dependant context
       navigate(location.pathname, { state: {} });
     }
   };
 
   const open = () => {
-    if (!hasDependants) {
-      // Nothing to pick — just (re)view the patient themself
+    if (dependants.length === 0 && !enableTransfer) {
       goTo({ type: 'patient', id: patientId });
       return;
     }
     setIsOpen(true);
   };
 
+  const subjects = [
+    {
+      id: patientId,
+      type: 'patient',
+      firstName: patient?.firstName,
+      lastName: patient?.lastName,
+      description: patient?.hospitalId || 'Principal patient',
+      raw: patient,
+    },
+    ...dependants.map((dependant) => ({
+      id: dependant.id,
+      type: 'dependant',
+      firstName: dependant.firstName,
+      lastName: dependant.lastName,
+      description: dependant.relationshipType || 'Dependant',
+      raw: dependant,
+    })),
+  ];
+
   return (
     <>
-      <button className="btn btn-outline btn-primary m-3" onClick={open}>
+      <button type="button" className="btn btn-outline btn-primary m-3" onClick={open}>
         View Patient
       </button>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
-          <div className="fixed inset-0 bg-black/60" onClick={() => setIsOpen(false)} />
-          <div className="relative z-10 w-full max-w-md shadow-xl card bg-base-100">
-            <div className="p-6 card-body">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-bold text-base-content">Who do you want to view?</h2>
-                <button className="btn btn-ghost btn-xs btn-circle" onClick={() => setIsOpen(false)}>✕</button>
-              </div>
-
-              <div className="space-y-2 max-h-80 overflow-y-auto">
-                {/* Patient option */}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            className="fixed inset-0 cursor-default bg-black/60"
+            aria-label="Close patient selector"
+            onClick={() => setIsOpen(false)}
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="patient-selector-title"
+            className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-base-300 bg-base-100 shadow-2xl"
+          >
+            <header className="border-b border-base-200 bg-base-200/40 px-6 py-5">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                    Patient profiles
+                  </p>
+                  <h2 id="patient-selector-title" className="mt-1 text-xl font-bold text-base-content">
+                    Choose a profile
+                  </h2>
+                  <p className="mt-1 text-sm text-base-content/60">
+                    Open a profile or start a transfer for that person.
+                  </p>
+                </div>
                 <button
-                  className="w-full flex items-center gap-3 p-3 rounded-lg border border-base-300 hover:border-primary hover:bg-primary/5 transition-all text-left"
-                  onClick={() => goTo({ type: 'patient', id: patientId })}
+                  type="button"
+                  className="btn btn-ghost btn-sm btn-circle"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Close"
                 >
-                  <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0">
-                    {initials(patient?.firstName, patient?.lastName)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold truncate">
-                      {`${patient?.firstName || ''} ${patient?.lastName || ''}`.trim() || 'Patient'}
-                    </div>
-                    <div className="text-xs text-base-content/50">{patient?.hospitalId || 'Patient'}</div>
-                  </div>
-                  <span className="badge badge-ghost badge-sm shrink-0">Patient</span>
+                  ×
                 </button>
-
-                {/* Dependant options */}
-                {dependants.map((dep) => (
-                  <button
-                    key={dep.id}
-                    className="w-full flex items-center gap-3 p-3 rounded-lg border border-base-300 hover:border-primary hover:bg-primary/5 transition-all text-left"
-                    onClick={() => goTo({ type: 'dependant', id: dep.id, raw: dep })}
-                  >
-                    <div className="w-9 h-9 rounded-full bg-secondary/10 text-secondary flex items-center justify-center text-xs font-bold shrink-0">
-                      {initials(dep.firstName, dep.lastName)}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-sm font-semibold truncate">
-                        {`${dep.firstName || ''} ${dep.lastName || ''}`.trim()}
-                      </div>
-                      <div className="text-xs text-base-content/50 capitalize">{dep.relationshipType || 'Dependant'}</div>
-                    </div>
-                    <span className="badge badge-ghost badge-sm shrink-0">Dependant</span>
-                  </button>
-                ))}
               </div>
+            </header>
+
+            <div className="max-h-[65vh] space-y-3 overflow-y-auto p-5">
+              {subjects.map((subject) => {
+                const isPatient = subject.type === 'patient';
+                return (
+                  <article
+                    key={`${subject.type}-${subject.id}`}
+                    className="flex flex-col gap-3 rounded-xl border border-base-300 bg-base-100 p-4 transition-colors hover:border-primary/40 sm:flex-row sm:items-center"
+                  >
+                    <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold ${isPatient ? 'bg-primary/10 text-primary' : 'bg-secondary/10 text-secondary'}`}>
+                      {initials(subject.firstName, subject.lastName)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="truncate font-semibold text-base-content">
+                        {`${subject.firstName || ''} ${subject.lastName || ''}`.trim() || 'Patient'}
+                      </h3>
+                      <p className="mt-0.5 truncate text-sm capitalize text-base-content/60">
+                        {subject.description}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={() => goTo(subject)}
+                      >
+                        View
+                      </button>
+                      {enableTransfer && (!isPatient || dependants.length > 0) && (
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          title={isPatient
+                            ? 'Switch roles with one of the dependants on this family card'
+                            : 'Switch roles: this dependant becomes the principal on the same family card'}
+                          onClick={() => {
+                            setIsOpen(false);
+                            setSwitchSubject(subject);
+                          }}
+                        >
+                          Transfer
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
-          </div>
+          </section>
         </div>
       )}
+
+      <SwitchPrincipalModal
+        isOpen={Boolean(switchSubject)}
+        onClose={() => setSwitchSubject(null)}
+        patient={patient}
+        dependant={switchSubject?.type === 'dependant' ? switchSubject.raw : null}
+        dependants={dependants}
+        // Either way the result is a new principal, so open their profile.
+        onSuccess={(result) => onTransferSuccess?.({ type: 'dependant' }, result)}
+      />
     </>
   );
 };

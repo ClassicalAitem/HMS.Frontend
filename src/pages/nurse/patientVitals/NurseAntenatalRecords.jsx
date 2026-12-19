@@ -47,6 +47,11 @@ const NurseAntenatalRecords = () => {
   const [selectedLabResultForModal, setSelectedLabResultForModal] = useState(null);
   const [isLabResultModalOpen, setIsLabResultModalOpen] = useState(false);
   const [showAllLabHistory, setShowAllLabHistory] = useState(false);
+  const antenatalSubject = isViewingDependant
+    ? dependants.find((dependant) => (dependant.id || dependant._id) === dependantId) || dependantSnapshot
+    : patient;
+  const isAntenatalEligible =
+    String(antenatalSubject?.gender || "").toLowerCase() === "female";
 
   const normalizeUserResponse = (response) => {
     if (response?.data?.data) return response.data.data;
@@ -258,9 +263,15 @@ const NurseAntenatalRecords = () => {
         if (mounted) setLoading(false);
       }
     };
-    if (patientId) fetchRecords();
+    if (patientId && isAntenatalEligible) {
+      fetchRecords();
+    } else {
+      setRecords([]);
+      setSelectedRecord(null);
+      setLoading(false);
+    }
     return () => { mounted = false; };
-  }, [patientId, isViewingDependant, dependantId]);
+  }, [patientId, isViewingDependant, dependantId, isAntenatalEligible]);
 
   // Load treatment plan data for selected antenatal record
   // Load treatment plan data for selected antenatal record
@@ -391,6 +402,7 @@ const NurseAntenatalRecords = () => {
   };
 
   const handleCreateNewRecord = () => {
+    if (!isAntenatalEligible) return;
     navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/new`, {
       state: {
         dependantId: dependantId || null,
@@ -399,6 +411,28 @@ const NurseAntenatalRecords = () => {
       }
     });
   };
+
+  if (!patientLoading && antenatalSubject && !isAntenatalEligible) {
+    return (
+      <NurseLayout>
+        <div className="mx-auto max-w-xl rounded-xl border border-base-300 bg-base-100 p-6 text-center shadow-sm">
+          <h1 className="text-xl font-semibold text-base-content">Antenatal records unavailable</h1>
+          <p className="mt-2 text-sm text-base-content/70">
+            Antenatal records are only available for female profiles.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm mt-4"
+            onClick={() => navigate(`/dashboard/nurse/patient/${patientId}`, {
+              state: { dependantId, dependantSnapshot },
+            })}
+          >
+            Back to Patient
+          </button>
+        </div>
+      </NurseLayout>
+    );
+  }
 
   return (
     <NurseLayout>
@@ -428,12 +462,12 @@ const NurseAntenatalRecords = () => {
               >
                 Back to Patient
               </button>
-              <button
+              {isAntenatalEligible && <button
                 className="btn btn-primary btn-sm gap-1"
                 onClick={handleCreateNewRecord}
               >
                 <span>+</span> Add New Record
-              </button>
+              </button>}
             </div>
           </div>
 

@@ -199,62 +199,6 @@ export const createNurseReport = async (admissionId, payload) => {
   }
 }
 
-export const getAdmissionSurgeryReports = async (admissionId) => {
-  try {
-    const response = await apiClient.get(`/admission/${admissionId}/surgeries`)
-    return response.data ?? {}
-  } catch (err) {
-    console.error('admissionAPI: getAdmissionSurgeryReports error', err)
-    throw err
-  }
-}
-
-export const createAdmissionSurgeryReport = async (admissionId, payload) => {
-  try {
-    const response = await apiClient.post(`/admission/${admissionId}/surgeries`, payload)
-    return response.data ?? {}
-  } catch (err) {
-    console.error('admissionAPI: createAdmissionSurgeryReport error', err)
-    throw err
-  }
-}
-
-export const updateAdmissionSurgeryReport = async (admissionId, reportId, payload) => {
-  try {
-    const response = await apiClient.patch(
-      `/admission/${admissionId}/surgeries/${reportId}`,
-      payload
-    )
-    return response.data ?? {}
-  } catch (err) {
-    console.error('admissionAPI: updateAdmissionSurgeryReport error', err)
-    throw err
-  }
-}
-
-export const getPendingBabyProfiles = async (patientId) => {
-  try {
-    const response = await apiClient.get(`/admission/pending-babies/${patientId}`)
-    return response.data ?? {}
-  } catch (err) {
-    console.error('admissionAPI: getPendingBabyProfiles error', err)
-    throw err
-  }
-}
-
-export const linkBabyToDependant = async (patientId, reportId, babyId, dependantId) => {
-  try {
-    const response = await apiClient.post(
-      `/admission/pending-babies/${patientId}/${reportId}/${babyId}/link`,
-      { dependantId }
-    )
-    return response.data ?? {}
-  } catch (err) {
-    console.error('admissionAPI: linkBabyToDependant error', err)
-    throw err
-  }
-}
-
 export const getNurseReports = async (admissionId) => {
   try {
     const response = await apiClient.get(`/admission/${admissionId}/reports`)
@@ -303,11 +247,6 @@ export default {
   createAdmission,
   deleteAdmission,
   createNurseReport,
-  getAdmissionSurgeryReports,
-  createAdmissionSurgeryReport,
-  updateAdmissionSurgeryReport,
-  getPendingBabyProfiles,
-  linkBabyToDependant,
   getNurseReports,
   getAdmissionSummaryData,
   scheduleMedicationDoses,

@@ -86,6 +86,13 @@ const AntenatalDetailModal = ({
     antenatalRecord?.dependant?.id ||
     antenatalRecord?.dependant?._id;
   const hasAntenatalRecord = Boolean(antenatalRecord);
+  const isEligibleAntenatalSubject =
+    String(
+      antenatalRecord?.dependant?.gender ||
+        propPatient?.gender ||
+        antenatalRecord?.patient?.gender ||
+        '',
+    ).toLowerCase() === 'female';
 
   const [loading, setLoading] = useState(false);
   const [prescriptions, setPrescriptions] = useState(propPrescriptions || []);
@@ -99,7 +106,11 @@ const AntenatalDetailModal = ({
 
   useEffect(() => {
     let mounted = true;
-    if (!hasAntenatalRecord || (!recordId && !initialPatientId)) return;
+    if (
+      !hasAntenatalRecord ||
+      !isEligibleAntenatalSubject ||
+      (!recordId && !initialPatientId)
+    ) return;
 
     const fetchRelatedData = async () => {
       setLoading(true);
@@ -185,9 +196,9 @@ const AntenatalDetailModal = ({
     return () => {
       mounted = false;
     };
-  }, [hasAntenatalRecord, recordId, initialPatientId, initialDependantId, propPatient]);
+  }, [hasAntenatalRecord, isEligibleAntenatalSubject, recordId, initialPatientId, initialDependantId, propPatient]);
 
-  if (!antenatalRecord) return null;
+  if (!hasAntenatalRecord || !isEligibleAntenatalSubject) return null;
 
   const r = antenatalRecord;
   const isDependant = Boolean(initialDependantId);

@@ -14,6 +14,7 @@ const getId = (value) => {
 const ConsultationAntenatalHistory = ({
   patientId,
   patient,
+  subject = patient,
   dependantId,
   enabled = true,
 }) => {
@@ -25,6 +26,8 @@ const ConsultationAntenatalHistory = ({
   const [antenatalError, setAntenatalError] = useState(false);
   const [selectedConsultation, setSelectedConsultation] = useState(null);
   const [selectedAntenatal, setSelectedAntenatal] = useState(null);
+  const isAntenatalEligible =
+    String(subject?.gender || "").toLowerCase() === "female";
 
   useEffect(() => {
     let active = true;
@@ -47,7 +50,9 @@ const ConsultationAntenatalHistory = ({
 
       const [consultationsResult, antenatalResult] = await Promise.allSettled([
         getConsultations({ patientId }),
-        getAnteNatalRecordByPatientId(patientId),
+        isAntenatalEligible
+          ? getAnteNatalRecordByPatientId(patientId)
+          : Promise.resolve([]),
       ]);
 
       if (!active) return;
@@ -88,7 +93,7 @@ const ConsultationAntenatalHistory = ({
     return () => {
       active = false;
     };
-  }, [dependantId, enabled, patientId]);
+  }, [dependantId, enabled, isAntenatalEligible, patientId]);
 
   if (!enabled) return null;
 
@@ -134,7 +139,7 @@ const ConsultationAntenatalHistory = ({
         )}
       </section>
 
-      <section className="bg-base-100 rounded-xl shadow-sm border border-base-200 p-5">
+      {isAntenatalEligible && <section className="bg-base-100 rounded-xl shadow-sm border border-base-200 p-5">
         <h2 className="text-lg font-bold text-primary mb-4">Antenatal</h2>
         {antenatalLoading ? (
           <div className="flex items-center justify-center py-6 gap-2 text-base-content/60">
@@ -177,7 +182,7 @@ const ConsultationAntenatalHistory = ({
             })}
           </div>
         )}
-      </section>
+      </section>}
 
       {selectedConsultation && (
         <ConsultationDetailModal
@@ -185,7 +190,7 @@ const ConsultationAntenatalHistory = ({
           onClose={() => setSelectedConsultation(null)}
         />
       )}
-      {selectedAntenatal && (
+      {isAntenatalEligible && selectedAntenatal && (
         <AntenatalDetailModal
           antenatalRecord={selectedAntenatal}
           patientId={patientId}

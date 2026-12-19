@@ -579,12 +579,12 @@ const activeCardType = useMemo(() => {
   return String(cardSubject.cardType || "").toLowerCase();
 }, [isViewingDependant, subject, dependantSnapshot, patient]);
 
-const isAntenatalCardActive = activeCardType === CARD_TYPE.ANTENATAL;
-
-const isEligibleForAntenatal = useMemo(() => {
-  return isAntenatalCardActive || antenatalRecords.length > 0;
-}, [antenatalRecords.length, isAntenatalCardActive]);
-
+const antenatalSubject = isViewingDependant
+  ? subject || dependantSnapshot || {}
+  : patient || {};
+const isAntenatalEligible = String(antenatalSubject.gender || "").toLowerCase() === "female";
+const isAntenatalCardActive =
+  isAntenatalEligible && activeCardType === CARD_TYPE.ANTENATAL;
 
   // Fetch antenatal records
   useEffect(() => {
@@ -621,9 +621,14 @@ const isEligibleForAntenatal = useMemo(() => {
       }
     };
 
-    if (patientId) loadAntenatalRecords();
+    if (patientId && isAntenatalEligible) {
+      loadAntenatalRecords();
+    } else {
+      setAntenatalRecords([]);
+      setAntenatalLoading(false);
+    }
     return () => { mounted = false; };
-  }, [patientId, isViewingDependant, dependantId]);
+  }, [patientId, isViewingDependant, dependantId, isAntenatalEligible]);
 
 const latestLab = useMemo(() => { 
   if (!Array.isArray(labResults) || labResults.length === 0) return null;
@@ -1142,8 +1147,7 @@ const dependant = isDependant
           <CurrentVitalsCard patient={summarySubject} latest={enrichedLatest} loading={loading} onRecordOpen={() => setIsRecordOpen(true)} buttonHidden={true} />
 
           {/* Antenatal Records Section */}
-            {isEligibleForAntenatal && (
-            <div className="card bg-base-100 shadow-sm mb-4">
+            <div className={`card bg-base-100 shadow-sm mb-4 ${isAntenatalEligible ? "" : "hidden"}`}>
               <div className="card-body p-4">
                 <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
                   <h3 className="card-title text-lg font-semibold text-base-content">Antenatal Records</h3>
@@ -1293,9 +1297,11 @@ const dependant = isDependant
                 )}
               </div>
             </div>
-          )}
 
-          <div id="chart-tab-consultations" className="scroll-mt-36">
+          <div
+            id="chart-tab-consultations"
+            className="scroll-mt-36"
+          >
             <MedicalHistoryTable
               rows={consultationRows}
               loading={loading}

@@ -6,7 +6,12 @@ import { updateDependant } from '@/services/api/dependantAPI';
 import toast from 'react-hot-toast';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import { NIGERIAN_STATES, POPULAR_COUNTRIES } from '@/constants/locationConstants';
-import { CARD_TYPE_LABELS, MAX_CARD_LIMIT, normalizeCardTypes } from '@/constants/cardTypes';
+import {
+  CARD_TYPE,
+  CARD_TYPE_LABELS,
+  MAX_CARD_LIMIT,
+  normalizeCardTypes,
+} from '@/constants/cardTypes';
 
 const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
   const dispatch = useAppDispatch();
@@ -52,6 +57,10 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
     hmo: []
   });
   const addedCardTypes = formData.cardTypes.filter((type) => !existingCardTypes.includes(type));
+  const cardTypesChanged =
+    formData.cardTypes.length !== existingCardTypes.length ||
+    formData.cardTypes.some((type) => !existingCardTypes.includes(type));
+  const cardSelectionChanged = formData.cardType !== (patient?.cardType || existingCardTypes[0]);
 
   // Pre-populate form when patient data is available
   useEffect(() => {
@@ -126,19 +135,23 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (formData.cardTypes.length > MAX_CARD_LIMIT) {
-      toast.error(`A patient can hold a maximum of ${MAX_CARD_LIMIT} cards`);
+    if (formData.cardTypes.length === 0 || formData.cardTypes.length > MAX_CARD_LIMIT) {
+      toast.error(`A patient profile must have between 1 and ${MAX_CARD_LIMIT} card types`);
+      return;
+    }
+    if (!formData.cardTypes.includes(formData.cardType)) {
+      toast.error('The active card type must be one of the registered cards');
       return;
     }
     if (addedCardTypes.length > 0 && !paymentConfirmed) {
-      toast.error('Confirm that payment for the new card was verified outside HMS');
+      toast.error('Confirm that payment for the added card types was verified outside HMS');
       return;
     }
-    if (formData.cardTypes.includes('family') && !(formData.familyName?.trim() || patient.familyName)) {
+    if (formData.cardTypes.includes(CARD_TYPE.FAMILY) && !(formData.familyName?.trim() || patient.familyName)) {
       toast.error('Family name is required for a family card');
       return;
     }
-    if (formData.cardTypes.includes('company') && !(formData.companyName?.trim() || patient.companyName)) {
+    if (formData.cardTypes.includes(CARD_TYPE.COMPANY) && !(formData.companyName?.trim() || patient.companyName)) {
       toast.error('Company name is required for a company card');
       return;
     }
@@ -158,12 +171,14 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
           dob: formData.dob,
           gender: formData.gender,
           relationshipType: formData.relationshipType || patient.relationshipType,
-          cardTypes: formData.cardTypes,
-          cardType: formData.cardType || formData.cardTypes[0] || null,
-          ...(formData.cardTypes.includes('family') && (formData.familyName?.trim() || patient.familyName) && {
+          ...(canEditCardType && (cardTypesChanged || cardSelectionChanged) && {
+            cardTypes: formData.cardTypes,
+            cardType: formData.cardType,
+          }),
+          ...(formData.cardTypes.includes(CARD_TYPE.FAMILY) && (formData.familyName?.trim() || patient.familyName) && {
             familyName: formData.familyName?.trim() || patient.familyName,
           }),
-          ...(formData.cardTypes.includes('company') && (formData.companyName?.trim() || patient.companyName) && {
+          ...(formData.cardTypes.includes(CARD_TYPE.COMPANY) && (formData.companyName?.trim() || patient.companyName) && {
             companyName: formData.companyName?.trim() || patient.companyName,
           }),
           ...(addedCardTypes.length > 0 && { paymentConfirmed: true }),
@@ -209,21 +224,23 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
           relationship: formData.nextOfKin.relationship,
         },
         status: patient.status || 'registered',
-        cardTypes: formData.cardTypes,
-        cardType: formData.cardType || formData.cardTypes[0] || 'personal',
-        ...(formData.cardTypes.includes('family') && (formData.familyName?.trim() || patient.familyName) && {
+        ...(canEditCardType && (cardTypesChanged || cardSelectionChanged) && {
+          cardTypes: formData.cardTypes,
+          cardType: formData.cardType,
+        }),
+        ...(formData.cardTypes.includes(CARD_TYPE.FAMILY) && (formData.familyName?.trim() || patient.familyName) && {
           familyName: formData.familyName?.trim() || patient.familyName,
         }),
-        ...(formData.cardTypes.includes('company') && (formData.companyName?.trim() || patient.companyName) && {
+        ...(formData.cardTypes.includes(CARD_TYPE.COMPANY) && (formData.companyName?.trim() || patient.companyName) && {
           companyName: formData.companyName?.trim() || patient.companyName,
         }),
-        ...(addedCardTypes.length > 0 && { paymentConfirmed: true }),
         // Optional location and profile fields
         ...(effectiveCountry && { country: effectiveCountry }),
         ...(effectiveState && { stateOfOrigin: effectiveState }),
         ...(formData.email && { email: formData.email }),
         ...(formData.town && { town: formData.town }),
         ...(formData.LGA && { LGA: formData.LGA }),
+        ...(addedCardTypes.length > 0 && { paymentConfirmed: true }),
       };
 
       console.log('📦 EditPatientModal: PATCH payload:', updatePayload);
@@ -333,73 +350,56 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 gap-1">
                   <h4 className="text-base font-semibold text-base-content">Patient Cards</h4>
                   <span className="text-xs text-base-content/60">
-                    Patients can have multiple cards (e.g. Personal + Antenatal). The frontdesk selects the active card for use.
+                    Up to {MAX_CARD_LIMIT} cards can belong to this patient. Choose which card is active.
                   </span>
                 </div>
 
-                {/* Registered Cards (Array of cards) */}
-                <div className="p-4 rounded-lg bg-base-200/50 border border-base-300">
-                  <div className="flex items-center justify-between mb-2">
-                    <label className="text-sm font-medium text-base-content">
-                      Registered Cards (Maximum {MAX_CARD_LIMIT} Cards)
-                    </label>
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded ${formData.cardTypes.length >= MAX_CARD_LIMIT ? 'bg-warning/20 text-warning-content' : 'text-base-content/60'}`}>
-                      {formData.cardTypes.length}/{MAX_CARD_LIMIT} registered
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {Object.entries(CARD_TYPE_LABELS).map(([type, label]) => {
-                      const registered = formData.cardTypes.includes(type);
-                      const previouslyRegistered = existingCardTypes.includes(type);
-                      const limitReached = !registered && formData.cardTypes.length >= MAX_CARD_LIMIT;
-                      return (
-                        <label
-                          key={type}
-                          className={`flex items-center gap-2 text-sm ${previouslyRegistered ? 'cursor-not-allowed opacity-80' : limitReached ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-                          title={limitReached ? `Maximum limit of ${MAX_CARD_LIMIT} cards reached` : ''}
-                        >
-                          <input
-                            type="checkbox"
-                            className="checkbox checkbox-sm checkbox-primary"
-                            checked={registered}
-                            disabled={previouslyRegistered || !canEditCardType || limitReached}
-                            onChange={(e) => {
-                              if (e.target.checked && formData.cardTypes.length >= MAX_CARD_LIMIT) {
-                                toast.error(`A patient can hold a maximum of ${MAX_CARD_LIMIT} cards`);
-                                return;
+                <div className="space-y-4 p-4 rounded-lg bg-base-200/50 border border-base-300">
+                  <div>
+                    <div className="mb-2 flex items-center justify-between">
+                      <label className="text-sm font-medium text-base-content">Registered card types</label>
+                      <span className="text-xs text-base-content/60">{formData.cardTypes.length}/{MAX_CARD_LIMIT}</span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {Object.entries(CARD_TYPE_LABELS).map(([type, label]) => {
+                        const registered = formData.cardTypes.includes(type);
+                        const limitReached = !registered && formData.cardTypes.length >= MAX_CARD_LIMIT;
+                        const lastCard = registered && formData.cardTypes.length === 1;
+                        return (
+                          <label key={type} className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              className="checkbox checkbox-sm checkbox-primary"
+                              checked={registered}
+                              disabled={
+                                !canEditCardType ||
+                                limitReached ||
+                                lastCard ||
+                                (!registered &&
+                                  type === CARD_TYPE.ANTENATAL &&
+                                  String(formData.gender).toLowerCase() !== "female")
                               }
-                              setFormData((current) => {
-                                const cardTypes = e.target.checked
-                                  ? [...current.cardTypes, type]
-                                  : current.cardTypes.filter((item) => item !== type);
-                                const cardType = e.target.checked
-                                  ? type
-                                  : current.cardType === type
-                                    ? (cardTypes[0] || 'personal')
-                                    : current.cardType;
-                                return {
+                              onChange={(e) => {
+                                const nextCardTypes = e.target.checked
+                                  ? [...formData.cardTypes, type]
+                                  : formData.cardTypes.filter((cardType) => cardType !== type);
+                                setFormData((current) => ({
                                   ...current,
-                                  cardTypes,
-                                  cardType,
-                                };
-                              });
-                              if (e.target.checked) setPaymentConfirmed(false);
-                            }}
-                          />
-                          <span className={registered ? "font-semibold text-primary" : ""}>
-                            {label} Card {previouslyRegistered && <span className="text-xs text-base-content/50">(Registered)</span>}
-                          </span>
-                        </label>
-                      );
-                    })}
+                                  cardTypes: nextCardTypes,
+                                  cardType: nextCardTypes.includes(current.cardType)
+                                    ? current.cardType
+                                    : nextCardTypes[0],
+                                }));
+                                if (e.target.checked) setPaymentConfirmed(false);
+                              }}
+                            />
+                            <span className={registered ? 'font-semibold text-primary' : ''}>{label} Card</span>
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <p className="mt-2 text-xs text-base-content/60">
-                    Maximum {MAX_CARD_LIMIT} cards per patient. Patients can hold a Personal Card and an Antenatal Card alongside each other, or a Family Card and Antenatal Card.
-                  </p>
-                </div>
 
-                {/* Active Card Selection */}
-                <div className="grid grid-cols-1 gap-4 mt-4 md:grid-cols-3">
                   <div>
                     <label className="block mb-1 text-sm font-medium text-base-content/70">
                       Active Card for Current Visit *
@@ -412,20 +412,16 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
                       className="w-full select select-bordered"
                       required
                     >
-                      {!formData.cardType && <option value="">Select active card</option>}
                       {formData.cardTypes.map((type) => (
                         <option key={type} value={type}>{CARD_TYPE_LABELS[type]} Card</option>
                       ))}
                     </select>
-                    <span className="text-xs text-base-content/60">
-                      Frontdesk chooses which registered card is active for use at the moment.
-                    </span>
                   </div>
 
-                  {formData.cardTypes.includes('family') && (
+                  {formData.cardTypes.includes(CARD_TYPE.FAMILY) && (
                     <div>
                       <label className="block mb-1 text-sm font-medium text-base-content/70">
-                        Family Name {formData.cardType === 'family' ? '*' : ''}
+                        Family Name {formData.cardType === CARD_TYPE.FAMILY ? '*' : ''}
                       </label>
                       <input
                         type="text"
@@ -435,15 +431,15 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
                         onChange={handleInputChange}
                         placeholder="e.g. Adebayo Family"
                         className="w-full input input-bordered"
-                        required={formData.cardType === 'family'}
+                        required={formData.cardType === CARD_TYPE.FAMILY}
                       />
                     </div>
                   )}
 
-                  {formData.cardTypes.includes('company') && (
+                  {formData.cardTypes.includes(CARD_TYPE.COMPANY) && (
                     <div>
                       <label className="block mb-1 text-sm font-medium text-base-content/70">
-                        Company Name {formData.cardType === 'company' ? '*' : ''}
+                        Company Name {formData.cardType === CARD_TYPE.COMPANY ? '*' : ''}
                       </label>
                       <input
                         type="text"
@@ -453,25 +449,24 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
                         onChange={handleInputChange}
                         placeholder="e.g. Acme Corp"
                         className="w-full input input-bordered"
-                        required={formData.cardType === 'company'}
+                        required={formData.cardType === CARD_TYPE.COMPANY}
                       />
                     </div>
                   )}
+                  {addedCardTypes.length > 0 && (
+                    <label className="flex items-start gap-2 rounded-lg border border-warning/20 bg-warning/10 p-3 text-sm">
+                      <input
+                        type="checkbox"
+                        className="checkbox checkbox-sm checkbox-warning mt-0.5"
+                        checked={paymentConfirmed}
+                        onChange={(e) => setPaymentConfirmed(e.target.checked)}
+                      />
+                      <span>
+                        I confirm payment for the added card types ({addedCardTypes.map((type) => CARD_TYPE_LABELS[type]).join(', ')}) was verified outside HMS.
+                      </span>
+                    </label>
+                  )}
                 </div>
-
-                {addedCardTypes.length > 0 && (
-                  <label className="mt-3 flex items-start gap-2 text-sm p-3 bg-warning/10 border border-warning/20 rounded-lg">
-                    <input
-                      type="checkbox"
-                      className="checkbox checkbox-sm checkbox-warning mt-0.5"
-                      checked={paymentConfirmed}
-                      onChange={(e) => setPaymentConfirmed(e.target.checked)}
-                    />
-                    <span>
-                      I confirm the card payment for newly added card ({addedCardTypes.map(t => CARD_TYPE_LABELS[t]).join(', ')}) was verified outside HMS.
-                    </span>
-                  </label>
-                )}
               </div>
 
               {/* Contact Information */}

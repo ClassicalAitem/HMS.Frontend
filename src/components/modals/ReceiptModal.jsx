@@ -32,14 +32,24 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
     let active = true;
     setExcessHandling(canHoldCredit ? 'credit' : 'change');
     if (isOpen && canHoldCredit && (activeBilling?.patientId || patientId)) {
-      getPatientCredits(activeBilling?.patientId || patientId)
+      getPatientCredits(
+        activeBilling?.patientId || patientId,
+        activeBilling?.dependantId,
+      )
         .then((data) => { if (active) setCreditBalance(Number(data?.totalCredit) || 0); })
         .catch(() => { if (active) setCreditBalance(0); });
     } else {
       setCreditBalance(0);
     }
     return () => { active = false; };
-  }, [isOpen, activeBilling?.id, activeBilling?.patientId, patientId, canHoldCredit]);
+  }, [
+    isOpen,
+    activeBilling?.id,
+    activeBilling?.patientId,
+    activeBilling?.dependantId,
+    patientId,
+    canHoldCredit,
+  ]);
 
   // Initialize selected items (unpaid items)
   useEffect(() => {

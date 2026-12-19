@@ -34,6 +34,7 @@ export { default as DischargePatientModal } from './DischargePatientModal';
 export { default as ProfileCompletionModal } from './ProfileCompletionModal';
 export { default as AdjustDiscountModal } from './AdjustDiscountModal';
 export { default as StaffProfileModal } from './StaffProfileModal';
+export { default as ProfileTransferModal } from './ProfileTransferModal';
 
 // Super Admin Modals
 export { default as AddUserModal } from './superadmin/AddUserModal';
