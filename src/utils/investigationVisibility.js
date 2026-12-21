@@ -41,20 +41,21 @@ const findBillingMatch = (investigation, test, billings) => {
 
     // 1. Match by linked investigation ID AND test name/description
     let item = items.find((billingItem) => {
+      if (billingItem.serviceChargeId && test?.serviceChargeId) {
+        return String(billingItem.serviceChargeId) === String(test.serviceChargeId);
+      }
       const linkedId = billingItem.investigationId || billingItem.investigationRequestId;
       if (!linkedId || String(linkedId) !== String(investigationId)) return false;
-      if (!testName) return true;
-      const desc = normalize(billingItem.description);
-      return desc.includes(testName) || testName.includes(desc);
+      return normalize(billingItem.description) === testName;
     });
 
     // 2. Match by linked investigation ID alone (if single test or description slightly differs)
-    if (!item && investigationId) {
-      item = items.find((billingItem) => {
-        const linkedId = billingItem.investigationId || billingItem.investigationRequestId;
-        return linkedId && String(linkedId) === String(investigationId);
-      });
-    }
+    // if (!item && investigationId) {
+    //   item = items.find((billingItem) => {
+    //     const linkedId = billingItem.investigationId || billingItem.investigationRequestId;
+    //     return linkedId && String(linkedId) === String(investigationId);
+    //   });
+    // }
 
     // 3. Fallback: match by description for matching subject billing
     if (!item && testName) {
