@@ -1,14 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { Header } from '@/components/common'
-import DoctorSidebar from '@/components/doctor/dashboard/Sidebar'
+import { DoctorLayout } from '@/layouts/doctor'
 import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi'
 import { getVitalsByPatient, normalizeVitalsResponse } from '@/services/api/vitalsAPI'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { getDependantById } from '@/services/api/dependantAPI'
-import OrderInvestigationModal from '@/pages/doctor/incoming/modals/OrderInvestigationModal'
 import PatientDetailsCard from '@/components/common/PatientDetailsCard'
-import PatientHeaderActions from '@/components/doctor/patient/PatientHeaderActions'
+import KolakLoader from '@/components/common/KolakLoader'
 import VitalsTab from '@/components/admitted/VitalsTab'
 import WardRoundTab from '@/components/admitted/WardRoundTab'
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab'
@@ -18,20 +16,25 @@ import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab'
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab'
 import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
+import NurseReportsModal from '@/components/admitted/NurseReportsModal'
 import useAdmissionWardName from '@/hooks/useAdmissionWardName'
-import toast from 'react-hot-toast'
-import {
-  FaHeartbeat,
-  FaNotesMedical,
-  FaTint,
-  FaBaby,
-  FaBed,
-  FaLungs,
-  FaArrowLeft,
-  FaCashRegister,
-  FaPaperPlane,
-  FaPills,
-} from 'react-icons/fa'
+import { formatNigeriaDateTimeShort, formatPatientAge } from '@/utils/formatDateTimeUtils'
+import { FaArrowLeft, FaChevronDown } from 'react-icons/fa'
+
+// The three things a doctor does most on the ward. Everything else lives under "More".
+const MAIN_TABS = [
+  { key: 'ward', label: 'Ward rounds' },
+  { key: 'vitals', label: 'Vitals' },
+  { key: 'treatment', label: 'Medications' },
+]
+
+const MORE_TABS = [
+  { key: 'clinical', label: 'Clinical summary' },
+  { key: 'blood', label: 'Blood transfusion' },
+  { key: 'ivfluid', label: 'IV fluid' },
+  { key: 'timedTherapies', label: 'Oxygen & therapies' },
+  { key: 'neonatal', label: 'Newborn care (SCBU)', neonatalOnly: true },
+]
 
 const DRAdmittedPatient = () => {
   const { patientId } = useParams()
@@ -52,20 +55,16 @@ const DRAdmittedPatient = () => {
   const wardName = useAdmissionWardName(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'vitals')
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const [sidebarMounted, setSidebarMounted] = useState(false)
-  const [isInvestigationModalOpen, setIsInvestigationModalOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'ward')
+  const [isMoreOpen, setIsMoreOpen] = useState(false)
+  const [showPatientDetails, setShowPatientDetails] = useState(false)
+  const [isReportsOpen, setIsReportsOpen] = useState(false)
+  const moreMenuRef = useRef(null)
 
   const consultation = admission?.consultationId || admission?.consultation || null
   const consultationId = typeof consultation === 'object'
     ? consultation?.id || consultation?._id || null
     : consultation
-
-  useEffect(() => {
-    const id = requestAnimationFrame(() => setSidebarMounted(true))
-    return () => cancelAnimationFrame(id)
-  }, [])
 
   // Load primary patient details
   useEffect(() => {
@@ -239,186 +238,189 @@ const DRAdmittedPatient = () => {
     return () => window.removeEventListener('switch-admission-tab', handleSwitchAdmissionTab)
   }, [isNeonatal])
 
-  const SidebarDrawer = () => (
-    <>
-      {isSidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden backdrop-blur-xs"
-          onClick={() => setIsSidebarOpen(false)}
-        />
-      )}
-      <div
-        className={`fixed inset-y-0 left-0 z-50 transform lg:static lg:translate-x-0 lg:z-auto ${
-          sidebarMounted ? 'transition-transform duration-300 ease-in-out' : ''
-        } ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
-      >
-        <DoctorSidebar onCloseSidebar={() => setIsSidebarOpen(false)} />
-      </div>
-    </>
-  )
+  // Close the "More" menu when clicking anywhere else
+  useEffect(() => {
+    if (!isMoreOpen) return undefined
+    const handleClick = (event) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target)) setIsMoreOpen(false)
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [isMoreOpen])
+
+  const admissionKey = admission?._id || admission?.id || null
+  const isDischarged = admission?.status === 'discharged'
+  const isDischargeReady = !isDischarged && Boolean(admission?.dischargeReady || admission?.dischargeOrderNote)
+  const moreTabs = MORE_TABS.filter((tab) => !tab.neonatalOnly || isNeonatal)
+  const activeMoreTab = moreTabs.find((tab) => tab.key === activeTab)
+
+  const age = formatPatientAge(summarySubject?.dateOfBirth || summarySubject?.dob)
+  const headerFacts = [
+    wardName && wardName !== '—' ? wardName : null,
+    admission?.bedNumber ? `Bed ${String(admission.bedNumber).replace(/^bed\s*/i, '')}` : null,
+    age && age !== '—' ? age : null,
+    summarySubject?.gender ? String(summarySubject.gender).replace(/^\w/, (c) => c.toUpperCase()) : null,
+    summarySubject?.hospitalId ? `ID ${summarySubject.hospitalId}` : null,
+  ].filter(Boolean)
+
+  const statusPill = isDischarged
+    ? { label: 'Discharged', className: 'bg-base-200 text-base-content/70' }
+    : isDischargeReady
+      ? { label: 'Cleared to go home', className: 'bg-warning/20 text-base-content' }
+      : { label: 'On the ward', className: 'bg-primary/10 text-primary' }
+
+  const tabButtonClass = (selected) =>
+    `-mb-px whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+      selected
+        ? 'border-primary text-primary'
+        : 'border-transparent text-base-content/60 hover:text-base-content'
+    }`
 
   return (
-    <div className="flex h-screen bg-base-200">
-      <SidebarDrawer />
-      <div className="flex overflow-hidden flex-col flex-1">
-        <Header onToggleSidebar={() => setIsSidebarOpen(true)} />
-        <div className="overflow-y-auto flex-1">
-          <section className="p-3 sm:p-6 lg:p-8 space-y-4 sm:space-y-6">
-            {/* Top Navigation & Status Bar */}
-            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => navigate('/dashboard/doctor/admitted')}
-                  className="btn btn-sm btn-ghost btn-circle shrink-0"
-                  title="Back to Admitted List"
-                >
-                  <FaArrowLeft className="w-4 h-4" />
-                </button>
-                <div className="min-w-0">
-                  <h1 className="text-lg sm:text-2xl font-bold text-base-content flex items-center gap-2 truncate">
-                    <FaBed className="text-primary shrink-0" />
-                    <span>Inpatient Clinical Record</span>
+    <DoctorLayout>
+      {loading && <KolakLoader fullscreen />}
+
+      <section className="min-w-0 space-y-4">
+        {/* Header: who and where */}
+        <div className="rounded-2xl border border-base-200 bg-base-100 p-4 sm:p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <button
+                onClick={() => navigate('/dashboard/doctor/admitted')}
+                className="btn btn-sm btn-ghost btn-circle shrink-0"
+                aria-label="Back to admitted patients"
+              >
+                <FaArrowLeft className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate text-xl font-semibold text-base-content sm:text-2xl">
+                    {summarySubject.fullName}
                   </h1>
-                  <p className="text-xs text-base-content/60 truncate">
-                    Ward: {wardName}{' '}
-                    {admission?.bedNumber ? `· Bed ${admission.bedNumber}` : ''}
-                  </p>
-                  {admission?.reason && (
-                    <p className="mt-1 text-xs text-base-content/70">
-                      Admission reason: {admission.reason}
-                    </p>
-                  )}
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.className}`}>
+                    {statusPill.label}
+                  </span>
                 </div>
-              </div>
-
-              {/* Status Badge & Action Buttons */}
-              {/* <div className="flex flex-wrap items-center gap-2">
-                {admission?.status === 'discharged' ? (
-                  <span className="badge badge-neutral badge-md sm:badge-lg py-2.5 sm:py-3 px-3 sm:px-4 font-semibold">
-                    Discharged Inpatient
-                  </span>
-                ) : (
-                  <span className="badge badge-success badge-md sm:badge-lg py-2.5 sm:py-3 px-3 sm:px-4 text-white font-semibold gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-                    Currently Admitted
-                  </span>
+                {headerFacts.length > 0 && (
+                  <p className="text-sm text-base-content/60">{headerFacts.join(' · ')}</p>
                 )}
-              </div> */}
-            </div>
-
-            {/* Patient Overview Card */}
-            <PatientDetailsCard
-              patient={summarySubject}
-              summarySubject={summarySubject}
-              isViewingDependant={isViewingDependant}
-              guardian={isViewingDependant ? patient : null}
-            />
-
-            {/* Inpatient Tabs Navigation */}
-            <div className="bg-base-100 p-2 rounded-2xl border border-base-200 shadow-sm overflow-x-auto">
-              <div className="flex items-center gap-1.5 min-w-max">
-                <button
-                  onClick={() => setActiveTab('vitals')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'vitals'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaHeartbeat className="w-4 h-4" />
-                  Vitals Chart
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('ward')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'ward'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaNotesMedical className="w-4 h-4" />
-                  Ward Rounds
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('treatment')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'treatment'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaPills className="w-4 h-4" />
-                  Treatment Plan
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('clinical')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'clinical'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaNotesMedical className="w-4 h-4" />
-                  Clinical Summary
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('blood')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'blood'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaTint className="w-4 h-4" />
-                  Blood Transfusion
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('ivfluid')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'ivfluid'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaTint className="w-4 h-4" />
-                  IV Fluid
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('timedTherapies')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'timedTherapies'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaLungs className="w-4 h-4" />
-                  Oxygen & Therapies
-                </button>
-
-                {/* Neonatal Care Tab (Option A: age <= 28 days) */}
-                {isNeonatal && (
-                  <button
-                    onClick={() => setActiveTab('neonatal')}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                      activeTab === 'neonatal'
-                        ? 'bg-primary text-primary-content shadow-sm'
-                        : 'text-base-content/70 hover:bg-base-200'
-                    }`}
-                  >
-                    <FaBaby className="w-4 h-4" />
-                    Neonatal Care (SCBU)
-                  </button>
+                {admission?.reason && (
+                  <p className="mt-1 text-sm text-base-content/70">Reason: {admission.reason}</p>
                 )}
               </div>
             </div>
 
-            {/* Tab Panels */}
+            <button
+              className="btn btn-sm btn-outline shrink-0 self-start"
+              onClick={() => setIsReportsOpen(true)}
+              disabled={!admissionKey}
+            >
+              Nurse reports
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPatientDetails((open) => !open)}
+            className="mt-3 flex items-center gap-1.5 text-sm text-base-content/60 hover:text-base-content"
+            aria-expanded={showPatientDetails}
+          >
+            <FaChevronDown className={`h-3 w-3 transition-transform ${showPatientDetails ? 'rotate-180' : ''}`} />
+            {showPatientDetails ? 'Hide patient details' : 'Show patient details'}
+          </button>
+        </div>
+
+        {showPatientDetails && (
+          <PatientDetailsCard
+            patient={patient}
+            summarySubject={summarySubject}
+            isViewingDependant={isViewingDependant}
+            guardian={isViewingDependant ? patient : null}
+          />
+        )}
+
+        {isDischargeReady && (
+          <div className="rounded-2xl border border-warning/40 bg-warning/5 p-4 text-sm">
+            <p className="font-semibold text-base-content">Cleared to go home. The nurse will finish the discharge.</p>
+            {admission.dischargeOrderNote && (
+              <p className="mt-1 text-base-content/70">{admission.dischargeOrderNote}</p>
+            )}
+          </div>
+        )}
+
+        {isDischarged && (
+          <div className="rounded-2xl border border-base-200 bg-base-100 p-4 text-sm">
+            <p className="font-semibold text-base-content">
+              Discharged
+              {admission.dischargedAt ? ` on ${formatNigeriaDateTimeShort(admission.dischargedAt)}` : ''}
+              {admission.dischargedByNurseName ? ` by ${admission.dischargedByNurseName}` : ''}
+            </p>
+            {admission.dischargeNotes && (
+              <p className="mt-1 text-base-content/70">{admission.dischargeNotes}</p>
+            )}
+          </div>
+        )}
+
+        {/* Tabs: three main ones, the rest under "More" */}
+        <div className="rounded-2xl border border-base-200 bg-base-100">
+          <div className="flex items-end border-b border-base-200 px-2">
+            <div className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
+              {MAIN_TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={tabButtonClass(activeTab === tab.key)}
+                  aria-current={activeTab === tab.key ? 'page' : undefined}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              {activeMoreTab && (
+                <button className={tabButtonClass(true)} aria-current="page">
+                  {activeMoreTab.label}
+                </button>
+              )}
+            </div>
+
+            <div className="relative shrink-0" ref={moreMenuRef}>
+              <button
+                onClick={() => setIsMoreOpen((open) => !open)}
+                className={`${tabButtonClass(false)} flex items-center gap-1.5`}
+                aria-haspopup="menu"
+                aria-expanded={isMoreOpen}
+              >
+                More
+                <FaChevronDown className={`h-3 w-3 transition-transform ${isMoreOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {isMoreOpen && (
+                <ul
+                  role="menu"
+                  className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-base-200 bg-base-100 p-1 shadow-lg"
+                >
+                  {moreTabs.map((tab) => (
+                    <li key={tab.key}>
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setActiveTab(tab.key)
+                          setIsMoreOpen(false)
+                        }}
+                        className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
+                          activeTab === tab.key
+                            ? 'bg-primary/10 font-medium text-primary'
+                            : 'text-base-content hover:bg-base-200'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <div className="p-3 sm:p-4">
             {activeTab === 'vitals' && (
               <VitalsTab
                 patientId={patientId}
@@ -500,26 +502,17 @@ const DRAdmittedPatient = () => {
                 consultationId={consultationId}
               />
             )}
-          </section>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* Investigation / Lab Order Modal */}
-      {isInvestigationModalOpen && (
-        <OrderInvestigationModal
-          isOpen={isInvestigationModalOpen}
-          onClose={() => setIsInvestigationModalOpen(false)}
-          patientId={patientId}
-          dependantId={dependantId}
-          consultationId={consultationId}
-          onSaved={() => {
-            setIsInvestigationModalOpen(false)
-            toast.success('Lab investigation order placed')
-          }}
-        />
-      )}
-
-    </div>
+      <NurseReportsModal
+        isOpen={isReportsOpen}
+        onClose={() => setIsReportsOpen(false)}
+        admissionId={admissionKey}
+        patientName={summarySubject.fullName}
+      />
+    </DoctorLayout>
   )
 }
 

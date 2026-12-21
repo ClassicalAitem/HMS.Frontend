@@ -1,7 +1,7 @@
 /* eslint-disable no-unused-vars */
 import React, { useState, useEffect } from 'react';
 import { MdOutlineDashboard, MdSupervisorAccount, MdSecurity, MdStorage, MdSettings, MdAnalytics, MdCalendarMonth } from "react-icons/md";
-import { FaBed, FaFileInvoiceDollar } from "react-icons/fa";
+import { FaBed, FaFileInvoiceDollar, FaClipboardCheck } from "react-icons/fa";
 import { Link, useLocation } from 'react-router-dom';
 import { LogoutModal } from '@/components/modals';
 import { useAppSelector } from '@/store/hooks';
@@ -77,6 +77,12 @@ const Sidebar = ({ onCloseSidebar }) => {
       label: 'Admission',
       path: '/superadmin/admitted',
       active: location.pathname.startsWith('/superadmin/admitted')
+    },
+    {
+      icon: FaClipboardCheck,
+      label: 'Approvals',
+      path: '/superadmin/approvals',
+      active: location.pathname.startsWith('/superadmin/approvals')
     },
     {
       icon: MdCalendarMonth,

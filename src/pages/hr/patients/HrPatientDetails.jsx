@@ -27,6 +27,7 @@ import {
 } from "@/services/api/vitalsAPI";
 import { getDependantById } from "@/services/api/dependantAPI";
 import { formatNigeriaDate } from "@/utils/formatDateTimeUtils";
+import { isMaleGender } from '@/utils/gender';
 import {
   FaArrowLeft,
   FaStethoscope,
@@ -472,62 +473,65 @@ const HrPatientDetails = () => {
           )}
         </section>
 
+        {/* Antenatal records are for women only: hidden for male patients and dependants */}
         {/* Antenatal Section */}
-        <section className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FaStethoscope className="w-4 h-4 text-accent" />
-              <h2 className="text-lg font-bold text-base-content">Antenatal</h2>
+        {!isMaleGender(summarySubject?.gender) && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FaStethoscope className="w-4 h-4 text-accent" />
+                <h2 className="text-lg font-bold text-base-content">Antenatal</h2>
+              </div>
+              <span className="text-xs text-base-content/60">
+                {antenatalRecords.length} antenatal record{antenatalRecords.length === 1 ? "" : "s"}
+              </span>
             </div>
-            <span className="text-xs text-base-content/60">
-              {antenatalRecords.length} antenatal record{antenatalRecords.length === 1 ? "" : "s"}
-            </span>
-          </div>
 
-          {antenatalLoading ? (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <div key={index} className="skeleton h-28 w-full rounded-xl" />
-              ))}
-            </div>
-          ) : antenatalRecords.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-base-300 py-8 text-center text-sm text-base-content/50 bg-base-100">
-              No antenatal records found for this patient.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {antenatalRecords.map((rec, idx) => {
-                const present = rec.presentPregnancyHistories?.[0] || rec.presentPregnancy;
-                return (
-                  <button
-                    key={rec.id || rec._id || idx}
-                    type="button"
-                    onClick={() => setSelectedAntenatal(rec)}
-                    className="rounded-xl border border-base-200 bg-base-100 p-4 text-left transition-all hover:border-accent/40 hover:shadow-sm group"
-                  >
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <span className="badge badge-accent badge-sm font-semibold">Antenatal</span>
-                      <span className="text-xs text-base-content/50">
-                        {rec.createdAt ? formatNigeriaDate(rec.createdAt) : "—"}
-                      </span>
-                    </div>
-                    <p className="line-clamp-1 text-sm font-semibold text-base-content group-hover:text-accent transition-colors">
-                      {present?.EDD ? `EDD: ${formatNigeriaDate(present.EDD)}` : `Antenatal Record #${antenatalRecords.length - idx}`}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {present?.durationOfPregnancyInWeek != null && (
-                        <span className="badge badge-ghost badge-xs">{present.durationOfPregnancyInWeek} wks</span>
-                      )}
-                      {(rec.createdByName || rec.doctorName || rec.nurseName) && (
-                        <span className="badge badge-outline badge-xs">{rec.createdByName || rec.doctorName || rec.nurseName}</span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
+            {antenatalLoading ? (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <div key={index} className="skeleton h-28 w-full rounded-xl" />
+                ))}
+              </div>
+            ) : antenatalRecords.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-base-300 py-8 text-center text-sm text-base-content/50 bg-base-100">
+                No antenatal records found for this patient.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {antenatalRecords.map((rec, idx) => {
+                  const present = rec.presentPregnancyHistories?.[0] || rec.presentPregnancy;
+                  return (
+                    <button
+                      key={rec.id || rec._id || idx}
+                      type="button"
+                      onClick={() => setSelectedAntenatal(rec)}
+                      className="rounded-xl border border-base-200 bg-base-100 p-4 text-left transition-all hover:border-accent/40 hover:shadow-sm group"
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="badge badge-accent badge-sm font-semibold">Antenatal</span>
+                        <span className="text-xs text-base-content/50">
+                          {rec.createdAt ? formatNigeriaDate(rec.createdAt) : "—"}
+                        </span>
+                      </div>
+                      <p className="line-clamp-1 text-sm font-semibold text-base-content group-hover:text-accent transition-colors">
+                        {present?.EDD ? `EDD: ${formatNigeriaDate(present.EDD)}` : `Antenatal Record #${antenatalRecords.length - idx}`}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {present?.durationOfPregnancyInWeek != null && (
+                          <span className="badge badge-ghost badge-xs">{present.durationOfPregnancyInWeek} wks</span>
+                        )}
+                        {(rec.createdByName || rec.doctorName || rec.nurseName) && (
+                          <span className="badge badge-outline badge-xs">{rec.createdByName || rec.doctorName || rec.nurseName}</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Appointments Section */}
         <section className="space-y-3">

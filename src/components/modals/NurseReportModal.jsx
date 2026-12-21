@@ -640,6 +640,7 @@ ${roundsSection}
                             >
                               <FaPrint className="w-3 h-3" /> Print
                             </button>
+{!readOnly && (
                             <button
                               onClick={() => {
                                 setReportText((prev) =>
@@ -652,6 +653,7 @@ ${roundsSection}
                             >
                               Load into Editor
                             </button>
+                            )}
                           </div>
                         </div>
                       ))}

@@ -27,6 +27,7 @@ import KolakLoader from '@/components/common/KolakLoader';
 import { useNotifications } from '@/contexts/NotificationContext';
 
 
+import { isMaleGender } from '@/utils/gender';
 const CashierPatientDetails = () => {
   const { patientId, dependantId: routeDependantId } = useParams();
   const navigate = useNavigate();
@@ -551,57 +552,60 @@ const CashierPatientDetails = () => {
           )}
         </div>
 
+        {/* Antenatal records are for women only: hidden for male patients and dependants */}
         {/* Antenatal Records */}
-        <div className="bg-base-100 rounded-xl shadow-lg p-6 mb-6 min-w-0">
-          <h3 className="text-xl font-bold text-primary mb-4">Antenatal</h3>
-          {antenatalLoading ? (
-            <div className="flex items-center justify-center py-6 gap-2 text-base-content/60">
-              <span className="loading loading-spinner loading-sm" />
-              <span className="text-sm">Loading antenatal records...</span>
-            </div>
-          ) : antenatalRecords.length === 0 ? (
-            <p className="text-sm text-base-content/50">No antenatal records found.</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {antenatalRecords.map((rec, idx) => {
-                const isDep = !!rec.dependantId;
-                const present = rec.presentPregnancyHistories?.[0] || rec.presentPregnancy;
-                return (
-                  <button
-                    key={rec.id || rec._id || idx}
-                    type="button"
-                    onClick={() => setSelectedAntenatal(rec)}
-                    className={`text-left p-4 rounded-lg border transition-colors hover:border-accent/50 hover:bg-base-200/60 ${
-                      isDep ? 'border-secondary/30 bg-secondary/5' : 'border-base-300 bg-base-200/30'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className={`badge badge-sm shrink-0 ${isDep ? 'badge-secondary' : 'badge-accent'}`}>
-                        {isDep ? rec.dependant?.relationshipType || 'Dependant' : 'Antenatal'}
-                      </span>
-                      <span className="text-xs text-base-content/40 shrink-0">
-                        {rec.createdAt ? formatNigeriaDate(rec.createdAt) : '—'}
-                      </span>
-                    </div>
-                    <div className="mb-1">
-                      <span className="text-sm font-medium text-base-content line-clamp-1">
-                        {present?.EDD ? `EDD: ${formatNigeriaDate(present.EDD)}` : `Antenatal Record #${antenatalRecords.length - idx}`}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {present?.durationOfPregnancyInWeek != null && (
-                        <span className="badge badge-ghost badge-xs">{present.durationOfPregnancyInWeek} wks</span>
-                      )}
-                      {(rec.createdByName || rec.doctorName || rec.nurseName) && (
-                        <span className="badge badge-outline badge-xs">{rec.createdByName || rec.doctorName || rec.nurseName}</span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        {!isMaleGender(summarySubject?.gender) && (
+          <div className="bg-base-100 rounded-xl shadow-lg p-6 mb-6 min-w-0">
+            <h3 className="text-xl font-bold text-primary mb-4">Antenatal</h3>
+            {antenatalLoading ? (
+              <div className="flex items-center justify-center py-6 gap-2 text-base-content/60">
+                <span className="loading loading-spinner loading-sm" />
+                <span className="text-sm">Loading antenatal records...</span>
+              </div>
+            ) : antenatalRecords.length === 0 ? (
+              <p className="text-sm text-base-content/50">No antenatal records found.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {antenatalRecords.map((rec, idx) => {
+                  const isDep = !!rec.dependantId;
+                  const present = rec.presentPregnancyHistories?.[0] || rec.presentPregnancy;
+                  return (
+                    <button
+                      key={rec.id || rec._id || idx}
+                      type="button"
+                      onClick={() => setSelectedAntenatal(rec)}
+                      className={`text-left p-4 rounded-lg border transition-colors hover:border-accent/50 hover:bg-base-200/60 ${
+                        isDep ? 'border-secondary/30 bg-secondary/5' : 'border-base-300 bg-base-200/30'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className={`badge badge-sm shrink-0 ${isDep ? 'badge-secondary' : 'badge-accent'}`}>
+                          {isDep ? rec.dependant?.relationshipType || 'Dependant' : 'Antenatal'}
+                        </span>
+                        <span className="text-xs text-base-content/40 shrink-0">
+                          {rec.createdAt ? formatNigeriaDate(rec.createdAt) : '—'}
+                        </span>
+                      </div>
+                      <div className="mb-1">
+                        <span className="text-sm font-medium text-base-content line-clamp-1">
+                          {present?.EDD ? `EDD: ${formatNigeriaDate(present.EDD)}` : `Antenatal Record #${antenatalRecords.length - idx}`}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {present?.durationOfPregnancyInWeek != null && (
+                          <span className="badge badge-ghost badge-xs">{present.durationOfPregnancyInWeek} wks</span>
+                        )}
+                        {(rec.createdByName || rec.doctorName || rec.nurseName) && (
+                          <span className="badge badge-outline badge-xs">{rec.createdByName || rec.doctorName || rec.nurseName}</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
 <SendPatientModal
                 patientId={patient?.id || patientId}

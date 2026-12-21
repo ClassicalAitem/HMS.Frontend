@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FaTimes, FaHospital, FaBed, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
+import { FaTimes, FaChevronDown, FaCheck, FaTrash, FaMinus, FaPlus } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import {
   cancelAdmission,
@@ -10,15 +10,86 @@ import {
 } from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
-import { getPrescriptionsByAntenatalId } from '@/services/api/prescriptionsAPI';
+import { getPrescriptionByPatientId, getPrescriptionsByAntenatalId } from '@/services/api/prescriptionsAPI';
 import { getInvestigationsByAntenatalId } from '@/services/api/investigationRequestAPI';
 import { getAnteNatalRecordByPatientId } from '@/services/api/anteNatalAPI';
 import { usersAPI } from '@/services/api/usersAPI';
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
+import { EMPTY_BED_INFO, getWardBedInfo, normalizeBed } from '@/utils/wardBeds';
 
 // Module-level cache so wards and active admissions persist across opens and do not re-block UI
 let memoryCachedWards = [];
 let memoryCachedAdmissions = [];
+
+const formatNaira = (value) => `₦${(Number(value) || 0).toLocaleString()}`;
+const getWardKey = (ward) => String(ward?.id || ward?._id || '');
+const chargeLineTotal = (charge) =>
+  (Number(charge.amount) || 0) * (Number(charge.billingDays) > 0 ? Number(charge.billingDays) : 0);
+const personName = (person) =>
+  person ? `${person.firstName || ''} ${person.lastName || ''}`.trim() : '';
+
+const StepStrip = ({ steps, current }) => (
+  <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs sm:text-sm">
+    {steps.map((label, index) => {
+      const state = index < current ? 'done' : index === current ? 'current' : 'todo';
+      return (
+        <li key={label} className="flex items-center gap-2">
+          <span
+            className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+              state === 'done'
+                ? 'bg-primary text-primary-content'
+                : state === 'current'
+                  ? 'border-2 border-primary text-primary'
+                  : 'border border-base-300 text-base-content/40'
+            }`}
+          >
+            {state === 'done' ? <FaCheck className="h-2.5 w-2.5" /> : index + 1}
+          </span>
+          <span className={state === 'todo' ? 'text-base-content/40' : 'font-medium text-base-content'}>
+            {label}
+          </span>
+          {index < steps.length - 1 && <span className="h-px w-4 bg-base-300 sm:w-8" />}
+        </li>
+      );
+    })}
+  </ol>
+);
+
+const Section = ({ id, title, summary, openSection, onToggle, children }) => {
+  const isOpen = openSection === id;
+  return (
+    <section className="rounded-xl border border-base-200 bg-base-100">
+      <button
+        type="button"
+        onClick={() => onToggle(isOpen ? null : id)}
+        aria-expanded={isOpen}
+        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-base-content">{title}</p>
+          {!isOpen && summary && <p className="truncate text-sm text-base-content/60">{summary}</p>}
+        </div>
+        <FaChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-base-content/50 transition-transform ${isOpen ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {isOpen && <div className="border-t border-base-200 p-4">{children}</div>}
+    </section>
+  );
+};
+
+const StatusNote = ({ tone = 'neutral', title, children }) => {
+  const dot = { success: 'bg-success', warning: 'bg-warning', error: 'bg-error', neutral: 'bg-base-content/40' }[tone];
+  return (
+    <div className="flex items-start gap-3 rounded-xl bg-base-200/60 px-4 py-3">
+      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${dot}`} />
+      <div className="min-w-0 text-sm">
+        <p className="font-semibold text-base-content">{title}</p>
+        {children && <p className="text-base-content/70">{children}</p>}
+      </div>
+    </div>
+  );
+};
 
 const ConfirmAdmissionModal = ({
   isOpen,
@@ -76,14 +147,95 @@ const ConfirmAdmissionModal = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [emergencyReason, setEmergencyReason] = useState('');
-  const [showEmergencyForm, setShowEmergencyForm] = useState(false);
-  const [showCancelForm, setShowCancelForm] = useState(false);
+  // Medicines from the doctor's prescription that go into the first deposit.
+  const [depositMeds, setDepositMeds] = useState({ count: 0, unconfirmed: 0 });
+  // 'form' is the normal screen; 'cancel' and 'emergency' replace it with a single focused task.
+  const [mode, setMode] = useState('form');
   const [cancellationReasonCode, setCancellationReasonCode] = useState('');
   const [cancellationReason, setCancellationReason] = useState('');
   const [editReason, setEditReason] = useState('');
   const [admissionDoctorName, setAdmissionDoctorName] = useState(embeddedDoctorName);
   const [doctorNameError, setDoctorNameError] = useState('');
   const [loadingDoctorName, setLoadingDoctorName] = useState(false);
+  const [openSection, setOpenSection] = useState(null);
+
+  const admissionId = item?.admission?._id || item?.admission?.id;
+  const paymentInfo = item?.paymentInfo || {
+    status: item?.admission?.isBilled ? 'unpaid' : 'unbilled',
+    totalAmount: 0,
+    paidAmount: 0,
+    outstandingAmount: 0,
+  };
+  const isProc = isProcedureLinked || Boolean(paymentInfo.isProcedureCovered);
+  const isPaid = paymentInfo.status === 'paid';
+  const hasPlacement = Boolean(item?.admission?.placementConfirmedAt);
+  const waiver = item?.admission?.paymentWaiver || null;
+  const waiverApproved = waiver?.status === 'approved';
+  const pharmacyStatus = item?.admission?.pharmacyCheckStatus;
+  const withPharmacy = !isProc && pharmacyStatus === 'pending';
+  // Where this admission is in the nurse's job:
+  // setup   -> pick services + bed and send to cashier
+  // waiting -> sent, waiting for the deposit to be paid
+  // ready   -> paid, nurse can admit
+  // direct  -> procedure already paid, pick a bed and admit straight away
+  const stage = editMode
+    ? 'edit'
+    : isProc && isPaid
+      ? 'direct'
+      : !hasPlacement
+        ? 'setup'
+        : isPaid || waiverApproved
+          ? 'ready'
+          : 'waiting';
+  // Admissions with medicines go to the pharmacist before the cashier.
+  const needsPharmacy = !isProc && (
+    pharmacyStatus === 'pending' ||
+    pharmacyStatus === 'confirmed' ||
+    (stage === 'setup' && depositMeds.unconfirmed > 0)
+  );
+  // Once the cashier has billed (or the deposit is paid) the services can no longer change.
+  const servicesLocked = Boolean(item?.admission?.isBilled || item?.admission?.billId || isPaid);
+
+  useEffect(() => {
+    const admission = item?.admission;
+    if (!isOpen || editMode || isProc || !admission?.patientId) {
+      setDepositMeds({ count: 0, unconfirmed: 0 });
+      return undefined;
+    }
+    let active = true;
+    const relId = (value) => String(value?._id || value?.id || value || '');
+    const links = {
+      admissionId: relId(admission._id || admission.id),
+      consultationId: relId(admission.consultationId),
+      antenatalId: relId(admission.antenatalId),
+    };
+    getPrescriptionByPatientId(admission.patientId)
+      .then((response) => {
+        const raw = response?.data ?? response ?? [];
+        const list = Array.isArray(raw) ? raw : raw?.prescriptions ?? [];
+        const linked = list.filter((p) => {
+          if (String(p.dependantId || '') !== String(admission.dependantId || '')) return false;
+          if (p.wardRoundId || p.surgeryId || p.isBilled) return false;
+          if (String(p.status || '').toLowerCase() === 'cancelled') return false;
+          if (!Array.isArray(p.medications) || !p.medications.length) return false;
+          return (
+            (links.admissionId && relId(p.admissionId) === links.admissionId) ||
+            (links.consultationId && relId(p.consultationId) === links.consultationId) ||
+            (links.antenatalId && relId(p.antenatalId) === links.antenatalId)
+          );
+        });
+        if (active) {
+          setDepositMeds({
+            count: linked.reduce((sum, p) => sum + p.medications.length, 0),
+            unconfirmed: linked.filter((p) => !p.pharmacistId).length,
+          });
+        }
+      })
+      .catch(() => active && setDepositMeds({ count: 0, unconfirmed: 0 }));
+    return () => {
+      active = false;
+    };
+  }, [isOpen, editMode, isProc, item?.admission]);
 
   useEffect(() => {
     if (!isOpen || editMode || isProcedureLinked) {
@@ -123,7 +275,7 @@ const ConfirmAdmissionModal = ({
           setServiceChargesError(
             error?.response?.data?.error ||
             error?.response?.data?.message ||
-            'Could not load active admission service charges.'
+            'Could not load the list of admission services.'
           );
         }
       })
@@ -281,13 +433,20 @@ const ConfirmAdmissionModal = ({
 
   useEffect(() => {
     if (!isOpen) {
-      setShowCancelForm(false);
+      setMode('form');
       setCancellationReasonCode('');
       setCancellationReason('');
-      setShowEmergencyForm(false);
       setEmergencyReason('');
     }
   }, [isOpen]);
+
+  // Open the section the nurse has to act on; everything else starts folded.
+  useEffect(() => {
+    if (!isOpen) return;
+    if (stage === 'setup') setOpenSection(isProc ? 'bed' : 'services');
+    else if (stage === 'direct') setOpenSection('bed');
+    else setOpenSection(null);
+  }, [isOpen, admissionId, stage, isProc]);
 
   useEffect(() => {
     if (!isOpen || !editMode || !item?.admission) return undefined;
@@ -369,7 +528,7 @@ const ConfirmAdmissionModal = ({
     item?.admission?.patientId,
   ]);
 
-  // Prefill the cashier's ward suggestion, but leave final placement to the nurse.
+  // Prefill the saved placement or the cashier's ward suggestion; the nurse can change it.
   useEffect(() => {
     if (!item) return;
 
@@ -386,9 +545,9 @@ const ConfirmAdmissionModal = ({
     );
 
     if (matchedWard) {
-      setWardId(matchedWard.id || matchedWard._id);
+      setWardId(getWardKey(matchedWard));
     } else if (wards.length === 1) {
-      setWardId(wards[0].id || wards[0]._id);
+      setWardId(getWardKey(wards[0]));
     } else {
       setWardId('');
     }
@@ -404,86 +563,41 @@ const ConfirmAdmissionModal = ({
 
   const selectedWard = useMemo(() => {
     if (!wardId) return null;
-    return wards.find((w) => (w.id || w._id) === wardId) || null;
+    return wards.find((w) => getWardKey(w) === String(wardId)) || null;
   }, [wards, wardId]);
 
-  // Compute available and occupied beds for selected ward
-  const { capacity, availableBeds, occupiedList, isFull } = useMemo(() => {
-    if (!selectedWard) {
-      return { capacity: 0, availableBeds: [], occupiedList: [], isFull: false };
-    }
-
-    const cap = Math.max(0, parseInt(selectedWard.occupancy || selectedWard.capacity, 10) || 0);
-    const currentAdmId = String(item?.admission?._id || item?.admission?.id || '');
-
-    // Active confirmed admissions in this ward
-    const activeInWard = allAdmissions.filter((a) => {
-      const aId = String(a._id || a.id || '');
-      if (aId === currentAdmId) return false;
-      if (['discharged', 'cancelled'].includes(String(a.status || '').toLowerCase()) || a.dischargedAt) return false;
-      if (!a.confirmedAt) return false;
-
-      const matchesWardId =
-        a.wardId &&
-        (a.wardId === selectedWard.id || a.wardId === selectedWard._id);
-      const matchesWardName =
-        a.ward &&
-        selectedWard.name &&
-        a.ward.toLowerCase() === selectedWard.name.toLowerCase();
-      return matchesWardId || matchesWardName;
+  const currentAdmissionId = String(admissionId || '');
+  const wardBedInfo = useMemo(() => {
+    const info = new Map();
+    wards.forEach((ward) => {
+      info.set(getWardKey(ward), getWardBedInfo(ward, allAdmissions, currentAdmissionId));
     });
+    return info;
+  }, [wards, allAdmissions, currentAdmissionId]);
 
-    // Map of normalized occupied bed numbers
-    const occupiedMap = new Map();
-    activeInWard.forEach((a) => {
-      if (a.bedNumber) {
-        const raw = String(a.bedNumber).trim();
-        const norm = raw.toLowerCase().replace(/^bed\s*/i, '');
-        const pName = a.patient
-          ? `${a.patient.firstName || ''} ${a.patient.lastName || ''}`.trim()
-          : a.dependant
-          ? `${a.dependant.firstName || ''} ${a.dependant.lastName || ''}`.trim()
-          : 'Admitted Patient';
-        occupiedMap.set(norm, { raw, patientName: pName });
-      }
+  const { capacity, beds, occupiedList, isFull } = wardBedInfo.get(String(wardId)) || EMPTY_BED_INFO;
+
+  const depositTotal = selectedAdmissionCharges.reduce((total, charge) => total + chargeLineTotal(charge), 0);
+
+  // Has the nurse changed the ward, bed or services since they were last sent to the cashier?
+  const savedSnapshot = useMemo(() => {
+    const adm = item?.admission || {};
+    return JSON.stringify({
+      ward: String(adm.placementWardId || ''),
+      bed: normalizeBed(adm.placementBedNumber),
+      charges: isProc
+        ? []
+        : (adm.admissions || []).map((c) => [String(c.serviceChargeId || c.name || ''), Math.max(1, Number(c.billingDays) || 1)]),
     });
-
-    const avail = [];
-    const occList = [];
-
-    // If capacity is defined (> 0), generate Bed 1 to Bed N
-    if (cap > 0) {
-      for (let i = 1; i <= cap; i++) {
-        const bedLabel = `Bed ${i}`;
-        const norm = String(i);
-        const occ =
-          occupiedMap.get(norm) ||
-          occupiedMap.get(bedLabel.toLowerCase()) ||
-          occupiedMap.get(String(i).padStart(2, '0'));
-
-        if (occ) {
-          occList.push({ bed: bedLabel, patientName: occ.patientName });
-        } else {
-          avail.push(bedLabel);
-        }
-      }
-
-      // Any occupied bed beyond 1..cap or with custom string
-      occupiedMap.forEach((occ, norm) => {
-        const num = parseInt(norm, 10);
-        if (isNaN(num) || num < 1 || num > cap) {
-          occList.push({ bed: occ.raw, patientName: occ.patientName });
-        }
-      });
-    }
-
-    return {
-      capacity: cap,
-      availableBeds: avail,
-      occupiedList: occList,
-      isFull: cap > 0 && avail.length === 0,
-    };
-  }, [selectedWard, allAdmissions, item]);
+  }, [item?.admission, isProc]);
+  const currentSnapshot = JSON.stringify({
+    ward: String(wardId || ''),
+    bed: normalizeBed(isCustomBed ? customBedInput : selectedBed),
+    charges: isProc
+      ? []
+      : selectedAdmissionCharges.map((c) => [String(c.serviceChargeId || c.name || ''), Number(c.billingDays)]),
+  });
+  const hasChanges = hasPlacement && savedSnapshot !== currentSnapshot;
 
   // When ward changes, reset bed choice
   const handleWardChange = (newWardId) => {
@@ -493,48 +607,37 @@ const ConfirmAdmissionModal = ({
     setCustomBedInput('');
   };
 
-  const handleBedSelectChange = (e) => {
-    const val = e.target.value;
-    if (val === '__custom__') {
-      setIsCustomBed(true);
-      setSelectedBed('');
-    } else {
-      setIsCustomBed(false);
-      setSelectedBed(val);
-    }
-  };
-
   const handleAdmissionChargeChange = (index, serviceChargeId) => {
     const charge = serviceCharges.find(
-      (item) => String(item.id || item._id) === String(serviceChargeId)
+      (service) => String(service.id || service._id) === String(serviceChargeId)
     );
     if (!charge) return;
 
     const duplicate = selectedAdmissionCharges.some(
-      (item, itemIndex) =>
-        itemIndex !== index &&
-        String(item.serviceChargeId || '') === String(serviceChargeId)
+      (selected, selectedIndex) =>
+        selectedIndex !== index &&
+        String(selected.serviceChargeId || '') === String(serviceChargeId)
     );
     if (duplicate) {
-      toast.error('An admission service can only be selected once.');
+      toast.error('This service is already on the list.');
       return;
     }
 
-    setSelectedAdmissionCharges((current) => current.map((item, itemIndex) => (
-      itemIndex === index
+    setSelectedAdmissionCharges((current) => current.map((selected, selectedIndex) => (
+      selectedIndex === index
         ? {
-            ...item,
+            ...selected,
             name: charge.service,
             amount: charge.isBillable === false
               ? 0
               : Number(charge.amount ?? charge.price ?? 0),
             serviceChargeId,
-            billingDays: Math.max(1, Number(item.billingDays) || 1),
-            clinicalInstructions: item.serviceChargeId === serviceChargeId
-              ? item.clinicalInstructions
+            billingDays: Math.max(1, Number(selected.billingDays) || 1),
+            clinicalInstructions: selected.serviceChargeId === serviceChargeId
+              ? selected.clinicalInstructions
               : '',
           }
-        : item
+        : selected
     )));
   };
 
@@ -546,29 +649,99 @@ const ConfirmAdmissionModal = ({
   };
 
   const removeAdmissionCharge = (index) => {
-    setSelectedAdmissionCharges((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    setSelectedAdmissionCharges((current) => current.filter((_, chargeIndex) => chargeIndex !== index));
   };
 
   const updateAdmissionChargeDays = (index, value) => {
-    setSelectedAdmissionCharges((current) => current.map((item, itemIndex) => (
-      itemIndex === index
-        ? { ...item, billingDays: value === '' ? '' : Number(value) }
-        : item
+    setSelectedAdmissionCharges((current) => current.map((charge, chargeIndex) => (
+      chargeIndex === index
+        ? { ...charge, billingDays: value === '' ? '' : Number(value) }
+        : charge
+    )));
+  };
+
+  const stepAdmissionChargeDays = (index, delta) => {
+    setSelectedAdmissionCharges((current) => current.map((charge, chargeIndex) => (
+      chargeIndex === index
+        ? { ...charge, billingDays: Math.max(1, (Number(charge.billingDays) || 1) + delta) }
+        : charge
     )));
   };
 
   if (!isOpen || !item) return null;
 
-  const admissionId = item.admission?._id || item.admission?.id;
   const prescriptions = consultationOrders.prescriptions;
   const investigations = consultationOrders.investigations;
-  const paymentInfo = item.paymentInfo || {
-    status: item.admission?.isBilled ? 'unpaid' : 'unbilled',
-    totalAmount: 0,
-    paidAmount: 0,
-    outstandingAmount: 0,
+  const doctorLabel = loadingDoctorName
+    ? 'Loading doctor...'
+    : admissionDoctorName
+      ? admissionDoctorName.startsWith('Dr.')
+        ? admissionDoctorName
+        : `Dr. ${admissionDoctorName}`
+      : doctorNameError || 'Doctor not recorded';
+  const requestedAt = item.admission?.admittedAt || item.admission?.createdAt;
+  const chosenBed = (isCustomBed ? customBedInput : selectedBed).trim();
+
+  // Checks the ward and bed the nurse picked. Returns the bed to send, or null after showing an error.
+  const validatePlacement = () => {
+    if (!admissionId) {
+      toast.error('No admission record found for this patient');
+      return null;
+    }
+    if (!wardId) {
+      toast.error('Choose a ward');
+      setOpenSection('bed');
+      return null;
+    }
+    if (!chosenBed) {
+      toast.error('Choose a bed');
+      setOpenSection('bed');
+      return null;
+    }
+    const isAlreadyOccupied = occupiedList.some((o) => normalizeBed(o.bed) === normalizeBed(chosenBed));
+    if (isAlreadyOccupied) {
+      toast.error(`${chosenBed} is already taken. Choose another bed.`);
+      setOpenSection('bed');
+      return null;
+    }
+    if (!isProc && !servicesLocked) {
+      if (selectedAdmissionCharges.some((charge) => !charge.serviceChargeId && !String(charge.name || '').trim())) {
+        toast.error('Pick a service for every row, or remove the empty row.');
+        setOpenSection('services');
+        return null;
+      }
+      if (selectedAdmissionCharges.some((charge) =>
+        !Number.isInteger(Number(charge.billingDays)) || Number(charge.billingDays) < 1
+      )) {
+        toast.error('Each service needs a whole number of days (1 or more).');
+        setOpenSection('services');
+        return null;
+      }
+    }
+    return chosenBed.replace(/^bed\s*/i, '') || chosenBed;
   };
-  const isProc = isProcedureLinked || paymentInfo.isProcedureCovered;
+
+  const sendPlacement = (bedNumber) =>
+    confirmAdmissionPlacement(admissionId, {
+      wardId,
+      bedNumber,
+      ...(!isProc && !servicesLocked && {
+        admissions: selectedAdmissionCharges.map((charge) => ({
+          name: String(charge.name || '').trim(),
+          amount: Number(charge.amount) || 0,
+          ...(charge.serviceChargeId && { serviceChargeId: String(charge.serviceChargeId) }),
+          coverageDays: Math.max(1, Number(charge.coverageDays) || 1),
+          billingDays: Number(charge.billingDays),
+          ...(charge.clinicalInstructions && { clinicalInstructions: charge.clinicalInstructions }),
+          ...(charge.coveredNotes && { coveredNotes: charge.coveredNotes }),
+          ...(charge.includedItems && { includedItems: charge.includedItems }),
+          ...(charge.additionalItems && { additionalItems: charge.additionalItems }),
+        })),
+      }),
+    });
+
+  const apiError = (error, fallback) =>
+    error?.response?.data?.error || error?.response?.data?.message || fallback;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -587,101 +760,47 @@ const ConfirmAdmissionModal = ({
           reason: editReason.trim(),
         });
         const updatedAdmission = response?.data ?? response;
-        toast.success('Admission updated successfully');
+        toast.success('Admission updated');
         onAdmissionUpdated?.(updatedAdmission);
         onClose();
       } catch (error) {
-        toast.error(
-          error?.response?.data?.error ||
-          error?.response?.data?.message ||
-          'Failed to update admission'
-        );
+        toast.error(apiError(error, 'Failed to update admission'));
       } finally {
         setIsSubmitting(false);
       }
       return;
     }
 
-    if (!wardId) {
-      toast.error('Ward is required');
-      return;
-    }
-    if (!admissionId) {
-      toast.error('No admission record found for this patient');
-      return;
-    }
+    // Pressing Enter on the "ready" screen must never admit by accident.
+    if (stage === 'ready' || (stage === 'waiting' && !hasChanges)) return;
 
-    const finalBed = (isCustomBed ? customBedInput : selectedBed).trim();
-    if (!finalBed) {
-      toast.error('Please pick an available bed or enter a bed number');
-      return;
-    }
+    const bedNumber = validatePlacement();
+    if (!bedNumber) return;
+    const wardName = selectedWard?.name || 'the ward';
 
-    // Verify bed is not already occupied
-    const normFinal = finalBed.toLowerCase().replace(/^bed\s*/i, '');
-    const isAlreadyOccupied = occupiedList.some(
-      (o) => o.bed.toLowerCase().replace(/^bed\s*/i, '') === normFinal
-    );
-    if (isAlreadyOccupied) {
-      toast.error(
-        `"${finalBed}" is already occupied in this ward. Please choose an available bed.`
-      );
-      return;
-    }
-
-    if (!isProc && selectedAdmissionCharges.some((charge) => !charge.serviceChargeId && !String(charge.name || '').trim())) {
-      toast.error('Select a service charge or remove the empty charge row.');
-      return;
-    }
-    if (!isProc && selectedAdmissionCharges.some((charge) =>
-      !Number.isInteger(Number(charge.billingDays)) || Number(charge.billingDays) < 1
-    )) {
-      toast.error('Enter a whole number of billing days for each admission service.');
-      return;
-    }
-
-    const cleanBed = finalBed.replace(/^bed\s*/i, '');
     setIsSubmitting(true);
     try {
-      if (isProc && paymentInfo.status === 'paid') {
-        await confirmAdmission(admissionId, {
-          wardId,
-          bedNumber: cleanBed || finalBed,
-        });
-        toast.success(`${item.name} has been admitted to ${selectedWard?.name || 'the selected ward'} (Bed ${cleanBed || finalBed}).`);
+      if (stage === 'direct') {
+        await confirmAdmission(admissionId, { wardId, bedNumber });
+        toast.success(`${item.name} admitted to ${wardName}, Bed ${bedNumber}.`);
         onConfirmed?.();
         onClose();
         return;
       }
 
-      await confirmAdmissionPlacement(admissionId, {
-        wardId,
-        bedNumber: cleanBed || finalBed,
-        ...(!isProc && { admissions: selectedAdmissionCharges.map((charge) => ({
-          name: String(charge.name || '').trim(),
-          amount: Number(charge.amount) || 0,
-          ...(charge.serviceChargeId && { serviceChargeId: String(charge.serviceChargeId) }),
-          coverageDays: Math.max(1, Number(charge.coverageDays) || 1),
-          billingDays: Number(charge.billingDays),
-          ...(charge.clinicalInstructions && { clinicalInstructions: charge.clinicalInstructions }),
-          ...(charge.coveredNotes && { coveredNotes: charge.coveredNotes }),
-          ...(charge.includedItems && { includedItems: charge.includedItems }),
-          ...(charge.additionalItems && { additionalItems: charge.additionalItems }),
-        })) }),
-      });
+      const saved = await sendPlacement(bedNumber);
+      const sentToPharmacy = (saved?.data ?? saved)?.pharmacyCheckStatus === 'pending';
       toast.success(
         isProc
-          ? `Post-operative ward placement saved for ${item.name}: ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed}). Final admission follows procedure payment.`
-          : `Placement and admission charges sent to cashier for ${item.name}: ${selectedWard?.name || 'Ward'} (Bed ${cleanBed || finalBed}). The bed is not reserved and admission is not final.`
+          ? `Bed saved for ${item.name}. Admit after the procedure is paid.`
+          : sentToPharmacy
+            ? `Sent to the pharmacy to confirm medicine prices: ${wardName}, Bed ${bedNumber}.`
+            : `Sent to cashier: ${wardName}, Bed ${bedNumber}.`
       );
       onConfirmed?.();
       onClose();
     } catch (err) {
-      toast.error(
-        err?.response?.data?.error ||
-          err?.response?.data?.message ||
-        'Failed to confirm placement for cashier'
-      );
+      toast.error(apiError(err, 'Could not send to cashier'));
     } finally {
       setIsSubmitting(false);
     }
@@ -693,33 +812,33 @@ const ConfirmAdmissionModal = ({
       return;
     }
     if (emergencyOverride && !emergencyReason.trim()) {
-      toast.error('Enter the clinical reason for this emergency admission');
+      toast.error('Write the reason this patient cannot wait for payment');
       return;
+    }
+    let bedNumber = null;
+    if (hasChanges) {
+      bedNumber = validatePlacement();
+      if (!bedNumber) {
+        setMode('form');
+        return;
+      }
     }
     setIsSubmitting(true);
     try {
+      // Save a changed ward/bed first so the patient is admitted to the bed shown on screen.
+      if (bedNumber) await sendPlacement(bedNumber);
       await confirmAdmission(admissionId, {
         emergencyOverride,
         ...(emergencyOverride && { emergencyReason: emergencyReason.trim() }),
       });
-      toast.success(`${item.name} has been admitted to the ward.`);
+      toast.success(`${item.name} has been admitted.`);
       onConfirmed?.();
       onClose();
     } catch (error) {
-      toast.error(
-        error?.response?.data?.error ||
-        error?.response?.data?.message ||
-        'Failed to finalize admission'
-      );
+      toast.error(apiError(error, 'Could not admit the patient'));
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handleCancelAdmission = () => {
-    setShowCancelForm((isVisible) => !isVisible);
-    setCancellationReasonCode('');
-    setCancellationReason('');
   };
 
   const submitCancelAdmission = async () => {
@@ -728,25 +847,17 @@ const ConfirmAdmissionModal = ({
       return;
     }
     if (!cancellationReasonCode) {
-      toast.error('Select a reason for cancelling this admission');
+      toast.error('Choose a reason');
       return;
     }
     const reason = cancellationReasonCode === 'patient_refusal'
       ? 'Patient refusal'
       : cancellationReason.trim();
     if (!reason) {
-      toast.error('Enter a reason for cancelling this admission');
+      toast.error('Write the reason');
       return;
     }
-    if (
-      !window.confirm(
-        `Cancel ${item.name}'s pending admission for: ${reason}?${
-          cancellationReasonCode === 'patient_refusal'
-            ? ' The patient will be returned to the doctor queue for re-verification.'
-            : ''
-        }`
-      )
-    ) {
+    if (!window.confirm(`Cancel ${item.name}'s admission? Reason: ${reason}`)) {
       return;
     }
 
@@ -758,819 +869,783 @@ const ConfirmAdmissionModal = ({
       });
       toast.success(
         cancellationReasonCode === 'patient_refusal'
-          ? 'Admission cancelled; patient returned to the doctor queue for re-verification'
-          : 'Pending admission cancelled'
+          ? 'Admission cancelled. Patient sent back to the doctor.'
+          : 'Admission cancelled'
       );
       onConfirmed?.();
       onClose();
     } catch (err) {
-      toast.error(
-        err?.response?.data?.error ||
-          err?.response?.data?.message ||
-          'Failed to cancel pending admission'
-      );
+      toast.error(apiError(err, 'Could not cancel the admission'));
     } finally {
       setIsCancelling(false);
     }
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          const btn =
-            e.currentTarget.querySelector('button.btn-circle') ||
-            Array.from(e.currentTarget.querySelectorAll('button')).find(
-              (b) =>
-                b.textContent.includes('✕') ||
-                b.textContent.toLowerCase().includes('cancel') ||
-                b.textContent.toLowerCase().includes('close')
-            );
-          if (btn) btn.click();
-        }
-      }}
-    >
-      <div className="w-full max-w-5xl mx-4 bg-base-100 rounded-2xl shadow-2xl border border-base-200 max-h-[94dvh] flex flex-col overflow-hidden">
-        {/* HEADER */}
-        <div className="p-5 sm:p-6 border-b border-base-200 flex justify-between items-center bg-gradient-to-r from-primary/10 via-base-100 to-base-100">
-          <div className="flex items-center gap-3">
-            <div className="bg-primary text-primary-content p-3 rounded-2xl shadow-sm">
-              <FaHospital className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold text-base-content">
-                {editMode ? 'Edit Admission Details' : isProc && paymentInfo.status === 'paid' ? 'Admit to a Ward' : 'Review Admission Placement'}
-              </h2>
-              <p className="mt-1 text-xs sm:text-sm text-base-content/60">
-                {editMode
-                  ? 'Update the admission reason before billing.'
-                  : isProc && paymentInfo.status === 'paid'
-                    ? 'Procedure payment is complete. Select the post-operative ward and bed to admit the patient.'
-                    : 'Review the doctor’s plan and select a suitable ward and bed.'}
-              </p>
-            </div>
-          </div>
-          <button onClick={onClose} className="btn btn-ghost btn-circle btn-sm">
-            <FaTimes />
-          </button>
+  const busy = isSubmitting || isCancelling;
+
+  const steps = isProc
+    ? ['Choose bed', 'Procedure paid', 'Admit']
+    : needsPharmacy
+      ? ['Services & bed', 'Pharmacy check', 'Cashier payment', 'Admit']
+      : ['Services & bed', 'Cashier payment', 'Admit'];
+  const lastStep = steps.length - 1;
+  const currentStep = {
+    setup: 0,
+    waiting: withPharmacy ? 1 : needsPharmacy ? 2 : 1,
+    ready: lastStep,
+    direct: lastStep,
+  }[stage] ?? 0;
+
+  const instruction = {
+    edit: 'Change the admission reason.',
+    setup: isProc
+      ? 'Choose a bed for after the procedure.'
+      : needsPharmacy
+        ? 'Choose the services and days, pick a bed, then send to the pharmacy.'
+        : 'Choose the services and days, pick a bed, then send to the cashier.',
+    waiting: withPharmacy
+      ? 'Waiting for the pharmacist to confirm the medicine prices.'
+      : 'Waiting for the patient to pay at the cashier.',
+    ready: isPaid ? 'Deposit paid. You can admit the patient now.' : 'Approved without payment. You can admit the patient now.',
+    direct: 'Procedure is paid. Choose a bed and admit.',
+  }[stage];
+
+  const renderPaymentNote = () => {
+    if (stage === 'edit') return null;
+    if (isProc) {
+      return (
+        <StatusNote
+          tone={isPaid ? 'success' : 'neutral'}
+          title={`Procedure: ${item.admission?.procedureName || 'Surgical procedure'}`}
+        >
+          The ward stay is covered by the procedure package (blood is billed separately).
+          {!isPaid && ' The patient is admitted after the procedure is paid.'}
+        </StatusNote>
+      );
+    }
+    if (stage === 'ready' && !isPaid && waiverApproved) {
+      return (
+        <StatusNote tone="success" title="Approved without payment">
+          {`Approved by ${waiver.approvedByName || 'the approver'}${waiver.approvedByRole ? ` (${String(waiver.approvedByRole).replace(/-/g, ' ')})` : ''}.`}
+          {waiver.reason ? ` ${waiver.reason}` : ''}
+        </StatusNote>
+      );
+    }
+    if (stage === 'ready') {
+      return (
+        <StatusNote tone="success" title="Deposit paid">
+          {paymentInfo.totalAmount > 0 ? `${formatNaira(paymentInfo.totalAmount)} received.` : null}
+        </StatusNote>
+      );
+    }
+    if (stage === 'waiting' && withPharmacy) {
+      return (
+        <StatusNote tone="neutral" title="With the pharmacist">
+          The pharmacist is confirming the medicine quantities and prices. The cashier bills after that.
+        </StatusNote>
+      );
+    }
+    if (stage === 'waiting') {
+      let detail = 'The cashier has not billed it yet.';
+      if (paymentInfo.status === 'partial') {
+        detail = `Paid ${formatNaira(paymentInfo.paidAmount)} of ${formatNaira(paymentInfo.totalAmount)}.`;
+      } else if (paymentInfo.status === 'unpaid') {
+        detail = paymentInfo.totalAmount > 0
+          ? `${formatNaira(paymentInfo.totalAmount)} to pay.`
+          : 'Bill sent, not paid yet.';
+      }
+      return <StatusNote tone="warning" title="Waiting for payment">{detail}</StatusNote>;
+    }
+    return null;
+  };
+
+  const renderDoctorRequest = () => (
+    <div className="space-y-4">
+      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+        <div>
+          <dt className="text-xs text-base-content/60">Hospital ID</dt>
+          <dd className="font-medium">{item.displayId || item.admission?.patientId || '—'}</dd>
         </div>
+        <div>
+          <dt className="text-xs text-base-content/60">Doctor</dt>
+          <dd className="font-medium">{doctorLabel}</dd>
+        </div>
+        <div>
+          <dt className="text-xs text-base-content/60">Requested</dt>
+          <dd className="font-medium">{requestedAt ? new Date(requestedAt).toLocaleString() : '—'}</dd>
+        </div>
+      </dl>
+      {item.admission?.reason && (
+        <div>
+          <p className="text-xs text-base-content/60">Reason</p>
+          <p className="whitespace-pre-wrap text-sm">{item.admission.reason}</p>
+        </div>
+      )}
+      {item.admission?.consultationId && (
+        <AdmissionClinicalSummaryTab admission={item.admission} showAdmissionServices={false} />
+      )}
+      {item.admission?.antenatalId && renderAntenatalDetails()}
+    </div>
+  );
 
-        {/* FORM */}
-        <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-          <div className="bg-base-200/50 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-base-content/70">Admitting Patient</span>
-            <span className="text-sm font-bold text-base-content">{item.name}</span>
-          </div>
-
-          <section className="rounded-xl border border-base-200 p-4 space-y-3">
-            <h3 className="text-sm font-bold">Admission details</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-sm">
-              <div>
-                <p className="text-xs text-base-content/60">Patient / hospital ID</p>
-                <p className="font-medium">{item.displayId || item.admission?.patientId || '—'}</p>
-              </div>
-              <div>
-                <p className="text-xs text-base-content/60">Admission initiated by</p>
-                <p className="font-medium">
-                  {loadingDoctorName
-                    ? 'Loading doctor name...'
-                    : admissionDoctorName
-                      ? admissionDoctorName.startsWith('Dr.')
-                        ? admissionDoctorName
-                        : `Dr. ${admissionDoctorName}`
-                      : doctorNameError || 'Not recorded'}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-base-content/60">Admission requested</p>
-                <p className="font-medium">
-                  {item.admission?.admittedAt || item.admission?.createdAt
-                    ? new Date(item.admission.admittedAt || item.admission.createdAt).toLocaleString()
-                    : '—'}
-                </p>
-              </div>
-            </div>
-
-            {item.admission?.suggestedWardName && (
-              <div className="rounded-lg border border-info/30 bg-info/5 p-3">
-                <p className="text-xs font-semibold text-info">Cashier ward suggestion</p>
-                <p className="mt-1 text-sm font-medium">{item.admission.suggestedWardName}</p>
-                <p className="mt-1 text-xs text-base-content/70">
-                  {editMode
-                    ? 'This is only a billing suggestion and does not change the final ward or bed.'
-                    : 'The nurse confirms a suitable placement for cashier billing. This is not a final admission and does not reserve the bed.'}
-                </p>
-              </div>
-            )}
-
-            {(editMode || item.admission?.reason) && (
-              <div className="rounded-lg bg-base-200/40 p-3">
-                <p className="text-xs font-semibold text-base-content/60">Reason / diagnosis</p>
-                {editMode ? (
-                  <textarea
-                    value={editReason}
-                    onChange={(event) => setEditReason(event.target.value)}
-                    className="textarea textarea-bordered mt-2 w-full"
-                    rows={3}
-                    maxLength={500}
-                    required
-                    aria-label="Admission reason"
-                  />
-                ) : (
-                  <p className="mt-1 whitespace-pre-wrap text-sm">{item.admission.reason}</p>
-                )}
-              </div>
-            )}
-          </section>
-
-          {!editMode && item.admission?.consultationId && (
-            <section className="rounded-xl border border-primary/20 bg-primary/[0.03] p-4 space-y-3">
-              <h3 className="text-sm font-bold">Consultation documentation</h3>
-              <AdmissionClinicalSummaryTab
-                admission={item.admission}
-                showAdmissionServices={!isProc}
-              />
-            </section>
-          )}
-
-          {!editMode && (
-            isProc ? (
-              <section className="rounded-xl border border-primary/20 bg-primary/5 p-4">
-                <h3 className="text-sm font-bold text-primary">Procedure package coverage</h3>
-                <p className="mt-1 text-sm text-base-content/75">
-                  The procedure package covers the post-operative stay. No additional admission service charges or billable days are required.
-                  Blood products remain separate.
-                </p>
-              </section>
-            ) : (
-            <section className="rounded-xl border border-base-200 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold">Admission services &amp; instructions</h3>
-                  <p className="mt-1 text-xs text-base-content/60">
-                    Review the doctor&apos;s selections, add or remove services, and set billable days for cashier.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={addAdmissionCharge}
-                  disabled={loadingServiceCharges}
-                >
-                  Add service
-                </button>
-              </div>
-              {serviceChargesError && <p className="text-sm text-error">{serviceChargesError}</p>}
-              {loadingServiceCharges && (
-                <p className="text-sm text-base-content/60">Loading active admission service charges...</p>
-              )}
-              {selectedAdmissionCharges.length ? (
-                <div className="space-y-3">
-                  {selectedAdmissionCharges.map((charge, index) => {
-                    const chargeId = String(charge.serviceChargeId || '');
-                    const hasActiveOption = serviceCharges.some(
-                      (service) => String(service.id || service._id) === chargeId
-                    );
-                    const unavailableExistingCharge = chargeId && !hasActiveOption;
-                    const availableCharges = serviceCharges.filter((service) => {
-                      const id = String(service.id || service._id);
-                      return !selectedAdmissionCharges.some(
-                        (selected, selectedIndex) =>
-                          selectedIndex !== index &&
-                          String(selected.serviceChargeId || '') === id
-                      );
-                    });
-
-                    return (
-                      <article key={charge._id || charge.serviceChargeId || `new-${index}`} className="rounded-lg border border-base-200 p-3 space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_7rem_auto] items-end gap-3">
-                          <label className="form-control min-w-0 flex-1">
-                            <span className="label-text mb-1 text-xs">Admission service</span>
-                            <select
-                              className="select select-bordered select-sm w-full"
-                              value={chargeId || (charge.name ? '__existing_custom__' : '')}
-                              onChange={(event) => handleAdmissionChargeChange(index, event.target.value)}
-                              required
-                              aria-label={`Admission service ${index + 1}`}
-                            >
-                              <option value="" disabled>Select a service charge</option>
-                              {!chargeId && charge.name && (
-                                <option value="__existing_custom__">{charge.name} (existing plan item)</option>
-                              )}
-                              {unavailableExistingCharge && (
-                                <option value={chargeId}>{charge.name || 'Existing service'} (existing)</option>
-                              )}
-                              {availableCharges.map((service) => {
-                                const id = String(service.id || service._id);
-                                return (
-                                  <option key={id} value={id}>
-                                    {service.service} — ₦{Number(service.amount ?? service.price ?? 0).toLocaleString()}
-                                  </option>
-                                );
-                              })}
-                            </select>
-                          </label>
-                          <label className="form-control">
-                            <span className="label-text mb-1 text-xs">Billable days</span>
-                            <input
-                              type="number"
-                              min="1"
-                              step="1"
-                              className="input input-bordered input-sm"
-                              value={charge.billingDays ?? ''}
-                              onChange={(event) => updateAdmissionChargeDays(index, event.target.value)}
-                              required
-                              aria-label={`Billable days for ${charge.name || `service ${index + 1}`}`}
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm text-error self-end"
-                            onClick={() => removeAdmissionCharge(index)}
-                            aria-label={`Remove admission service ${index + 1}`}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                        <p className="text-xs text-base-content/60">
-                          ₦{Number(charge.amount || 0).toLocaleString()} per day ×{' '}
-                          {Number(charge.billingDays) > 0 ? Number(charge.billingDays) : '—'} days ={' '}
-                          <span className="font-semibold text-base-content">
-                            ₦{(
-                              (Number(charge.amount) || 0) *
-                              (Number(charge.billingDays) > 0 ? Number(charge.billingDays) : 0)
-                            ).toLocaleString()}
-                          </span>
-                        </p>
-                        {charge.clinicalInstructions && (
-                          <p className="whitespace-pre-wrap text-xs text-base-content/70">
-                            <span className="font-medium">Doctor&apos;s instructions: </span>
-                            {charge.clinicalInstructions}
-                          </p>
-                        )}
-                      </article>
-                    );
-                  })}
-                  <div className="flex items-center justify-between gap-3 rounded-lg bg-primary/5 px-3 py-2 text-sm">
-                    <span className="font-medium">Estimated admission services</span>
-                    <strong>
-                      ₦{selectedAdmissionCharges.reduce(
-                        (total, charge) =>
-                          total +
-                          (Number(charge.amount) || 0) *
-                            (Number(charge.billingDays) > 0 ? Number(charge.billingDays) : 0),
-                        0
-                      ).toLocaleString()}
-                    </strong>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-base-content/60">No admission services selected. Add charges if needed.</p>
-              )}
-            </section>
+  const renderAntenatalDetails = () => (
+    <div className="space-y-3">
+      <p className="text-sm font-semibold">Antenatal visit</p>
+      {antenatalRecord ? (
+        [
+          ['Complaints and diagnosis', [
+            ...(antenatalRecord.complaints || []),
+            ...(antenatalRecord.complaint || antenatalRecord.diagnosis
+              ? [{
+                  complaint: antenatalRecord.complaint,
+                  complaintHistory: antenatalRecord.complaintHistory,
+                  diagnosis: antenatalRecord.diagnosis,
+                }]
+              : []),
+          ]],
+          ['Present pregnancy history', antenatalRecord.presentPregnancyHistories],
+          ['Medical history', antenatalRecord.medicalHistories],
+          ['Family history', antenatalRecord.familyHistories],
+          ['Obstetric history', antenatalRecord.obstetricHistories],
+          ['Routine tests', antenatalRecord.routineTest],
+          ['Antenatal examinations', antenatalRecord.anteNatalExamination],
+        ].map(([title, source]) => {
+          const records = Array.isArray(source) ? source : source ? [source] : [];
+          const visibleRecords = records.filter((record) =>
+            record && Object.values(record).some((value) =>
+              value !== null && value !== undefined && String(value).trim() !== ''
             )
-          )}
-
-          {item.admission?.antenatalId && (
-            <section className="rounded-xl border border-secondary/30 bg-secondary/5 p-4 space-y-3">
-              <h3 className="text-sm font-bold">Antenatal clinical information for placement review</h3>
-              {antenatalRecord ? (
-                <div className="space-y-3">
-                  {[
-                    ['Complaints and diagnosis', [
-                      ...(antenatalRecord.complaints || []),
-                      ...(antenatalRecord.complaint || antenatalRecord.diagnosis
-                        ? [{
-                            complaint: antenatalRecord.complaint,
-                            complaintHistory: antenatalRecord.complaintHistory,
-                            diagnosis: antenatalRecord.diagnosis,
-                          }]
-                        : []),
-                    ]],
-                    ['Present pregnancy history', antenatalRecord.presentPregnancyHistories],
-                    ['Medical history', antenatalRecord.medicalHistories],
-                    ['Family history', antenatalRecord.familyHistories],
-                    ['Obstetric history', antenatalRecord.obstetricHistories],
-                    ['Routine tests', antenatalRecord.routineTest],
-                    ['Antenatal examinations', antenatalRecord.anteNatalExamination],
-                  ].map(([title, source]) => {
-                    const records = Array.isArray(source) ? source : source ? [source] : [];
-                    const visibleRecords = records.filter((record) =>
-                      record && Object.values(record).some((value) =>
+          );
+          if (!visibleRecords.length) return null;
+          return (
+            <div key={title} className="rounded-lg bg-base-200/50 p-3">
+              <h4 className="text-xs font-semibold">{title}</h4>
+              <div className="mt-2 space-y-2">
+                {visibleRecords.map((record, index) => (
+                  <dl key={record._id || index} className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+                    {Object.entries(record)
+                      .filter(([key, value]) =>
+                        !['_id', 'id', '__v', 'createdAt', 'updatedAt'].includes(key) &&
                         value !== null && value !== undefined && String(value).trim() !== ''
                       )
-                    );
-                    if (!visibleRecords.length) return null;
-                    return (
-                      <div key={title} className="rounded-lg bg-base-100/80 p-3">
-                        <h4 className="text-xs font-semibold">{title}</h4>
-                        <div className="mt-2 space-y-2">
-                          {visibleRecords.map((record, index) => (
-                            <dl key={record._id || index} className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                              {Object.entries(record)
-                                .filter(([key, value]) =>
-                                  !['_id', 'id', '__v', 'createdAt', 'updatedAt'].includes(key) &&
-                                  value !== null && value !== undefined && String(value).trim() !== ''
-                                )
-                                .map(([key, value]) => (
-                                  <div key={key}>
-                                    <dt className="capitalize text-base-content/50">{key.replace(/([A-Z])/g, ' $1')}</dt>
-                                    <dd className="whitespace-pre-wrap font-medium text-base-content/80">
-                                      {typeof value === 'object' ? JSON.stringify(value) : String(value)}
-                                    </dd>
-                                  </div>
-                                ))}
-                            </dl>
-                          ))}
+                      .map(([key, value]) => (
+                        <div key={key}>
+                          <dt className="capitalize text-base-content/50">{key.replace(/([A-Z])/g, ' $1')}</dt>
+                          <dd className="whitespace-pre-wrap font-medium text-base-content/80">
+                            {typeof value === 'object' ? JSON.stringify(value) : String(value)}
+                          </dd>
                         </div>
-                      </div>
+                      ))}
+                  </dl>
+                ))}
+              </div>
+            </div>
+          );
+        })
+      ) : (
+        <p className="text-sm text-base-content/60">
+          {loadingOrders ? 'Loading the antenatal visit...' : ordersError || 'Antenatal visit details are unavailable.'}
+        </p>
+      )}
+
+      <p className="pt-1 text-sm font-semibold">Orders from this visit</p>
+      {loadingOrders && <p className="text-sm text-base-content/60">Loading orders...</p>}
+      {ordersError && <p className="text-sm text-error">{ordersError}</p>}
+      {prescriptions.map((prescription, index) => (
+        <div key={prescription._id || prescription.id || index} className="rounded-lg bg-base-200/50 p-3">
+          <p className="text-xs font-semibold text-base-content/60">
+            Prescription{prescription.status ? ` · ${prescription.status}` : ''}
+          </p>
+          {(prescription.medications || []).map((medication, medicationIndex) => (
+            <div key={`${medication.inventoryId || medication.drugName}-${medicationIndex}`} className="mt-2 text-sm">
+              <p className="font-medium">{medication.drugName || 'Medication'}</p>
+              <p className="text-xs text-base-content/70">
+                {[
+                  medication.dosage || (
+                    medication.dosageAmount
+                      ? `${medication.dosageAmount} ${medication.dosageUnit || ''}`.trim()
+                      : ''
+                  ),
+                  medication.frequency,
+                  medication.duration,
+                  medication.route,
+                ].filter(Boolean).join(' · ') || 'No regimen details'}
+              </p>
+              {medication.instructions && (
+                <p className="text-xs text-base-content/70">Instructions: {medication.instructions}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      ))}
+      {investigations.map((investigation, index) => {
+        const testNames = (investigation.tests || [])
+          .map((test) => typeof test === 'string' ? test : test?.name || test?.code)
+          .filter(Boolean);
+        return (
+          <div key={investigation._id || investigation.id || index} className="rounded-lg bg-base-200/50 p-3">
+            <p className="text-xs font-semibold text-base-content/60">
+              {investigation.type || 'Investigation'}
+              {investigation.status ? ` · ${investigation.status}` : ''}
+            </p>
+            <p className="mt-1 text-sm font-medium">
+              {testNames.length ? testNames.join(', ') : investigation.name || 'No test details'}
+            </p>
+            {investigation.notes && <p className="mt-1 text-xs text-base-content/70">{investigation.notes}</p>}
+          </div>
+        );
+      })}
+      {!loadingOrders && !ordersError && prescriptions.length === 0 && investigations.length === 0 && (
+        <p className="text-sm text-base-content/60">No prescriptions, lab tests or scans recorded.</p>
+      )}
+    </div>
+  );
+
+  const renderServices = () => {
+    if (servicesLocked) {
+      return (
+        <div className="space-y-2">
+          <p className="text-sm text-base-content/60">
+            The cashier has already billed these, so they can&apos;t be changed now.
+          </p>
+          {selectedAdmissionCharges.length ? (
+            <ul className="divide-y divide-base-200 rounded-lg border border-base-200">
+              {selectedAdmissionCharges.map((charge, index) => (
+                <li key={charge._id || charge.serviceChargeId || index} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
+                  <span className="min-w-0 truncate">{charge.name || 'Service'}</span>
+                  <span className="shrink-0 text-base-content/70">
+                    {charge.billingDays} day{Number(charge.billingDays) === 1 ? '' : 's'} · {formatNaira(chargeLineTotal(charge))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-base-content/60">No services.</p>
+          )}
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-3">
+        {serviceChargesError && <p className="text-sm text-error">{serviceChargesError}</p>}
+        {loadingServiceCharges && <p className="text-sm text-base-content/60">Loading services...</p>}
+
+        {selectedAdmissionCharges.map((charge, index) => {
+          const chargeId = String(charge.serviceChargeId || '');
+          const hasActiveOption = serviceCharges.some(
+            (service) => String(service.id || service._id) === chargeId
+          );
+          const unavailableExistingCharge = chargeId && !hasActiveOption;
+          const availableCharges = serviceCharges.filter((service) => {
+            const id = String(service.id || service._id);
+            return !selectedAdmissionCharges.some(
+              (selected, selectedIndex) =>
+                selectedIndex !== index &&
+                String(selected.serviceChargeId || '') === id
+            );
+          });
+          const days = Number(charge.billingDays) || 0;
+
+          return (
+            <div key={charge._id || charge.serviceChargeId || `new-${index}`} className="rounded-lg border border-base-200 p-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <select
+                  className="select select-bordered select-sm w-full min-w-0 sm:flex-1"
+                  value={chargeId || (charge.name ? '__existing_custom__' : '')}
+                  onChange={(event) => handleAdmissionChargeChange(index, event.target.value)}
+                  required
+                  aria-label={`Service ${index + 1}`}
+                >
+                  <option value="" disabled>Choose a service</option>
+                  {!chargeId && charge.name && (
+                    <option value="__existing_custom__">{charge.name}</option>
+                  )}
+                  {unavailableExistingCharge && (
+                    <option value={chargeId}>{charge.name || 'Existing service'}</option>
+                  )}
+                  {availableCharges.map((service) => {
+                    const id = String(service.id || service._id);
+                    return (
+                      <option key={id} value={id}>
+                        {service.service} — {formatNaira(service.amount ?? service.price ?? 0)}/day
+                      </option>
                     );
                   })}
-                </div>
-              ) : (
-                <p className="text-sm text-base-content/60">
-                  {loadingOrders ? 'Loading the selected antenatal visit...' : ordersError || 'Antenatal visit details are unavailable.'}
-                </p>
-              )}
-            </section>
-          )}
-
-          {item.admission?.antenatalId && (
-            <section className="rounded-xl border border-base-200 p-4 space-y-3">
-              <h3 className="text-sm font-bold">
-                {item.admission?.antenatalId ? 'Antenatal orders for this admission' : 'Consultation orders for this admission'}
-              </h3>
-              {loadingOrders && <p className="text-sm text-base-content/60">Loading related orders...</p>}
-              {ordersError && <p className="text-sm text-error">{ordersError}</p>}
-
-              {prescriptions.map((prescription, index) => (
-                <article key={prescription._id || prescription.id || index} className="rounded-lg bg-base-200/40 p-3">
-                  <p className="text-xs font-semibold uppercase text-base-content/60">
-                    Prescription{prescription.status ? ` · ${prescription.status}` : ''}
-                  </p>
-                  {(prescription.medications || []).map((medication, medicationIndex) => (
-                    <div key={`${medication.inventoryId || medication.drugName}-${medicationIndex}`} className="mt-2 text-sm">
-                      <p className="font-medium">{medication.drugName || 'Medication'}</p>
-                      <p className="text-xs text-base-content/70">
-                        {[
-                          medication.dosage || (
-                            medication.dosageAmount
-                              ? `${medication.dosageAmount} ${medication.dosageUnit || ''}`.trim()
-                              : ''
-                          ),
-                          medication.frequency,
-                          medication.duration,
-                          medication.route,
-                        ].filter(Boolean).join(' · ') || 'No regimen details'}
-                      </p>
-                      {medication.instructions && (
-                        <p className="text-xs text-base-content/70">Instructions: {medication.instructions}</p>
-                      )}
-                    </div>
-                  ))}
-                </article>
-              ))}
-
-              {investigations.map((investigation, index) => {
-                const testNames = (investigation.tests || [])
-                  .map((test) => typeof test === 'string' ? test : test?.name || test?.code)
-                  .filter(Boolean);
-                return (
-                  <article key={investigation._id || investigation.id || index} className="rounded-lg bg-base-200/40 p-3">
-                    <p className="text-xs font-semibold uppercase text-base-content/60">
-                      {investigation.type || 'Investigation'}
-                      {investigation.status ? ` · ${investigation.status}` : ''}
-                    </p>
-                    <p className="mt-1 text-sm font-medium">
-                      {testNames.length ? testNames.join(', ') : investigation.name || 'No test details'}
-                    </p>
-                    {investigation.notes && <p className="mt-1 text-xs text-base-content/70">{investigation.notes}</p>}
-                  </article>
-                );
-              })}
-
-              {!loadingOrders && !ordersError && prescriptions.length === 0 && investigations.length === 0 && (
-                <p className="text-sm text-base-content/60">No related prescriptions, laboratory tests, or scans were recorded.</p>
-              )}
-            </section>
-          )}
-
-          {/* PROCEDURE COVERAGE NOTICE */}
-          {!editMode && isProc && (
-            <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 flex items-start gap-2.5">
-              <FaHospital className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-              <div className="text-xs">
-                <span className="font-bold text-primary">Surgical Procedure Recovery:</span>
-                <p className="text-base-content/80 mt-0.5">
-                  Procedure: <span className="font-semibold">{item.admission.procedureName || 'Surgical Procedure'}</span>.
-                  The inpatient ward stay is covered by the procedure fee package (blood bank separate). Assign ward and bed to complete admission.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* PAYMENT STATUS ALERTS */}
-          {!editMode && (() => {
-            const labelPrefix = isProc ? 'Procedure Package' : 'Admission';
-            return (
-              <>
-                {paymentInfo.status === 'paid' && (
-                  <div className="alert alert-success text-xs py-2.5 rounded-xl border border-success/20">
-                    <div>
-                      <span className="font-bold">
-                        {isProc ? 'Procedure Package Paid in Full' : 'Admission Bill Paid in Full'}
-                      </span>
-                      {paymentInfo.totalAmount > 0 && (
-                        <span className="block text-[11px] opacity-90 mt-0.5">
-                          Total amount confirmed: ₦{paymentInfo.totalAmount.toLocaleString()}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {paymentInfo.status === 'partial' && (
-                  <div className="alert alert-info text-xs py-2.5 rounded-xl border border-info/20">
-                    <div>
-                      <span className="font-bold">
-                        {isProc ? 'Procedure Package Partial Payment Received' : 'Partial Payment Received'}
-                      </span>
-                      <span className="block text-[11px] opacity-90 mt-0.5">
-                        Paid: ₦{paymentInfo.paidAmount.toLocaleString()} of ₦
-                        {paymentInfo.totalAmount.toLocaleString()} (Remaining: ₦
-                        {paymentInfo.outstandingAmount.toLocaleString()}). The placement can be sent to cashier; final admission follows payment unless this is an emergency.
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {paymentInfo.status === 'unpaid' && (
-                  <div className="alert alert-warning text-xs py-2.5 rounded-xl border border-warning/20">
-                    <div>
-                      <span className="font-bold">
-                        {isProc ? 'Procedure Package Awaiting Payment' : 'Awaiting Payment'}
-                      </span>
-                      <span className="block text-[11px] opacity-90 mt-0.5">
-                        {isProc ? 'Procedure package amount' : 'Billed amount'}: ₦
-                        {paymentInfo.totalAmount > 0
-                          ? paymentInfo.totalAmount.toLocaleString()
-                          : 'Pending'}
-                        {isProc
-                          ? '. Choose the post-operative ward and bed; the patient will be admitted after payment.'
-                          : '. Confirm the proposed placement for cashier billing; this does not admit the patient.'}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {paymentInfo.status === 'unbilled' && (
-                  <div className="alert alert-warning text-xs py-2.5 rounded-xl border border-warning/20">
-                    <div>
-                      <span className="font-bold">{labelPrefix} Not Yet Billed</span>
-                      <span className="block text-[11px] opacity-90 mt-0.5">
-                        {isProc
-                          ? 'No procedure bill has been submitted to Cashier or HMO yet. Choose the post-operative ward and bed; the selected placement will be saved while payment is arranged.'
-                          : 'No bill has been submitted to Cashier or HMO yet. Confirm a suitable proposed placement so cashier can prepare the bill.'}
-                      </span>
-                    </div>
-                  </div>
-                )}
-              </>
-            );
-          })()}
-
-          {/* WARD SELECTION */}
-          {!editMode && (
-          <>
-          <div className="form-control w-full">
-            <div className="flex justify-between items-center mb-1">
-              <label className="label p-0">
-                <span className="label-text font-medium">Select Inpatient Ward *</span>
-              </label>
-              {selectedWard && (
-                <span
-                  className={`badge badge-sm font-semibold ${
-                    isFull
-                      ? 'badge-error text-error-content'
-                      : availableBeds.length > 0
-                      ? 'badge-success text-success-content'
-                      : 'badge-ghost'
-                  }`}
-                >
-                  {isFull
-                    ? 'Ward Full (0 beds)'
-                    : capacity > 0
-                    ? `${availableBeds.length} of ${capacity} beds available`
-                    : 'Active Ward'}
-                </span>
-              )}
-            </div>
-            <select
-              className="select select-bordered w-full"
-              value={wardId}
-              onChange={(e) => handleWardChange(e.target.value)}
-              disabled={loadingData}
-              required
-            >
-              <option value="" disabled>
-                {loadingData ? 'Loading wards...' : 'Choose a ward'}
-              </option>
-              {wards.map((ward) => (
-                <option key={ward.id || ward._id} value={ward.id || ward._id}>
-                  {ward.name}
-                  {ward.occupancy ? ` (${ward.occupancy} Total Capacity)` : ''}
-                </option>
-              ))}
-            </select>
-            {!loadingData && wards.length === 0 && (
-              <span className="text-error text-xs mt-1">
-                No wards found. Create one first in Settings.
-              </span>
-            )}
-          </div>
-
-          {/* BED PICKING */}
-          {selectedWard && (
-            <div className="space-y-2 pt-1">
-              <div className="flex justify-between items-center">
-                <label className="label p-0">
-                  <span className="label-text font-medium flex items-center gap-1.5">
-                    <FaBed className="text-primary w-3.5 h-3.5" />
-                    Assign Bed *
-                  </span>
-                </label>
-                {capacity > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsCustomBed(!isCustomBed);
-                      if (!isCustomBed) setSelectedBed('');
-                    }}
-                    className="text-xs text-primary hover:underline font-medium"
-                  >
-                    {isCustomBed ? '← Choose from available beds' : 'Enter custom bed code'}
-                  </button>
-                )}
-              </div>
-
-              {isFull && !isCustomBed && (
-                <div className="alert alert-error text-xs py-2 rounded-xl flex items-center gap-2">
-                  <FaExclamationTriangle className="w-4 h-4 shrink-0" />
-                  <span>
-                    This ward is at full capacity (all {capacity} beds are occupied). Select another ward or enter a specialized bed.
-                  </span>
-                </div>
-              )}
-
-              {/* DROPDOWN BED PICKER (WHEN CAPACITY CONFIGURED AND NOT CUSTOM) */}
-              {!isCustomBed && capacity > 0 ? (
-                <div className="space-y-1">
-                  <select
-                    className="select select-bordered w-full"
-                    value={selectedBed}
-                    onChange={handleBedSelectChange}
-                    required
-                  >
-                    <option value="">-- Pick an available bed --</option>
-                    {availableBeds.length > 0 && (
-                      <optgroup label={`Available Beds (${availableBeds.length})`}>
-                        {availableBeds.map((bed) => (
-                          <option key={bed} value={bed}>
-                            ✓ {bed} (Available)
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    {occupiedList.length > 0 && (
-                      <optgroup label={`Occupied Beds (${occupiedList.length})`}>
-                        {occupiedList.map((occ) => (
-                          <option key={occ.bed} value={occ.bed} disabled>
-                            ✕ {occ.bed} (Occupied - {occ.patientName})
-                          </option>
-                        ))}
-                      </optgroup>
-                    )}
-                    <option value="__custom__">+ Enter custom bed identifier...</option>
-                  </select>
-                  <span className="text-[11px] text-base-content/60 block mt-1">
-                    {isProc && paymentInfo.status === 'paid'
-                      ? 'The patient will be admitted directly to this ward and bed after payment verification.'
-                      : 'This proposed bed is not reserved. Availability will be checked again when the patient is finally admitted.'}
-                  </span>
-                </div>
-              ) : (
-                /* MANUAL INPUT (WHEN CUSTOM MODE OR WARD CAPACITY NOT CONFIGURED) */
-                <div className="space-y-1">
-                  <input
-                    type="text"
-                    placeholder="e.g. Bed 4, B12, ICU-02"
-                    className="input input-bordered w-full"
-                    value={isCustomBed ? customBedInput : selectedBed}
-                    onChange={(e) => {
-                      if (isCustomBed) {
-                        setCustomBedInput(e.target.value);
-                      } else {
-                        setSelectedBed(e.target.value);
-                      }
-                    }}
-                    required
-                  />
-                  {occupiedList.length > 0 && (
-                    <div className="text-[11px] text-base-content/60 mt-1">
-                      <span className="font-semibold">Currently occupied:</span>{' '}
-                      {occupiedList.map((o) => o.bed).join(', ')}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-          </>
-          )}
-
-          {/* FOOTER ACTIONS */}
-          <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-3 border-t border-base-200">
-            {!editMode && (
-              <button
-                type="button"
-                className="btn btn-outline btn-error"
-                onClick={handleCancelAdmission}
-                disabled={isSubmitting || isCancelling}
-              >
-                {showCancelForm ? 'Keep Admission' : 'Cancel Admission'}
-              </button>
-            )}
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={onClose}
-                disabled={isSubmitting || isCancelling}
-              >
-                Close
-              </button>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={isSubmitting || isCancelling || (!editMode && (showCancelForm || loadingData || (isFull && !isCustomBed && !customBedInput)))}
-              >
-                {isSubmitting ? (
-                  <>
-                    <span className="loading loading-spinner loading-xs" />
-                    {editMode
-                      ? 'Saving...'
-                      : isProc && paymentInfo.status === 'paid'
-                        ? 'Admitting patient...'
-                        : 'Saving placement...'}
-                  </>
-                ) : (
-                  editMode
-                    ? 'Save Admission Changes'
-                    : isProc && paymentInfo.status === 'paid'
-                      ? 'Admit to Selected Ward'
-                    : item.admission?.placementConfirmedAt
-                      ? 'Update Placement for Cashier'
-                      : 'Confirm Placement for Cashier'
-                )}
-              </button>
-            </div>
-          </div>
-          {!editMode && !isProc && item.admission?.placementConfirmedAt && (
-            <section className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4">
-              <div>
-                <h3 className="text-sm font-bold text-base-content">Final admission</h3>
-                <p className="text-xs text-base-content/60">
-                  The selected bed is only proposed until admission is finalized. Current payment status: {paymentInfo.status}.
-                </p>
-              </div>
-              {paymentInfo.status === 'paid' ? (
-                <button
-                  type="button"
-                  className="btn btn-success btn-sm"
-                  onClick={() => handleFinalizeAdmission(false)}
-                  disabled={isSubmitting || isCancelling}
-                >
-                  {isSubmitting ? <span className="loading loading-spinner loading-xs" /> : null}
-                  Admit Patient
-                </button>
-              ) : (
-                <>
-                  {!showEmergencyForm ? (
+                </select>
+                <div className="flex items-center gap-2">
+                  <div className="join">
                     <button
                       type="button"
-                      className="btn btn-outline btn-warning btn-sm"
-                      onClick={() => setShowEmergencyForm(true)}
-                      disabled={isSubmitting || isCancelling}
+                      className="btn btn-sm join-item"
+                      onClick={() => stepAdmissionChargeDays(index, -1)}
+                      disabled={days <= 1}
+                      aria-label="One day less"
                     >
-                      Emergency Admit Without Payment
+                      <FaMinus className="h-2.5 w-2.5" />
                     </button>
-                  ) : (
-                    <div className="space-y-2">
-                      <textarea
-                        aria-label="Emergency admission reason"
-                        value={emergencyReason}
-                        onChange={(event) => setEmergencyReason(event.target.value)}
-                        placeholder="Document why this patient must be admitted before payment"
-                        className="textarea textarea-bordered w-full"
-                        rows={3}
-                        maxLength={500}
-                        disabled={isSubmitting}
-                        required
-                      />
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          onClick={() => {
-                            setShowEmergencyForm(false);
-                            setEmergencyReason('');
-                          }}
-                          disabled={isSubmitting}
-                        >
-                          Back
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-warning btn-sm"
-                          onClick={() => handleFinalizeAdmission(true)}
-                          disabled={isSubmitting || !emergencyReason.trim()}
-                        >
-                          {isSubmitting ? <span className="loading loading-spinner loading-xs" /> : null}
-                          Confirm Emergency Admission
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
-          )}
-          {showCancelForm && !editMode && (
-            <section className="space-y-3 rounded-xl border border-error/30 bg-error/5 p-4">
-              <div>
-                <h3 className="text-sm font-bold text-base-content">Reason for cancellation</h3>
-                <p className="text-xs text-base-content/60">
-                  A reason is required and will be saved with the cancelled admission.
-                </p>
-              </div>
-              <select
-                aria-label="Admission cancellation reason"
-                value={cancellationReasonCode}
-                onChange={(event) => {
-                  setCancellationReasonCode(event.target.value);
-                  setCancellationReason('');
-                }}
-                className="select select-bordered w-full"
-                disabled={isCancelling}
-                required
-              >
-                <option value="">Select a reason</option>
-                <option value="patient_refusal">Patient refusal</option>
-                <option value="other">Other reason</option>
-              </select>
-              {cancellationReasonCode === 'patient_refusal' && (
-                <div className="alert alert-info py-2 text-xs">
-                  Patient refusal will return the patient to the doctor&apos;s incoming queue for re-verification.
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      className="input input-bordered input-sm join-item w-14 text-center"
+                      value={charge.billingDays ?? ''}
+                      onChange={(event) => updateAdmissionChargeDays(index, event.target.value)}
+                      required
+                      aria-label={`Days for ${charge.name || `service ${index + 1}`}`}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm join-item"
+                      onClick={() => stepAdmissionChargeDays(index, 1)}
+                      aria-label="One day more"
+                    >
+                      <FaPlus className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                  <span className="text-sm text-base-content/60">{days === 1 ? 'day' : 'days'}</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm btn-square ml-auto text-base-content/50 hover:text-error"
+                    onClick={() => removeAdmissionCharge(index)}
+                    aria-label={`Remove ${charge.name || `service ${index + 1}`}`}
+                  >
+                    <FaTrash className="h-3.5 w-3.5" />
+                  </button>
                 </div>
+              </div>
+              <p className="mt-2 text-sm text-base-content/60">
+                {formatNaira(charge.amount)} × {days || '—'} = <span className="font-semibold text-base-content">{formatNaira(chargeLineTotal(charge))}</span>
+              </p>
+              {charge.clinicalInstructions && (
+                <p className="mt-1 whitespace-pre-wrap text-sm text-base-content/70">
+                  Doctor: {charge.clinicalInstructions}
+                </p>
               )}
-              {cancellationReasonCode === 'other' && (
-                <textarea
-                  aria-label="Other admission cancellation reason"
-                  value={cancellationReason}
-                  onChange={(event) => setCancellationReason(event.target.value)}
-                  placeholder="Enter the reason for cancellation"
-                  className="textarea textarea-bordered w-full"
-                  rows={3}
-                  maxLength={500}
-                  disabled={isCancelling}
-                  required
-                />
-              )}
-              <div className="flex justify-end">
+            </div>
+          );
+        })}
+
+        {!selectedAdmissionCharges.length && !loadingServiceCharges && (
+          <p className="text-sm text-base-content/60">No services yet.</p>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm gap-2 text-primary"
+          onClick={addAdmissionCharge}
+          disabled={loadingServiceCharges}
+        >
+          <FaPlus className="h-3 w-3" /> Add service
+        </button>
+      </div>
+    );
+  };
+
+  const renderWardAndBed = () => (
+    <div className="space-y-4">
+      <div>
+        <p className="mb-2 text-xs text-base-content/60">Ward</p>
+        {loadingData && wards.length === 0 ? (
+          <p className="text-sm text-base-content/60">Loading wards...</p>
+        ) : wards.length === 0 ? (
+          <p className="text-sm text-error">No wards set up yet. Ask an admin to add one in Settings.</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {wards.map((ward) => {
+              const key = getWardKey(ward);
+              const info = wardBedInfo.get(key) || EMPTY_BED_INFO;
+              const selected = String(wardId) === key;
+              return (
                 <button
                   type="button"
-                  className="btn btn-error btn-sm"
-                  onClick={submitCancelAdmission}
-                  disabled={
-                    isCancelling ||
-                    !cancellationReasonCode ||
-                    (cancellationReasonCode === 'other' && !cancellationReason.trim())
-                  }
+                  key={key}
+                  onClick={() => handleWardChange(key)}
+                  aria-pressed={selected}
+                  className={`rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                    selected ? 'border-primary bg-primary/10' : 'border-base-200 hover:border-base-300'
+                  }`}
                 >
-                  {isCancelling ? (
-                    <>
-                      <span className="loading loading-spinner loading-xs" /> Cancelling...
-                    </>
-                  ) : (
-                    'Confirm Cancellation'
-                  )}
+                  <span className="block font-medium text-base-content">{ward.name}</span>
+                  <span className={`block text-xs ${info.isFull ? 'text-error' : 'text-base-content/60'}`}>
+                    {info.capacity > 0 ? (info.isFull ? 'Full' : `${info.availableBeds.length} free`) : 'Any bed'}
+                  </span>
                 </button>
-              </div>
-            </section>
-          )}
-        </form>
+              );
+            })}
+          </div>
+        )}
+        {item.admission?.suggestedWardName && !hasPlacement && (
+          <p className="mt-2 text-xs text-base-content/60">Cashier suggested: {item.admission.suggestedWardName}</p>
+        )}
       </div>
+
+      {selectedWard && (
+        <div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs text-base-content/60">
+              Bed{capacity > 0 && !isCustomBed ? ' — grey beds are taken' : ''}
+            </p>
+            {capacity > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsCustomBed(!isCustomBed);
+                  setSelectedBed('');
+                  setCustomBedInput('');
+                }}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                {isCustomBed ? 'Pick from the beds' : 'Type a bed name'}
+              </button>
+            )}
+          </div>
+
+          {capacity > 0 && !isCustomBed ? (
+            <>
+              {isFull && (
+                <p className="mb-2 text-sm text-error">This ward is full. Choose another ward.</p>
+              )}
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                {beds.map((bed) => {
+                  const occupied = Boolean(bed.occupiedBy);
+                  const selected = !occupied && normalizeBed(bed.label) === normalizeBed(selectedBed);
+                  return (
+                    <button
+                      type="button"
+                      key={bed.label}
+                      disabled={occupied}
+                      title={occupied ? `Taken by ${bed.occupiedBy}` : bed.label}
+                      onClick={() => setSelectedBed(bed.label)}
+                      aria-pressed={selected}
+                      className={`rounded-lg border px-2 py-2 text-sm font-medium transition-colors ${
+                        selected
+                          ? 'border-primary bg-primary text-primary-content'
+                          : occupied
+                            ? 'cursor-not-allowed border-base-200 bg-base-200 text-base-content/30'
+                            : 'border-base-300 text-base-content hover:border-primary'
+                      }`}
+                    >
+                      {bed.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <input
+              type="text"
+              placeholder="e.g. Bed 4, B12, ICU-02"
+              className="input input-bordered w-full"
+              value={isCustomBed ? customBedInput : selectedBed}
+              onChange={(e) => {
+                if (isCustomBed) setCustomBedInput(e.target.value);
+                else setSelectedBed(e.target.value);
+              }}
+              aria-label="Bed name"
+            />
+          )}
+          {capacity === 0 && occupiedList.length > 0 && (
+            <p className="mt-2 text-xs text-base-content/60">
+              Taken: {occupiedList.map((o) => o.bed).join(', ')}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const wardSummary = selectedWard
+    ? `${selectedWard.name}${chosenBed ? ` · ${/^bed/i.test(chosenBed) ? chosenBed : `Bed ${chosenBed}`}` : ' · no bed yet'}`
+    : 'Not chosen yet';
+  const servicesSummary = selectedAdmissionCharges.length
+    ? `${selectedAdmissionCharges.length} service${selectedAdmissionCharges.length === 1 ? '' : 's'} · ${formatNaira(depositTotal)}`
+    : 'None added';
+
+  const renderBody = () => {
+    if (mode === 'cancel') {
+      return (
+        <div className="space-y-3">
+          <h3 className="text-base font-semibold">Cancel this admission</h3>
+          <select
+            aria-label="Reason for cancelling"
+            value={cancellationReasonCode}
+            onChange={(event) => {
+              setCancellationReasonCode(event.target.value);
+              setCancellationReason('');
+            }}
+            className="select select-bordered w-full"
+            disabled={isCancelling}
+          >
+            <option value="">Choose a reason</option>
+            <option value="patient_refusal">Patient refused</option>
+            <option value="other">Other reason</option>
+          </select>
+          {cancellationReasonCode === 'patient_refusal' && (
+            <p className="text-sm text-base-content/70">The patient will go back to the doctor&apos;s queue.</p>
+          )}
+          {cancellationReasonCode === 'other' && (
+            <textarea
+              aria-label="Other reason"
+              value={cancellationReason}
+              onChange={(event) => setCancellationReason(event.target.value)}
+              placeholder="Write the reason"
+              className="textarea textarea-bordered w-full"
+              rows={3}
+              maxLength={500}
+              disabled={isCancelling}
+            />
+          )}
+        </div>
+      );
+    }
+
+    if (mode === 'emergency') {
+      return (
+        <div className="space-y-3">
+          <h3 className="text-base font-semibold">Admit before payment</h3>
+          <p className="text-sm text-base-content/70">
+            Only for a patient who cannot wait. Write the clinical reason.
+          </p>
+          <textarea
+            aria-label="Emergency reason"
+            value={emergencyReason}
+            onChange={(event) => setEmergencyReason(event.target.value)}
+            placeholder="Why can't this patient wait for payment?"
+            className="textarea textarea-bordered w-full"
+            rows={4}
+            maxLength={500}
+            disabled={isSubmitting}
+          />
+        </div>
+      );
+    }
+
+    if (stage === 'edit') {
+      return (
+        <div className="space-y-2">
+          <label htmlFor="admission-edit-reason" className="text-sm font-semibold">Reason for admission</label>
+          <textarea
+            id="admission-edit-reason"
+            value={editReason}
+            onChange={(event) => setEditReason(event.target.value)}
+            className="textarea textarea-bordered w-full"
+            rows={4}
+            maxLength={500}
+            required
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-3">
+        {renderPaymentNote()}
+        {stage === 'setup' && depositMeds.unconfirmed > 0 && (
+          <StatusNote tone="neutral" title={`${depositMeds.count} medicine${depositMeds.count === 1 ? '' : 's'} in the deposit`}>
+            The pharmacist confirms the prices before the cashier.
+          </StatusNote>
+        )}
+
+        <Section
+          id="request"
+          title="Doctor's request"
+          summary={[doctorLabel, item.admission?.reason].filter(Boolean).join(' · ')}
+          openSection={openSection}
+          onToggle={setOpenSection}
+        >
+          {renderDoctorRequest()}
+        </Section>
+
+        {!isProc && (
+          <Section
+            id="services"
+            title="Services & days"
+            summary={servicesSummary}
+            openSection={openSection}
+            onToggle={setOpenSection}
+          >
+            {renderServices()}
+          </Section>
+        )}
+
+        <Section
+          id="bed"
+          title="Ward & bed"
+          summary={wardSummary}
+          openSection={openSection}
+          onToggle={setOpenSection}
+        >
+          {renderWardAndBed()}
+        </Section>
+
+        <div className="pt-1 text-center">
+          <button
+            type="button"
+            className="btn btn-link btn-sm text-error no-underline hover:underline"
+            onClick={() => setMode('cancel')}
+            disabled={busy}
+          >
+            Cancel this admission
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const spinner = <span className="loading loading-spinner loading-xs" />;
+
+  const renderActions = () => {
+    const closeButton = (
+      <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
+        Close
+      </button>
+    );
+
+    if (mode === 'cancel') {
+      return (
+        <>
+          <button type="button" className="btn btn-ghost" onClick={() => setMode('form')} disabled={isCancelling}>
+            Back
+          </button>
+          <button
+            type="button"
+            className="btn btn-error"
+            onClick={submitCancelAdmission}
+            disabled={
+              isCancelling ||
+              !cancellationReasonCode ||
+              (cancellationReasonCode === 'other' && !cancellationReason.trim())
+            }
+          >
+            {isCancelling && spinner} Cancel admission
+          </button>
+        </>
+      );
+    }
+
+    if (mode === 'emergency') {
+      return (
+        <>
+          <button type="button" className="btn btn-ghost" onClick={() => setMode('form')} disabled={isSubmitting}>
+            Back
+          </button>
+          <button
+            type="button"
+            className="btn btn-warning"
+            onClick={() => handleFinalizeAdmission(true)}
+            disabled={isSubmitting || !emergencyReason.trim()}
+          >
+            {isSubmitting && spinner} Admit now
+          </button>
+        </>
+      );
+    }
+
+    if (stage === 'edit') {
+      return (
+        <>
+          {closeButton}
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {isSubmitting && spinner} Save
+          </button>
+        </>
+      );
+    }
+
+    const placementBlocked = loadingData || (isFull && !isCustomBed && !customBedInput);
+
+    if (stage === 'setup' || stage === 'direct') {
+      return (
+        <>
+          {closeButton}
+          <button type="submit" className="btn btn-primary" disabled={busy || placementBlocked}>
+            {isSubmitting && spinner}
+            {stage === 'direct' ? 'Admit patient' : isProc ? 'Save bed' : needsPharmacy ? 'Send to pharmacy' : 'Send to cashier'}
+          </button>
+        </>
+      );
+    }
+
+    if (stage === 'waiting') {
+      return (
+        <>
+          {closeButton}
+          {hasChanges && (
+            <button type="submit" className="btn btn-outline btn-primary" disabled={busy || placementBlocked}>
+              {isSubmitting && spinner} Save changes
+            </button>
+          )}
+          {!isProc && (
+            <button type="button" className="btn btn-outline btn-warning" onClick={() => setMode('emergency')} disabled={busy}>
+              Emergency admit
+            </button>
+          )}
+        </>
+      );
+    }
+
+    // ready
+    return (
+      <>
+        {closeButton}
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => handleFinalizeAdmission(false)}
+          disabled={busy}
+        >
+          {isSubmitting && spinner} Admit patient
+        </button>
+      </>
+    );
+  };
+
+  const showDepositTotal = !editMode && !isProc && mode === 'form';
+
+  return (
+    <div
+      className="fixed inset-0 z-100 flex items-center justify-center bg-black/50"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+    >
+      <form
+        onSubmit={handleSubmit}
+        className="mx-4 flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-base-200 bg-base-100 shadow-xl"
+      >
+        {/* HEADER */}
+        <div className="space-y-3 border-b border-base-200 px-4 py-4 sm:px-6">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="truncate text-lg font-semibold text-base-content sm:text-xl">{item.name}</h2>
+              <p className="text-sm text-base-content/60">{instruction}</p>
+            </div>
+            <button type="button" onClick={onClose} className="btn btn-ghost btn-circle btn-sm" aria-label="Close">
+              <FaTimes />
+            </button>
+          </div>
+          {stage !== 'edit' && <StepStrip steps={steps} current={currentStep} />}
+        </div>
+
+        {/* BODY */}
+        <div className="min-h-0 flex-1 overflow-y-auto bg-base-200/30 p-4 sm:p-6">
+          {renderBody()}
+        </div>
+
+        {/* FOOTER */}
+        <div className="flex flex-col gap-3 border-t border-base-200 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="min-h-[1px]">
+            {showDepositTotal && (
+              <>
+                <p className="text-xs text-base-content/60">First deposit</p>
+                <p className="text-lg font-semibold text-base-content">{formatNaira(depositTotal)}</p>
+              </>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">{renderActions()}</div>
+        </div>
+      </form>
     </div>
   );
 };

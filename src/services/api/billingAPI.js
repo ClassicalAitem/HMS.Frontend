@@ -356,6 +356,15 @@ export const cancelPendingDiscount = async (id) => {
   return response.data;
 };
 
+// How much discount the signed-in user may still give this patient (HR/Admin have a per-patient limit).
+export const getDiscountAllowance = async (patientId, dependantId = null) => {
+  const response = await apiClient.get(`/billing/discount-allowance/${patientId}`, {
+    params: dependantId ? { dependantId } : {},
+    skipErrorToast: true,
+  });
+  return response.data?.data ?? response.data;
+};
+
 export default {
   createBill,
   createBilling,
@@ -376,4 +385,5 @@ export default {
   savePendingDiscount,
   getPendingDiscount,
   cancelPendingDiscount,
+  getDiscountAllowance,
 };

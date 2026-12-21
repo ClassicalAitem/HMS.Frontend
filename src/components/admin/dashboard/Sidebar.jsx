@@ -11,6 +11,7 @@ import {
   FaVial,
   FaIdCard,
   FaStethoscope,
+  FaPercent,
 } from "react-icons/fa";
 import { MdLockOutline, MdPregnantWoman } from "react-icons/md";
 import { LogoutModal } from "@/components/modals";
@@ -105,6 +106,12 @@ const Sidebar = ({ onCloseSidebar }) => {
       active:
         location.pathname.startsWith("/dashboard/admin/supplies") ||
         location.pathname.startsWith("/dashboard/admin/stocks"),
+    },
+    {
+      icon: FaPercent,
+      label: "Discounts",
+      path: "/dashboard/admin/discounts",
+      active: location.pathname.startsWith("/dashboard/admin/discounts"),
     },
   ];
 

@@ -5,7 +5,7 @@ import DOMPurify from 'dompurify'
 import wardRoundApi from '@/services/api/wardRoundApi'
 import { dischargeAdmission } from '@/services/api/admissionApi'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
-import PrescribeDrugsModal from '@/components/modals/PrescribeDrugsModal'
+import WardRoundPrescribeForm from '@/components/admitted/WardRoundPrescribeForm'
 import OrderInvestigationModal from '@/pages/doctor/incoming/modals/OrderInvestigationModal'
 import {
   createPrescriptionByWardRound,
@@ -27,17 +27,8 @@ import {
   FaHistory,
   FaUserMd,
   FaUserNurse,
-  FaCheckCircle,
   FaExclamationTriangle,
   FaTrashAlt,
-  FaXRay,
-  FaChevronDown,
-  FaChevronUp,
-  FaBed,
-  FaClinicMedical,
-  FaFilePrescription,
-  FaVial,
-  FaInfoCircle,
   FaEye,
   FaTimes,
   FaDownload,
@@ -105,6 +96,7 @@ const WardRoundTab = ({
 
   // Modals and queue state
   const [isPrescribeOpen, setIsPrescribeOpen] = useState(false)
+  const [hasPrescribeDraft, setHasPrescribeDraft] = useState(false)
   const [isOrderLabsOpen, setIsOrderLabsOpen] = useState(false)
   const [inlineMedications, setInlineMedications] = useState([])
   const [inlineInvestigationOrders, setInlineInvestigationOrders] = useState([])
@@ -367,8 +359,11 @@ const WardRoundTab = ({
     const totalMedications = inlineMedications.length
     const totalOrders = inlineInvestigationOrders.length
     const hasContent = form.note.trim() || totalMedications > 0 || totalOrders > 0
+    if (isPrescribeOpen && hasPrescribeDraft) {
+      return toast.error('Press "Add to round" for the medicines you typed, or cancel them.')
+    }
     if (!hasContent) {
-      return toast.error('Add a clinical note, prescribe drugs, or order investigations before saving')
+      return toast.error('Write a note, prescribe, or order a lab or scan before saving.')
     }
     if (form.isDischargeRound) {
       setShowDischargeConfirm(true)
@@ -446,13 +441,14 @@ const WardRoundTab = ({
 
       toast.success(
         form.isDischargeRound
-          ? 'Ward round saved! Patient is cleared for discharge. The nursing team will finalize discharge.'
-          : 'Ward round saved with all queued prescriptions and lab orders created'
+          ? 'Ward round saved. The nurse will finish the discharge.'
+          : 'Ward round saved.'
       )
 
       setForm({ note: '', dischargeNote: '', isDischargeRound: false })
       setInlineMedications([])
       setInlineInvestigationOrders([])
+      setIsPrescribeOpen(false)
       await fetchRelated()
       if (onRoundSaved) onRoundSaved()
     } catch (err) {
@@ -471,7 +467,8 @@ const WardRoundTab = ({
         setForm({ note: '', dischargeNote: '', isDischargeRound: false })
         setInlineMedications([])
         setInlineInvestigationOrders([])
-        toast.info('Draft cleared')
+        setIsPrescribeOpen(false)
+        toast('Draft cleared')
       }
     }
   }
@@ -685,340 +682,181 @@ const WardRoundTab = ({
   return (
     <div className="space-y-6">
   
- {/* Main Active Ward Round Workspace — doctors only */}
-    {isDoctor && (
-      <div className="bg-base-100 p-5 sm:p-6 rounded-2xl border border-base-200 shadow-sm space-y-6">
-        <form onSubmit={handlePreSubmit} className="space-y-6">
-          {/* Section 1: Clinical Progress Note */}
-          <div className="space-y-2">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs sm:text-sm font-bold text-base-content flex items-center gap-1.5">
-                <FaNotesMedical className="text-primary w-4 h-4" />
-                Clinical Progress & Examination Note
-                
+      {/* Today's ward round — doctors only */}
+      {isDoctor && (
+        <div className="rounded-2xl border border-base-200 bg-base-100 p-4 sm:p-5">
+          <form onSubmit={handlePreSubmit} className="space-y-5">
+            <div>
+              <label htmlFor="ward-round-note" className="mb-1.5 block text-sm font-semibold text-base-content">
+                Today&apos;s note
               </label>
-              
+              <textarea
+                id="ward-round-note"
+                name="note"
+                value={form.note}
+                onChange={handleChange}
+                placeholder="Complaints, examination, response to treatment, plan for today"
+                className="textarea textarea-bordered h-28 w-full text-sm leading-relaxed"
+              />
             </div>
 
-            <textarea
-              name="note"
-              value={form.note}
-              onChange={handleChange}
-              placeholder={
-                isNurse
-                  ? 'Enter patient current status, nurse observations, treatment tolerance, fluid balance, vitals review, complaints, and nursing care plan...'
-                  : 'Enter subjective complaints, physical examination findings, treatment response, fluid balance review, and plan for today...'
-              }
-              className="textarea textarea-bordered w-full h-32 rounded-xl text-sm focus:border-primary focus:ring-1 focus:ring-primary leading-relaxed"
-            />
-          </div>
-
-          {/* Section 2: Staged Orders Queue (Dual Card Layout) */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Column A: Queued Prescriptions Card */}
-            <div className="bg-base-200/30 rounded-2xl border border-base-200 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-base-300/60 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="p-2 bg-primary/10 text-primary rounded-lg">
-                    <FaPrescriptionBottleAlt className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs sm:text-sm font-bold text-base-content flex items-center gap-1.5">
-                      Queued Prescriptions
-                      <span className="badge badge-primary badge-outline badge-xs font-bold">
-                        {inlineMedications.length}
-                      </span>
-                    </h4>
-                    <p className="text-[11px] text-base-content/60">
-                      Drugs staged for creation with this ward round
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsPrescribeOpen(true)}
-                  className="btn btn-xs btn-primary rounded-lg gap-1 shadow-2xs"
-                >
-                  <FaFilePrescription className="w-3 h-3" /> Prescribe Drugs
-                </button>
+            {/* Medicines: the form opens right here, no pop-up */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-base-content">
+                  Medicines{inlineMedications.length > 0 ? ` (${inlineMedications.length})` : ''}
+                </h4>
+                {!isPrescribeOpen && (
+                  <button type="button" onClick={() => setIsPrescribeOpen(true)} className="btn btn-sm btn-outline">
+                    {inlineMedications.length > 0 ? '+ Prescribe more' : '+ Prescribe'}
+                  </button>
+                )}
               </div>
 
-              {/* Prescriptions List or Empty State */}
-              {inlineMedications.length === 0 ? (
-                <div className="p-6 text-center border border-dashed border-base-300 rounded-xl space-y-2 bg-base-100/50">
-                  <div className="w-10 h-10 mx-auto rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                    <FaPrescriptionBottleAlt className="w-4 h-4" />
-                  </div>
-                  <p className="text-xs font-medium text-base-content/70">
-                    No medications queued yet
-                  </p>
-                  <p className="text-[11px] text-base-content/50 max-w-xs mx-auto">
-                    Click &quot;Prescribe Drugs&quot; to calculate dosage, check stock, and add medications to this round.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsPrescribeOpen(true)}
-                    className="btn btn-xs btn-outline btn-primary rounded-lg text-xs"
-                  >
-                    + Add Medication to Queue
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+              {inlineMedications.length > 0 && (
+                <ul className="divide-y divide-base-200 rounded-xl border border-base-200">
                   {inlineMedications.map((m, i) => (
-                    <div
-                      key={i}
-                      className="bg-base-100 p-3 rounded-xl border border-base-300/80 shadow-2xs flex items-start justify-between gap-2 hover:border-primary/40 transition-all"
-                    >
-                      <div className="space-y-1 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-bold text-xs text-base-content">
-                            {m.drugName}
+                    <li key={i} className="flex items-start justify-between gap-3 px-3 py-2">
+                      <div className="min-w-0 text-sm">
+                        <p className="font-medium text-base-content">
+                          {m.drugName}
+                          <span className="font-normal text-base-content/60">
+                            {[m.dosage, m.frequency].filter(Boolean).length > 0
+                              ? ` · ${[m.dosage, m.frequency].filter(Boolean).join(' · ')}`
+                              : ''}
                           </span>
-                          <span className="badge badge-outline badge-xs">
-                            {m.dosage}
-                          </span>
-                          {m.availability === 'unavailable' ? (
-                            <span className="badge badge-warning badge-xs">Out of Stock</span>
-                          ) : (
-                            <span className="badge badge-success badge-xs text-white">In Stock</span>
-                          )}
-                        </div>
-
-                        <div className="text-[11px] text-base-content/70 space-y-0.5">
-                          <div>
-                            <span className="font-medium text-base-content/90">Regimen:</span> {m.frequency}
-                          </div>
-                          {m.instructions && (
-                            <div className="italic text-base-content/60">
-                              Instructions: {m.instructions}
-                            </div>
-                          )}
-                          {m.lineTotal ? (
-                            <div className="font-semibold text-primary text-[11px]">
-                              Estimated Total: ₦{Number(m.lineTotal).toLocaleString()}
-                            </div>
-                          ) : null}
-                        </div>
+                        </p>
+                        {m.instructions && <p className="text-xs text-base-content/60">{m.instructions}</p>}
+                        {m.availability === 'unavailable' ? (
+                          <p className="text-xs text-warning">Not in stock · patient buys it outside</p>
+                        ) : m.lineTotal ? (
+                          <p className="text-xs text-base-content/60">About ₦{Number(m.lineTotal).toLocaleString()}</p>
+                        ) : null}
                       </div>
-
                       <button
                         type="button"
-                        onClick={() =>
-                          setInlineMedications((prev) => prev.filter((_, idx) => idx !== i))
-                        }
-                        className="btn btn-ghost btn-xs text-error shrink-0 hover:bg-error/10"
-                        title="Remove medication from queue"
+                        onClick={() => setInlineMedications((prev) => prev.filter((_, idx) => idx !== i))}
+                        className="btn btn-ghost btn-xs shrink-0 text-error"
+                        aria-label={`Remove ${m.drugName}`}
                       >
-                        <FaTrashAlt className="w-3 h-3" />
+                        <FaTrashAlt className="h-3 w-3" />
                       </button>
-                    </div>
+                    </li>
                   ))}
-                </div>
+                </ul>
+              )}
+
+              {isPrescribeOpen && (
+                <WardRoundPrescribeForm
+                  onClose={() => setIsPrescribeOpen(false)}
+                  onDraftChange={setHasPrescribeDraft}
+                  onQueue={(meds) => setInlineMedications((prev) => [...prev, ...meds])}
+                />
+              )}
+
+              {!isPrescribeOpen && inlineMedications.length === 0 && (
+                <p className="text-sm text-base-content/50">No medicines for this round.</p>
               )}
             </div>
 
-            {/* Column B: Queued Investigation Orders Card */}
-            <div className="bg-base-200/30 rounded-2xl border border-base-200 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-base-300/60 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="p-2 bg-primary/10 text-primary rounded-lg">
-                    <FaFlask className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs sm:text-sm font-bold text-base-content flex items-center gap-1.5">
-                      Queued Investigations
-                      <span className="badge badge-primary badge-outline badge-xs font-bold">
-                        {inlineInvestigationOrders.length}
-                      </span>
-                    </h4>
-                    <p className="text-[11px] text-base-content/60">
-                     Order labs for ward round
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsOrderLabsOpen(true)}
-                  className="btn btn-xs btn-outline btn-primary rounded-lg gap-1 shadow-2xs"
-                >
-                  <FaVial className="w-3 h-3" /> Order Labs / Imaging
+            {/* Lab and scan orders: still a pop-up */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="text-sm font-semibold text-base-content">
+                  Lab &amp; scan{inlineInvestigationOrders.length > 0 ? ` (${totalInvestigationTests})` : ''}
+                </h4>
+                <button type="button" onClick={() => setIsOrderLabsOpen(true)} className="btn btn-sm btn-outline">
+                  + Order lab / scan
                 </button>
               </div>
 
-              {/* Investigations List or Empty State */}
-              {inlineInvestigationOrders.length === 0 ? (
-                <div className="p-6 text-center border border-dashed border-base-300 rounded-xl space-y-2 bg-base-100/50">
-                  <div className="w-10 h-10 mx-auto rounded-full bg-primary/10 flex items-center justify-center text-primary">
-                    <FaFlask className="w-4 h-4" />
-                  </div>
-                  <p className="text-xs font-medium text-base-content/70">
-                    No investigations queued yet
-                  </p>
-                  <p className="text-[11px] text-base-content/50 max-w-xs mx-auto">
-                    Click &quot;Order Labs / Imaging&quot; to pick laboratory tests or radiology requests with priority levels.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setIsOrderLabsOpen(true)}
-                    className="btn btn-xs btn-outline btn-primary rounded-lg text-xs"
-                  >
-                    + Add Investigation to Queue
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-                  {inlineInvestigationOrders.map((order, orderIdx) => {
-                    const isRadiology = order.type === 'radiology'
-                    return (
-                      <div
-                        key={orderIdx}
-                        className="bg-base-100 p-3 rounded-xl border border-base-300/80 shadow-2xs space-y-2 hover:border-primary/40 transition-all"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <span className="badge badge-outline badge-sm font-semibold gap-1 capitalize">
-                              {isRadiology ? (
-                                <FaXRay className="w-2.5 h-2.5" />
-                              ) : (
-                                <FaFlask className="w-2.5 h-2.5" />
-                              )}
-                              {order.type || 'Laboratory'}
+              {inlineInvestigationOrders.length > 0 ? (
+                <ul className="divide-y divide-base-200 rounded-xl border border-base-200">
+                  {inlineInvestigationOrders.map((order, orderIdx) => (
+                    <li key={orderIdx} className="flex items-start justify-between gap-3 px-3 py-2">
+                      <div className="min-w-0 text-sm">
+                        <p className="font-medium text-base-content">
+                          {order.type === 'radiology' ? 'Scan' : 'Lab'}
+                          {order.priority && order.priority !== 'normal' && (
+                            <span className={`ml-2 text-xs font-semibold uppercase ${order.priority === 'emergency' ? 'text-error' : 'text-warning'}`}>
+                              {order.priority}
                             </span>
-                            <span
-                              className={`badge badge-xs uppercase font-bold tracking-wider ${
-                                order.priority === 'emergency'
-                                  ? 'badge-error text-white animate-pulse'
-                                  : order.priority === 'urgent'
-                                  ? 'badge-warning'
-                                  : 'badge-ghost'
-                              }`}
-                            >
-                              {order.priority || 'Normal'} Priority
-                            </span>
-                          </div>
-
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setInlineInvestigationOrders((prev) =>
-                                prev.filter((_, i) => i !== orderIdx)
-                              )
-                            }
-                            className="btn btn-ghost btn-xs text-error hover:bg-error/10"
-                            title="Remove this order"
-                          >
-                            <FaTrashAlt className="w-3 h-3" />
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {(order.tests || []).map((t, tIdx) => (
-                            <span
-                              key={tIdx}
-                              className="badge badge-outline badge-sm text-xs gap-1 bg-base-200/50"
-                            >
-                              {typeof t === 'string' ? t : t.name}
-                              {t.isCustom && (
-                                <span className="text-warning text-[10px]" title="Custom Test">
-                                  *
-                                </span>
-                              )}
-                            </span>
-                          ))}
-                        </div>
+                          )}
+                        </p>
+                        <p className="text-xs text-base-content/70">
+                          {(order.tests || []).map((t) => (typeof t === 'string' ? t : t.name)).join(', ')}
+                        </p>
                       </div>
-                    )
-                  })}
-                </div>
+                      <button
+                        type="button"
+                        onClick={() => setInlineInvestigationOrders((prev) => prev.filter((_, i) => i !== orderIdx))}
+                        className="btn btn-ghost btn-xs shrink-0 text-error"
+                        aria-label="Remove this order"
+                      >
+                        <FaTrashAlt className="h-3 w-3" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-base-content/50">No lab or scan for this round.</p>
               )}
             </div>
-          </div>
 
-          {/* Section 3: Doctor Discharge Order Designation */}
-          <div className="p-4 bg-base-200/40 rounded-xl border border-base-200 space-y-3">
-            <label className="flex items-center gap-3 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                name="isDischargeRound"
-                checked={form.isDischargeRound}
-                onChange={handleChange}
-                className="checkbox checkbox-warning checkbox-sm rounded-lg"
-              />
-              <div>
-                <span className="font-bold text-xs sm:text-sm text-base-content flex items-center gap-2">
-                  Clear Patient for Discharge (Doctor Discharge Recommendation)
+            {/* Discharge */}
+            <div className="rounded-xl border border-base-200 p-3">
+              <label className="flex cursor-pointer select-none items-start gap-3">
+                <input
+                  type="checkbox"
+                  name="isDischargeRound"
+                  checked={form.isDischargeRound}
+                  onChange={handleChange}
+                  className="checkbox checkbox-warning checkbox-sm mt-0.5"
+                />
+                <span className="text-sm">
+                  <span className="font-semibold text-base-content">Clear for discharge</span>
+                  <span className="block text-base-content/60">The nurse will settle the bill and finish the discharge.</span>
                 </span>
-                <p className="text-[11px] text-base-content/60">
-                  Checking this indicates to the nursing team that the patient is medically cleared for discharge. The nurse will review bills, compile reports, and finalize discharge.
-                </p>
-              </div>
-            </label>
+              </label>
 
-            {form.isDischargeRound && (
-              <div className="pt-2 animate-fadeIn">
-                <label className="block text-xs font-semibold text-base-content/70 mb-1">
-                  Doctor's Discharge Instructions & Follow-up Plan*
-                </label>
+              {form.isDischargeRound && (
                 <textarea
                   name="dischargeNote"
                   value={form.dischargeNote}
                   onChange={handleChange}
-                  placeholder="Discharge condition, take-home medication regimen, wound care instructions, follow-up clinic appointment date..."
-                  className="textarea textarea-bordered textarea-warning w-full h-24 rounded-xl text-xs leading-relaxed"
+                  placeholder="Discharge instructions: take-home medicines, wound care, follow-up date"
+                  className="textarea textarea-bordered textarea-warning mt-3 h-24 w-full text-sm"
                   required={form.isDischargeRound}
                 />
-              </div>
-            )}
-          </div>
+              )}
+            </div>
 
-          {/* Section 4: Live Summary Bar & Action Controls */}
-          <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-base-200">
-          
-
-            <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+            <div className="flex items-center justify-end gap-2 border-t border-base-200 pt-4">
               {(form.note.trim() || inlineMedications.length > 0 || inlineInvestigationOrders.length > 0) && (
-                <button
-                  type="button"
-                  onClick={handleClearDraft}
-                  disabled={saving}
-                  className="btn btn-sm btn-ghost rounded-xl text-xs text-base-content/60"
-                >
-                  Clear Draft
+                <button type="button" onClick={handleClearDraft} disabled={saving} className="btn btn-sm btn-ghost">
+                  Clear
                 </button>
               )}
-
               <button
                 type="submit"
                 disabled={saving || !canSubmit}
-                className={`btn btn-sm rounded-xl font-semibold gap-2 shadow-xs transition-all ${
-                  form.isDischargeRound
-                    ? 'btn-warning text-warning-content'
-                    : 'btn-primary'
-                }`}
+                className={`btn btn-sm ${form.isDischargeRound ? 'btn-warning' : 'btn-primary'}`}
               >
                 {saving ? (
                   <>
                     <span className="loading loading-spinner loading-xs"></span>
-                    Saving Ward Round & Orders...
+                    Saving…
                   </>
                 ) : form.isDischargeRound ? (
-                  <>
-                    <FaSignOutAlt className="w-3.5 h-3.5" /> Save Round & Clear for Discharge
-                  </>
+                  'Save and clear for discharge'
                 ) : (
-                  <>
-                    <FaCheckCircle className="w-3.5 h-3.5" /> Save Ward Round Notes & Orders
-                  </>
+                  'Save ward round'
                 )}
               </button>
             </div>
-          </div>
-        </form>
-      </div>
-        )}
+          </form>
+        </div>
+      )}
 
       {/* Section 5: Historical Ward Rounds Timeline & Embedded Review */}
       <div className="bg-base-100 rounded-2xl border border-base-200 shadow-sm p-4 sm:p-6 space-y-4">
@@ -1465,16 +1303,6 @@ const WardRoundTab = ({
           </div>
         </div>
       )}
-
-      {/* Prescribe Drugs Modal (Queue-First Mode) */}
-      <PrescribeDrugsModal
-        isOpen={isPrescribeOpen}
-        onClose={() => setIsPrescribeOpen(false)}
-        onQueue={(meds) => {
-          setInlineMedications((prev) => [...prev, ...meds])
-          toast.success(`Queued ${meds.length} medication(s) for this round`)
-        }}
-      />
 
       {/* Order Investigation Modal (Queue-First Mode) */}
       <OrderInvestigationModal

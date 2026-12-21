@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { NurseLayout } from '@/layouts/nurse'
 import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi'
@@ -21,24 +21,25 @@ import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
 import NurseReportModal from '@/components/modals/NurseReportModal'
 import DischargePatientModal from '@/components/modals/DischargePatientModal'
-import toast from 'react-hot-toast'
-import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
-import {
-  FaHeartbeat,
-  FaNotesMedical,
-  FaTint,
-  FaBaby,
-  FaBed,
-  FaLungs,
-  FaArrowLeft,
-  FaFileInvoice,
-  FaPills,
-  FaPaperPlane,
-  FaClipboardList,
-  FaSignOutAlt,
-  FaCheckCircle,
-  FaExclamationTriangle,
-} from 'react-icons/fa'
+import TransferWardModal from '@/components/admitted/TransferWardModal'
+import { formatNigeriaDateTimeShort, formatPatientAge } from '@/utils/formatDateTimeUtils'
+import { FaArrowLeft, FaChevronDown } from 'react-icons/fa'
+
+// The three things a nurse does most on the ward. Everything else lives under "More".
+const MAIN_TABS = [
+  { key: 'vitals', label: 'Vitals' },
+  { key: 'treatment', label: 'Medications' },
+  { key: 'ward', label: 'Ward rounds' },
+]
+
+const MORE_TABS = [
+  { key: 'clinical', label: 'Clinical summary' },
+  { key: 'blood', label: 'Blood transfusion' },
+  { key: 'ivfluid', label: 'IV fluid' },
+  { key: 'timedTherapies', label: 'Oxygen & therapies' },
+  { key: 'neonatal', label: 'Newborn care (SCBU)', neonatalOnly: true },
+  { key: 'surgeries', label: 'Surgery records' },
+]
 
 const AdmittedPatient = () => {
   const { patientId, dependantId: routeDependantId } = useParams()
@@ -64,6 +65,10 @@ const AdmittedPatient = () => {
   const [isBillingModalOpen, setIsBillingModalOpen] = useState(false)
   const [isReportModalOpen, setIsReportModalOpen] = useState(false)
   const [isDischargeModalOpen, setIsDischargeModalOpen] = useState(false)
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false)
+  const [showPatientDetails, setShowPatientDetails] = useState(false)
+  const [isMoreOpen, setIsMoreOpen] = useState(false)
+  const moreMenuRef = useRef(null)
 
   const consultationId = admission?.consultationId || admission?.consultation || null
 
@@ -196,7 +201,7 @@ const AdmittedPatient = () => {
     }
   }, [dependantSnapshot, isViewingDependant, patient, subject])
 
-  // Age calculation for Neonatal Care Tab (Option A: age <= 28 days from DOB)
+  // Newborn care applies to babies up to 28 days old
   const isNeonatal = useMemo(() => {
     const dob = summarySubject?.dateOfBirth || summarySubject?.dob
     if (!dob) return false
@@ -233,306 +238,220 @@ const AdmittedPatient = () => {
     return () => window.removeEventListener('switch-admission-tab', handleSwitchAdmissionTab)
   }, [isNeonatal])
 
+  // Close the "More" menu when tapping anywhere else
+  useEffect(() => {
+    if (!isMoreOpen) return undefined
+    const handleOutside = (event) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target)) setIsMoreOpen(false)
+    }
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setIsMoreOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [isMoreOpen])
+
+  const isDischarged = admission?.status === 'discharged'
+  const isDischargeReady = !isDischarged && Boolean(admission?.dischargeReady || admission?.dischargeOrderNote)
+  const moreTabs = MORE_TABS.filter((tab) => !tab.neonatalOnly || isNeonatal)
+  const activeMoreTab = moreTabs.find((tab) => tab.key === activeTab)
+
+  const age = formatPatientAge(summarySubject?.dateOfBirth || summarySubject?.dob)
+  const headerFacts = [
+    wardName && wardName !== '—' ? wardName : null,
+    admission?.bedNumber ? `Bed ${String(admission.bedNumber).replace(/^bed\s*/i, '')}` : null,
+    age && age !== '—' ? age : null,
+    summarySubject?.gender ? String(summarySubject.gender).replace(/^\w/, (c) => c.toUpperCase()) : null,
+    summarySubject?.hospitalId ? `ID ${summarySubject.hospitalId}` : null,
+  ].filter(Boolean)
+
+  const statusPill = isDischarged
+    ? { label: 'Discharged', className: 'bg-base-200 text-base-content/70' }
+    : isDischargeReady
+      ? { label: 'Ready to go home', className: 'bg-warning/20 text-base-content' }
+      : { label: 'On the ward', className: 'bg-primary/10 text-primary' }
+
+  const tabButtonClass = (selected) =>
+    `-mb-px whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+      selected
+        ? 'border-primary text-primary'
+        : 'border-transparent text-base-content/60 hover:text-base-content'
+    }`
+
   return (
     <NurseLayout>
       {loading && <KolakLoader fullscreen />}
 
-      <section className="space-y-4 sm:space-y-6 min-w-0">
-        {/* Top Navigation & Status Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => navigate('/dashboard/nurse/admitted')}
-                  className="btn btn-sm btn-ghost btn-circle shrink-0"
-                  title="Back to Admitted List"
-                >
-                  <FaArrowLeft className="w-4 h-4" />
-                </button>
-                <div className="min-w-0">
-                  <h1 className="text-lg sm:text-2xl font-bold text-base-content flex items-center gap-2 truncate">
-                    <FaBed className="text-primary shrink-0" />
-                    <span>Inpatient Nursing Care Record</span>
+      <section className="min-w-0 space-y-4">
+        {/* Header: who, where, and the three actions */}
+        <div className="rounded-2xl border border-base-200 bg-base-100 p-4 sm:p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <button
+                onClick={() => navigate('/dashboard/nurse/admitted')}
+                className="btn btn-sm btn-ghost btn-circle shrink-0"
+                aria-label="Back to admitted patients"
+              >
+                <FaArrowLeft className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate text-xl font-semibold text-base-content sm:text-2xl">
+                    {summarySubject.fullName}
                   </h1>
-                  <p className="text-xs text-base-content/60 truncate">
-                    Ward: {wardName}{' '}
-                    {admission?.bedNumber ? `· Bed ${admission.bedNumber}` : ''}
-                  </p>
-                  {admission?.reason && (
-                    <p className="mt-1 text-xs text-base-content/70">
-                      Admission reason: {admission.reason}
-                    </p>
-                  )}
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.className}`}>
+                    {statusPill.label}
+                  </span>
                 </div>
-              </div>
-
-              {/* Status Badge & Action Buttons */}
-              <div className="flex flex-wrap items-center gap-2">
-                {admission?.status === 'discharged' ? (
-                  <>
-                    <span className="badge badge-neutral badge-md sm:badge-lg py-2.5 sm:py-3 px-3 sm:px-4 font-semibold">
-                      Discharged Inpatient
-                    </span>
-                    <button
-                      className="btn btn-sm sm:btn-md btn-outline btn-primary gap-2"
-                      onClick={() => setIsReportModalOpen(true)}
-                      title="View Nursing Reports"
-                    >
-                      <FaClipboardList className="w-4 h-4" />
-                      Report
-                    </button>
-                    <button 
-                      className="btn btn-sm sm:btn-md btn-primary gap-2"
-                      onClick={() => setIsBillingModalOpen(true)}
-                    >
-                      <FaFileInvoice className="w-4 h-4" />
-                      Preview Bill
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      className="btn btn-sm sm:btn-md btn-outline btn-primary gap-2 shadow-xs"
-                      onClick={() => setIsReportModalOpen(true)}
-                      title="Open Nurse Report & Clinical Summary"
-                    >
-                      <FaClipboardList className="w-4 h-4" />
-                      Report
-                    </button>
-
-                    <button 
-                      className="btn btn-sm sm:btn-md btn-primary gap-2 shadow-xs"
-                      onClick={() => setIsBillingModalOpen(true)}
-                      title="Preview Admission & Treatment Invoices"
-                    >
-                      <FaFileInvoice className="w-4 h-4" />
-                      Preview Bill
-                    </button>
-
-                    <button 
-                      className={`btn btn-sm sm:btn-md gap-2 shadow-xs transition-all ${
-                        admission?.dischargeReady
-                          ? 'btn-warning text-warning-content font-bold animate-pulse'
-                          : 'btn-neutral'
-                      }`}
-                      onClick={() => setIsDischargeModalOpen(true)}
-                      title={admission?.dischargeReady ? "Doctor authorized discharge - click to finalize discharge" : "Discharge patient"}
-                    >
-                      <FaSignOutAlt className="w-4 h-4" />
-                      {admission?.dischargeReady ? 'Discharge Patient (Ready)' : 'Discharge Patient'}
-                    </button>
-                  </>
+                {headerFacts.length > 0 && (
+                  <p className="text-sm text-base-content/60">{headerFacts.join(' · ')}</p>
+                )}
+                {admission?.reason && (
+                  <p className="mt-1 text-sm text-base-content/70">Reason: {admission.reason}</p>
                 )}
               </div>
             </div>
 
-            {/* Doctor Discharge Clearance Alert Banner */}
-            {admission?.status !== 'discharged' && (admission?.dischargeReady || admission?.dischargeOrderNote) && (
-              <div className="bg-warning/10 border-2 border-warning/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-fadeIn">
-                <div className="flex items-start sm:items-center gap-3">
-                  <div className="p-2.5 bg-warning text-warning-content rounded-xl shrink-0">
-                    <FaSignOutAlt className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-bold text-sm text-base-content">
-                        Doctor Authorized Discharge
-                      </h4>
-                      <span className="badge badge-warning badge-sm font-bold animate-pulse">
-                        Cleared by Doctor
-                      </span>
-                    </div>
-                    <p className="text-xs text-base-content/80 mt-0.5 font-mono">
-                      "{admission.dischargeOrderNote || 'Patient is medically fit for discharge.'}"
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                  <button
-                    onClick={() => setIsReportModalOpen(true)}
-                    className="btn btn-xs sm:btn-sm btn-ghost gap-1.5"
-                  >
-                    <FaClipboardList className="w-3.5 h-3.5" />
-                    Write Report
-                  </button>
-                  <button
-                    onClick={() => setIsDischargeModalOpen(true)}
-                    className="btn btn-xs sm:btn-sm btn-warning text-warning-content font-bold gap-1.5 shadow-xs"
-                  >
-                    <FaSignOutAlt className="w-3.5 h-3.5" />
-                    Execute Discharge
-                  </button>
-                </div>
-              </div>
+            <div className="flex flex-wrap gap-2 lg:justify-end">
+              <button className="btn btn-sm btn-outline" onClick={() => setIsReportModalOpen(true)}>
+                {isDischarged ? 'Reports' : 'Report'}
+              </button>
+              <button className="btn btn-sm btn-outline" onClick={() => setIsBillingModalOpen(true)}>
+                Bill
+              </button>
+              {!isDischarged && admission?.confirmedAt && (
+                <button className="btn btn-sm btn-outline" onClick={() => setIsTransferModalOpen(true)}>
+                  Transfer
+                </button>
+              )}
+              {!isDischarged && (
+                <button
+                  className={`btn btn-sm ${isDischargeReady ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setIsDischargeModalOpen(true)}
+                >
+                  Discharge
+                </button>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPatientDetails((open) => !open)}
+            className="mt-3 flex items-center gap-1.5 text-sm text-base-content/60 hover:text-base-content"
+            aria-expanded={showPatientDetails}
+          >
+            <FaChevronDown className={`h-3 w-3 transition-transform ${showPatientDetails ? 'rotate-180' : ''}`} />
+            {showPatientDetails ? 'Hide patient details' : 'Show patient details'}
+          </button>
+        </div>
+
+        {showPatientDetails && (
+          <PatientDetailsCard
+            patient={patient}
+            summarySubject={summarySubject}
+            isViewingDependant={isViewingDependant}
+            guardian={isViewingDependant ? patient : null}
+          />
+        )}
+
+        {/* Doctor has cleared the patient to go home */}
+        {isDischargeReady && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-warning/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 text-sm">
+              <p className="font-semibold text-base-content">Doctor cleared this patient to go home</p>
+              <p className="text-base-content/70">
+                {admission.dischargeOrderNote || 'Patient is medically fit for discharge.'}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <button className="btn btn-sm btn-ghost" onClick={() => setIsReportModalOpen(true)}>
+                Write report
+              </button>
+              <button className="btn btn-sm btn-primary" onClick={() => setIsDischargeModalOpen(true)}>
+                Discharge
+              </button>
+            </div>
+          </div>
+        )}
+
+        {isDischarged && (
+          <div className="rounded-2xl border border-base-200 bg-base-100 p-4 text-sm">
+            <p className="font-semibold text-base-content">
+              Discharged
+              {admission.dischargedAt ? ` on ${formatNigeriaDateTimeShort(admission.dischargedAt)}` : ''}
+              {admission.dischargedByNurseName ? ` by ${admission.dischargedByNurseName}` : ''}
+            </p>
+            {admission.dischargeNotes && (
+              <p className="mt-1 text-base-content/70">{admission.dischargeNotes}</p>
             )}
+          </div>
+        )}
 
-            {/* Discharged Inpatient Information Banner */}
-            {admission?.status === 'discharged' && (
-              <div className="bg-neutral/10 border border-neutral/20 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-fadeIn">
-                <div className="flex items-start sm:items-center gap-3">
-                  <div className="p-2.5 bg-neutral text-neutral-content rounded-xl shrink-0">
-                    <FaSignOutAlt className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <h4 className="font-bold text-sm text-base-content">
-                        Patient Discharged
-                      </h4>
-                      {admission.dischargedByNurseName && (
-                        <span className="badge badge-neutral badge-sm font-semibold">
-                          Discharged by Nurse: {admission.dischargedByNurseName}
-                        </span>
-                      )}
-                      {admission.dischargedAt && (
-                        <span className="text-xs text-base-content/60">
-                          on {formatNigeriaDateTimeShort(admission.dischargedAt)}
-                        </span>
-                      )}
-                    </div>
-                    {admission.dischargeNotes && (
-                      <p className="text-xs text-base-content/80 mt-1 font-mono">
-                        "{admission.dischargeNotes}"
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                  <button
-                    onClick={() => setIsReportModalOpen(true)}
-                    className="btn btn-xs sm:btn-sm btn-outline btn-primary gap-1.5"
-                  >
-                    <FaClipboardList className="w-3.5 h-3.5" />
-                    View Reports
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Patient Overview Card */}
-            <PatientDetailsCard
-                    patient={patient}
-                    summarySubject={summarySubject}
-                    isViewingDependant={isViewingDependant}
-                  guardian={isViewingDependant ? patient : null}
-                  />
-            
-          
-
-            {/* Inpatient Tabs Navigation */}
-            <div className="bg-base-100 p-2 rounded-2xl border border-base-200 shadow-sm overflow-x-auto">
-              <div className="flex items-center gap-1.5 min-w-max">
+        {/* Tabs: three main ones, the rest under "More" */}
+        <div className="rounded-2xl border border-base-200 bg-base-100">
+          <div className="flex items-end border-b border-base-200 px-2">
+            <div className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
+              {MAIN_TABS.map((tab) => (
                 <button
-                  onClick={() => setActiveTab('vitals')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'vitals'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={tabButtonClass(activeTab === tab.key)}
+                  aria-current={activeTab === tab.key ? 'page' : undefined}
                 >
-                  <FaHeartbeat className="w-4 h-4" />
-                  Vitals Chart
+                  {tab.label}
                 </button>
-
-                <button
-                  onClick={() => setActiveTab('ward')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'ward'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaNotesMedical className="w-4 h-4" />
-                  Ward Rounds
+              ))}
+              {activeMoreTab && (
+                <button className={tabButtonClass(true)} aria-current="page">
+                  {activeMoreTab.label}
                 </button>
-
-                <button
-                  onClick={() => setActiveTab('treatment')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'treatment'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaPills className="w-4 h-4" />
-                  Treatment Plan
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('clinical')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'clinical'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaNotesMedical className="w-4 h-4" />
-                  Clinical Summary
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('blood')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'blood'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaTint className="w-4 h-4" />
-                  Blood Transfusion
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('ivfluid')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'ivfluid'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaTint className="w-4 h-4" />
-                  IV Fluid
-                </button>
-
-                <button
-                  onClick={() => setActiveTab('timedTherapies')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'timedTherapies'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaLungs className="w-4 h-4" />
-                  Oxygen & Therapies
-                </button>
-
-                {/* Neonatal Care Tab (Option A: age <= 28 days) */}
-                {isNeonatal && (
-                  <button
-                    onClick={() => setActiveTab('neonatal')}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                      activeTab === 'neonatal'
-                        ? 'bg-primary text-primary-content shadow-sm'
-                        : 'text-base-content/70 hover:bg-base-200'
-                    }`}
-                  >
-                    <FaBaby className="w-4 h-4" />
-                    Neonatal Care (SCBU)
-                  </button>
-                )}
-                <button
-                  onClick={() => setActiveTab('surgeries')}
-                  className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                    activeTab === 'surgeries'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:bg-base-200'
-                  }`}
-                >
-                  <FaNotesMedical className="w-4 h-4" />
-                  Surgery Records
-                </button>
-              </div>
+              )}
             </div>
 
-            {/* Tab Panels */}
+            <div className="relative shrink-0" ref={moreMenuRef}>
+              <button
+                onClick={() => setIsMoreOpen((open) => !open)}
+                className={`${tabButtonClass(false)} flex items-center gap-1.5`}
+                aria-haspopup="menu"
+                aria-expanded={isMoreOpen}
+              >
+                More
+                <FaChevronDown className={`h-3 w-3 transition-transform ${isMoreOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {isMoreOpen && (
+                <ul
+                  role="menu"
+                  className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-base-200 bg-base-100 p-1 shadow-lg"
+                >
+                  {moreTabs.map((tab) => (
+                    <li key={tab.key}>
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setActiveTab(tab.key)
+                          setIsMoreOpen(false)
+                        }}
+                        className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
+                          activeTab === tab.key
+                            ? 'bg-primary/10 font-medium text-primary'
+                            : 'text-base-content hover:bg-base-200'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <div className="p-3 sm:p-4">
             {activeTab === 'vitals' && (
               <VitalsTab
                 patientId={patientId}
@@ -620,7 +539,9 @@ const AdmittedPatient = () => {
                 motherFirstName={summarySubject.firstName}
               />
             )}
-          </section>
+          </div>
+        </div>
+      </section>
 
       <AdmissionBillManagerModal
         isOpen={isBillingModalOpen}
@@ -650,6 +571,14 @@ const AdmittedPatient = () => {
         patientName={summarySubject.fullName}
         onDischarged={loadAdmission}
         onOpenBillingModal={() => setIsBillingModalOpen(true)}
+      />
+
+      <TransferWardModal
+        isOpen={isTransferModalOpen}
+        onClose={() => setIsTransferModalOpen(false)}
+        admission={admission}
+        patientName={summarySubject.fullName}
+        onTransferred={loadAdmission}
       />
     </NurseLayout>
   )

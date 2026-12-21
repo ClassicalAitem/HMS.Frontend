@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
-import { FaBed, FaCheckCircle, FaFileAlt, FaFileInvoice, FaTag } from 'react-icons/fa';
+import { FaBed, FaFileInvoice, FaTag } from 'react-icons/fa';
 import { useAppDispatch, useAppSelector } from '../../../store/hooks';
 import { fetchPatientById, clearCurrentPatient } from '../../../store/slices/patientsSlice';
 import toast from 'react-hot-toast';
@@ -65,11 +65,12 @@ const CashierAdmissionDetails = () => {
   
   const [openRow, setOpenRow] = useState(null);
   const [showAllReceipts, setShowAllReceipts] = useState(false);
+  const [isGenerateOpen, setIsGenerateOpen] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [selectedBillingId, setSelectedBillingId] = useState(null);
   const [selectedBilling, setSelectedBilling] = useState(null);
-  const [billDraft, setBillDraft] = useState(null);
 
   const toggleRow = (id) => {
     setOpenRow(openRow === id ? null : id);
@@ -217,6 +218,7 @@ const CashierAdmissionDetails = () => {
                 serviceChargeId: serviceChargeId || charge?.id || charge?._id || null,
                 investigationId: l._id || l.id,
                 hasConfiguredPrice,
+                orderedAt: l.createdAt,
               });
             });
           });
@@ -231,7 +233,8 @@ const CashierAdmissionDetails = () => {
           unbilledIvs.push({
             description: `${i.fluidType} (IV Fluid)`,
             quantity: i.volume || 1, unitPrice: i.price || 0, price: i.price || 0, total: (i.price || 0) * (i.volume || 1),
-            isBilled: false, category: 'IV Fluid', ivFluidOrderId: i._id || i.id
+            isBilled: false, category: 'IV Fluid', ivFluidOrderId: i._id || i.id,
+            orderedAt: i.createdAt,
           });
         });
 
@@ -241,7 +244,8 @@ const CashierAdmissionDetails = () => {
           unbilledTreatments.push({
             ...t,
             isBilled: false,
-            isTreatment: true
+            isTreatment: true,
+            orderedAt: t.servedAt,
           });
         });
 
@@ -266,6 +270,7 @@ const CashierAdmissionDetails = () => {
             isBilled: false,
             category: 'Blood Bank',
             bloodTransfusionOrderId: b._id || b.id,
+            orderedAt: b.createdAt,
           });
         });
 
@@ -348,69 +353,65 @@ const CashierAdmissionDetails = () => {
     }
   };
 
-  const generateBillForUnbilledItems = async (unbilledList, type, discountAmount = 0, discountReason = '') => {
+  // Ward medicines (and the IV fluids / blood they include) are billed by the treatment-bill
+  // route, which prices them on the server. Everything else goes on a normal bill with exactly
+  // the same item fields as before. One click creates both when both are waiting.
+  const generateUnbilledBill = async () => {
+    const treatmentItems = unbilledGroups.treatments;
+    const otherItems = unbilledOtherItems;
+    const missingPrice = unbilledGroups.labs.find(item => !item.hasConfiguredPrice);
+    if (missingPrice) {
+      toast.error(`No service charge price is configured for ${missingPrice.description}.`);
+      return;
+    }
+    if (!treatmentItems.length && !otherItems.length) return;
+
+    setGenerating(true);
+    const toastId = toast.loading('Generating bill...');
+    let created = 0;
     try {
-      const subtotal = unbilledList.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
-      if (discountAmount < 0 || discountAmount > subtotal) {
-        toast.error('Discount cannot exceed the bill subtotal.');
-        return;
+      if (otherItems.length > 0) {
+        const subtotal = otherItems.reduce((sum, item) => sum + (Number(item.total) || 0), 0);
+        const billData = {
+          patientId: admission.patientId,
+          dependantId: admission.dependantId,
+          itemDetail: otherItems.map(item => ({
+            code: item.code || item.category || 'MISC',
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            price: item.price,
+            total: item.total,
+            category: item.category,
+            serviceChargeId: item.serviceChargeId || undefined,
+            admissionId: admissionId,
+            investigationId: item.investigationId || undefined,
+            ivFluidOrderId: item.ivFluidOrderId,
+            bloodTransfusionOrderId: item.bloodTransfusionOrderId,
+            paymentStatus: 'pending'
+          })),
+          subtotalAmount: subtotal,
+          discountAmount: 0,
+          totalAmount: subtotal
+        };
+        await apiClient.post(`/billing/create/${admission.patientId}`, billData);
+        created += 1;
       }
-      if (discountAmount > 0 && !discountReason.trim()) {
-        toast.error('Enter a reason for the admission discount.');
-        return;
+      if (treatmentItems.length > 0) {
+        await apiClient.post(`/dispense/treatment-bill/${admissionId}`, { discountAmount: 0 });
+        created += 1;
       }
-
-      if (type === 'unbilled_labs') {
-        const missingPrice = unbilledList.find(item => !item.hasConfiguredPrice);
-        if (missingPrice) {
-          toast.error(`No service charge price is configured for ${missingPrice.description}.`);
-          return;
-        }
-      }
-
-      const toastId = toast.loading('Generating bill...');
-      
-      if (type === 'unbilled_treatments') {
-        await apiClient.post(`/dispense/treatment-bill/${admissionId}`, {
-          discountAmount,
-          ...(discountAmount > 0 ? { discountReason: discountReason.trim() } : {}),
-        });
-        toast.success('Treatment bill generated successfully!', { id: toastId });
-        fetchData();
-        setBillDraft(null);
-        return;
-      }
-
-      const billData = {
-        patientId: admission.patientId,
-        dependantId: admission.dependantId,
-        itemDetail: unbilledList.map(item => ({
-          code: item.code || item.category || 'MISC',
-          description: item.description,
-          quantity: item.quantity,
-          unitPrice: item.unitPrice,
-          price: item.price,
-          total: item.total,
-          category: item.category,
-          serviceChargeId: item.serviceChargeId || undefined,
-          admissionId: admissionId,
-          investigationId: item.investigationId || undefined,
-          ivFluidOrderId: item.ivFluidOrderId,
-          bloodTransfusionOrderId: item.bloodTransfusionOrderId,
-          paymentStatus: 'pending'
-        })),
-        subtotalAmount: subtotal,
-        discountAmount,
-        ...(discountAmount > 0 ? { discountReason: discountReason.trim() } : {}),
-        totalAmount: subtotal - discountAmount
-      };
-
-      await apiClient.post(`/billing/create/${admission.patientId}`, billData);
-      toast.success('Bill generated successfully!', { id: toastId });
-      setBillDraft(null);
-      fetchData(); // refresh
+      toast.success(created > 1 ? 'Bills generated successfully!' : 'Bill generated successfully!', { id: toastId });
+      setIsGenerateOpen(false);
     } catch (error) {
-      toast.error('Failed to generate bill.');
+      toast.error(
+        (created > 0 ? 'Part of the bill was generated, but the rest failed: ' : '') +
+          (error?.response?.data?.message || error?.response?.data?.error || 'Failed to generate bill.'),
+        { id: toastId }
+      );
+    } finally {
+      setGenerating(false);
+      fetchData();
     }
   };
 
@@ -483,6 +484,27 @@ const CashierAdmissionDetails = () => {
     return result;
   }, [ledgerItems, billings, unbilledGroups]);
 
+  // IV fluids and blood that the treatment bill already includes are not listed (or billed) twice.
+  const unbilledOtherItems = useMemo(() => {
+    const inTreatmentBill = (field) => new Set(
+      unbilledGroups.treatments.map((item) => item[field]).filter(Boolean).map(String)
+    );
+    const treatmentIvIds = inTreatmentBill('ivFluidOrderId');
+    const treatmentBloodIds = inTreatmentBill('bloodTransfusionOrderId');
+    return [
+      ...unbilledGroups.labs,
+      ...unbilledGroups.ivs.filter((item) => !treatmentIvIds.has(String(item.ivFluidOrderId))),
+      ...(unbilledGroups.blood || []).filter((item) => !treatmentBloodIds.has(String(item.bloodTransfusionOrderId))),
+    ];
+  }, [unbilledGroups]);
+  const unbilledItems = useMemo(
+    () => [...unbilledOtherItems, ...unbilledGroups.treatments].sort(
+      (a, b) => new Date(b.orderedAt || 0) - new Date(a.orderedAt || 0)
+    ),
+    [unbilledOtherItems, unbilledGroups]
+  );
+  const unbilledTotal = unbilledItems.reduce((sum, item) => sum + (Number(item.total ?? item.price) || 0), 0);
+
   const isViewingDependant = Boolean(admission?.dependantId);
   const admissionDependant = useMemo(() => {
     if (!isViewingDependant) return null;
@@ -543,6 +565,8 @@ const CashierAdmissionDetails = () => {
     const outstanding = Number(bill.outstandingBill) || 0;
     return sum + (outstanding > 0 ? outstanding : Number(bill.totalAmount || 0));
   }, 0);
+  const findBilling = (id) => billings.find((b) => String(b.id || b._id) === String(id)) || null;
+  const issuedBills = groupedBillings.filter((bill) => !bill.pseudo);
 
   if (loading || patientLoading) {
     return (
@@ -617,7 +641,7 @@ const CashierAdmissionDetails = () => {
                   : `/cashier/patient-details/${admission.patientId}`)}
                 title="Outpatient bills, receipts and patient credit"
               >
-                {admission.dependantId ? 'Open dependant file' : 'Open patient file'}
+                Patient
               </button>
             )}
             <button className="btn btn-outline btn-sm" onClick={() => navigate('/cashier/admissions')}>
@@ -658,6 +682,25 @@ const CashierAdmissionDetails = () => {
           </section>
         )}
 
+        {admission?.pharmacyCheckStatus === 'pending' && (
+          <section className="mb-4 rounded-xl border border-base-200 bg-base-100 px-4 py-3 text-sm">
+            <p className="font-semibold">Waiting for the pharmacist</p>
+            <p className="text-base-content/70">The medicine prices must be confirmed before you can bill this admission.</p>
+          </section>
+        )}
+
+        {admission?.paymentWaiver?.status === 'approved' && (
+          <section className="mb-4 rounded-xl border border-success/30 bg-success/5 px-4 py-3 text-sm">
+            <p className="font-semibold">Approved to admit without payment</p>
+            <p className="text-base-content/70">
+              {`By ${admission.paymentWaiver.approvedByName || 'the approver'}`}
+              {admission.paymentWaiver.approvedByRole ? ` (${String(admission.paymentWaiver.approvedByRole).replace(/-/g, ' ')})` : ''}
+              {admission.paymentWaiver.reason ? ` · ${admission.paymentWaiver.reason}` : ''}
+              . The bill still stands; collect payment when the family can pay.
+            </p>
+          </section>
+        )}
+
         {admission && (
           <PendingUnbilledItemsCard
             patientId={admission.patientId}
@@ -684,6 +727,73 @@ const CashierAdmissionDetails = () => {
           </div>
         )}
 
+        {/* Unbilled items used on the ward: one list, one Generate Bill */}
+        {unbilledItems.length > 0 && (
+          <div className="bg-base-100 rounded-xl shadow-lg p-6 mt-6 min-w-0 border border-primary/20">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-xl font-bold text-primary flex items-center gap-2">
+                  Unbilled Items
+                  <span className="badge badge-primary badge-sm">{unbilledItems.length}</span>
+                </h3>
+                <p className="text-xs text-base-content/60">
+                  Labs, scans, medicines and other items used on the ward that are not billed yet.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-sm font-semibold text-base-content">
+                  Total: ₦{unbilledTotal.toLocaleString()}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm gap-2"
+                  disabled={generating}
+                  onClick={() => setIsGenerateOpen(true)}
+                >
+                  <FaFileInvoice className="w-3.5 h-3.5" />
+                  Generate Bill
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4 overflow-x-auto w-full min-w-0 border border-base-200 rounded-lg">
+              <table className="table table-sm w-full">
+                <thead className="bg-base-200/60">
+                  <tr>
+                    <th>Category</th>
+                    <th>Description</th>
+                    <th>Date & Time</th>
+                    <th className="text-center">Qty</th>
+                    <th className="text-right">Unit Price</th>
+                    <th className="text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {unbilledItems.map((item, idx) => (
+                    <tr key={idx}>
+                      <td>
+                        <span className="badge badge-outline badge-xs font-semibold">{item.category || 'Other'}</span>
+                      </td>
+                      <td>
+                        <div className="font-medium text-base-content">{item.description}</div>
+                        {unbilledGroups.labs.includes(item) && !item.hasConfiguredPrice && (
+                          <span className="badge badge-error badge-xs mt-0.5">No service charge price set</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap text-xs text-base-content/70">
+                        {item.orderedAt ? formatNigeriaDateTime(item.orderedAt) : '—'}
+                      </td>
+                      <td className="text-center">{item.quantity}</td>
+                      <td className="text-right">₦{Number(item.price || item.unitPrice || 0).toLocaleString()}</td>
+                      <td className="text-right font-medium">₦{Number(item.total ?? item.price ?? 0).toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {/* Outstanding Bills */}
         <div className="bg-base-100 rounded-xl shadow-lg p-6 mb-6 mt-6 min-w-0">
           <h3 className="text-xl font-bold text-primary mb-4">
@@ -703,13 +813,16 @@ const CashierAdmissionDetails = () => {
                 </tr>
               </thead>
               <tbody>
-                {groupedBillings.length === 0 ? (
+                {issuedBills.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="text-center py-8 text-base-content/50">
                       No billing records found.
                     </td>
                   </tr>
-                ) : groupedBillings.map((bill) => (
+                ) : issuedBills.map((bill) => {
+                  const source = findBilling(bill.id);
+                  const discount = Number(source?.discountAmount) || 0;
+                  return (
                   <React.Fragment key={bill.id}>
                     <tr className="text-sm hover:bg-base-50 transition-colors">
                       <td
@@ -722,26 +835,23 @@ const CashierAdmissionDetails = () => {
                       <td className="font-medium">
                         {bill.pseudo ? <span className="badge badge-ghost">Unbilled</span> : formatNigeriaDateTime(bill.createdAt)}
                       </td>
-                      <td> ₦ {Number(bill.totalAmount).toLocaleString()}</td>
+                      <td>
+                        ₦ {Number(bill.totalAmount).toLocaleString()}
+                        {discount > 0 && (
+                          <div className="text-xs text-base-content/60">
+                            {`Discount ₦${discount.toLocaleString()}`}
+                            {(source?.discountApprovedBy || source?.discountApprovedRole) &&
+                              ` · by ${[source.discountApprovedBy, source.discountApprovedRole && `(${source.discountApprovedRole})`].filter(Boolean).join(' ')}`}
+                          </div>
+                        )}
+                      </td>
                       <td className={bill.outstandingBill > 0 ? "text-error font-medium" : "text-success"}> 
                         ₦ {Number(bill.outstandingBill).toLocaleString()}
                       </td>
                       <td className="text-success">{bill.raisedBy?.firstName} {bill.raisedBy?.lastName}</td>
                       <td className="text-success">{bill.raisedBy?.accountType || 'Auto'}</td>
                       <td>
-                        {bill.pseudo ? (
-                          <button
-                            onClick={() => setBillDraft({
-                              items: bill.itemDetails,
-                              type: bill.id,
-                              discountAmount: '',
-                              discountReason: '',
-                            })}
-                            className="btn btn-sm btn-outline btn-primary"
-                          >
-                            Generate Bill
-                          </button>
-                        ) : bill.isCleared ? (
+                        {bill.isCleared ? (
                           <button className="btn btn-sm btn-ghost" disabled>Completed</button>
                         ) : (
                           <div className="flex items-center gap-1.5">
@@ -758,14 +868,14 @@ const CashierAdmissionDetails = () => {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setSelectedBilling(bill);
+                                  setSelectedBilling(source || bill);
                                   setIsDiscountModalOpen(true);
                                 }}
                                 className="btn btn-xs btn-outline btn-warning gap-1"
                                 title="Medical Director: Grant or adjust discount"
                               >
                                 <FaTag className="w-2.5 h-2.5" />
-                                <span>{Number(bill.discountAmount) > 0 ? 'Edit Discount' : 'Discount'}</span>
+                                <span>{discount > 0 ? 'Edit Discount' : 'Discount'}</span>
                               </button>
                             )}
                           </div>
@@ -835,7 +945,8 @@ const CashierAdmissionDetails = () => {
                       </tr>
                     )}
                   </React.Fragment>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -933,8 +1044,8 @@ const CashierAdmissionDetails = () => {
           isOpen={isReceiptModalOpen}
           onClose={() => setIsReceiptModalOpen(false)}
           billingId={selectedBillingId}
-          billing={billings.find((b) => b.id === selectedBillingId)}
-          bill={billings.find((b) => b.id === selectedBillingId)}
+          billing={findBilling(selectedBillingId)}
+          bill={findBilling(selectedBillingId)}
           patientId={admission?.patientId}
           onSubmit={handleReceiptSubmit}
           onCreditApplied={fetchData}
@@ -949,72 +1060,32 @@ const CashierAdmissionDetails = () => {
           onSuccess={fetchData}
         />
 
-        {billDraft && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
-            <form
-              className="w-full max-w-md space-y-4 rounded-lg bg-base-100 p-5 shadow-xl"
-              onSubmit={(event) => {
-                event.preventDefault();
-                generateBillForUnbilledItems(
-                  billDraft.items,
-                  billDraft.type,
-                  Number(billDraft.discountAmount) || 0,
-                  billDraft.discountReason || ''
-                );
-              }}
-            >
+        {isGenerateOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={(e) => { if (e.target === e.currentTarget && !generating) setIsGenerateOpen(false); }}>
+            <div className="w-full max-w-md space-y-4 rounded-lg bg-base-100 p-5 shadow-xl">
               <div>
                 <h3 className="text-lg font-semibold">Generate Admission Bill</h3>
                 <p className="text-sm text-base-content/60">
-                  Subtotal: ₦{billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0).toLocaleString()}
+                  {unbilledItems.length} item{unbilledItems.length === 1 ? '' : 's'} · Subtotal: ₦{unbilledTotal.toLocaleString()}
                 </p>
               </div>
-              {isMedicalDirector ? (
-                <>
-              <label className="form-control">
-                <span className="label-text">Fixed discount amount</span>
-                <input
-                  type="number"
-                  min="0"
-                  max={billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0)}
-                  step="1"
-                  value={billDraft.discountAmount}
-                  onChange={(event) => setBillDraft((current) => ({ ...current, discountAmount: event.target.value }))}
-                  className="input input-bordered"
-                  placeholder="₦0"
-                />
-              </label>
-              {Number(billDraft.discountAmount) > 0 && (
-                <label className="form-control">
-                  <span className="label-text">Reason for discount *</span>
-                  <input
-                    value={billDraft.discountReason}
-                    onChange={(event) => setBillDraft((current) => ({ ...current, discountReason: event.target.value }))}
-                    className="input input-bordered"
-                    required
-                  />
-                </label>
-              )}
-                </>
-              ) : (
-                <p className="rounded-lg bg-base-200 p-3 text-xs text-base-content/70">
-                  Discounts are approved by the Medical Director or Super Admin. If one was approved for this patient, it is applied automatically when the bill is generated.
+              <p className="rounded-lg bg-base-200 p-3 text-xs text-base-content/70">
+                Discounts are given by the Medical Director, Super Admin, HR or Admin. If one was saved for this patient, it is applied automatically when the bill is generated. The Medical Director can also add a discount on the bill afterwards.
+              </p>
+              {unbilledGroups.treatments.length > 0 && unbilledOtherItems.length > 0 && (
+                <p className="text-xs text-base-content/60">
+                  Ward medicines go on their own bill, so this creates two bills.
                 </p>
               )}
-              <p className="text-sm font-semibold">
-                Amount due: ₦{Math.max(0, billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0) - (Number(billDraft.discountAmount) || 0)).toLocaleString()}
-              </p>
+              <p className="text-sm font-semibold">Amount due: ₦{unbilledTotal.toLocaleString()}</p>
               <div className="flex justify-end gap-2">
-                <button type="button" className="btn btn-ghost" onClick={() => setBillDraft(null)}>Cancel</button>
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={Number(billDraft.discountAmount) < 0 || Number(billDraft.discountAmount) > billDraft.items.reduce((sum, item) => sum + (Number(item.total) || 0), 0) || (Number(billDraft.discountAmount) > 0 && !billDraft.discountReason.trim())}
-                >
+                <button type="button" className="btn btn-ghost" onClick={() => setIsGenerateOpen(false)} disabled={generating}>Cancel</button>
+                <button type="button" className="btn btn-primary" onClick={generateUnbilledBill} disabled={generating}>
+                  {generating ? <span className="loading loading-spinner loading-xs" /> : null}
                   Generate Bill
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         )}
       </div>

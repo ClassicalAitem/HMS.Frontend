@@ -229,6 +229,28 @@ export const scheduleMedicationDoses = async (admissionId, payload) => {
   }
 }
 
+// Medical Director / Super Admin: approve admitting a patient who has not paid (the cashier asks them in person).
+export const approvePaymentWaiver = async (id, reason) => {
+  const response = await apiClient.post(`/admission/${id}/payment-waiver`, { reason })
+  return response.data ?? {}
+}
+
+export const withdrawPaymentWaiver = async (id) => {
+  const response = await apiClient.delete(`/admission/${id}/payment-waiver`)
+  return response.data ?? {}
+}
+
+// Patients waiting for a bed, for the approvals page.
+export const getAdmissionsAwaitingPayment = async () => {
+  const response = await apiClient.get('/admission/awaiting-payment')
+  return response.data?.data ?? response.data ?? []
+}
+
+export const transferAdmissionWard = async (id, { wardId, bedNumber, reason } = {}) => {
+  const response = await apiClient.patch(`/admission/${id}/transfer`, { wardId, bedNumber, reason })
+  return response.data ?? {}
+}
+
 export default {
   getAdmissions,
   getAdmissionHistory,
@@ -250,4 +272,8 @@ export default {
   getNurseReports,
   getAdmissionSummaryData,
   scheduleMedicationDoses,
+  approvePaymentWaiver,
+  withdrawPaymentWaiver,
+  getAdmissionsAwaitingPayment,
+  transferAdmissionWard,
 }

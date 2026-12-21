@@ -8,15 +8,93 @@ import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import ConfirmAdmissionModal from '@/pages/nurse/admitted/modal/ConfirmAdmissionModal'
 import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab'
-import AdmissionListTabs from '@/components/admitted/AdmissionListTabs'
 import WardBedBoard from '@/components/admitted/WardBedBoard'
 import MedicationDoseScheduleTab from '@/components/admitted/MedicationDoseScheduleTab'
 import KolakLoader from '@/components/common/KolakLoader'
 import { isAdmissionPaymentCleared } from '@/utils/admissionBilling'
 import toast from 'react-hot-toast'
-import { FaBed, FaSearch, FaNotesMedical, FaCheckCircle, FaExclamationTriangle, FaCoins, FaClock, FaTh, FaPills } from 'react-icons/fa'
+import { FaBed, FaSearch } from 'react-icons/fa'
+import { normalizeFloor, getSavedNurseFloor, saveNurseFloor } from '@/utils/nurseFloor'
 
-const normalizeFloor = (floor) => String(floor || 'Main Wing').trim().toLowerCase()
+const formatNaira = (value) => `₦${(Number(value) || 0).toLocaleString()}`
+
+// Tabs that show one floor at a time. "Waiting for a bed" and "History" cover every floor.
+const FLOOR_TABS = new Set(['admitted', 'bed-board', 'medication-schedule'])
+
+// What a pending admission is waiting for, in ward language, plus the button the nurse needs.
+const getPendingStep = (item) => {
+  const { paymentInfo = {} } = item
+  const isPaid = paymentInfo.status === 'paid'
+  if (paymentInfo.isProcedureCovered && isPaid) {
+    return { tone: 'success', status: 'Procedure paid', action: 'Admit patient', primary: true }
+  }
+  if (!item.hasPlacement) {
+    return {
+      tone: 'neutral',
+      status: paymentInfo.isProcedureCovered ? 'Needs a bed' : 'Needs services & bed',
+      action: paymentInfo.isProcedureCovered ? 'Choose bed' : 'Start',
+      primary: true,
+    }
+  }
+  if (isPaid) {
+    return {
+      tone: 'success',
+      status: paymentInfo.totalAmount > 0 ? `Paid · ${formatNaira(paymentInfo.totalAmount)}` : 'Paid',
+      action: 'Admit patient',
+      primary: true,
+    }
+  }
+  const waiverStatus = item.admission?.paymentWaiver?.status
+  if (waiverStatus === 'approved') {
+    return { tone: 'success', status: 'Approved without payment', action: 'Admit patient', primary: true }
+  }
+  if (item.admission?.pharmacyCheckStatus === 'pending') {
+    return { tone: 'warning', status: 'With pharmacist · checking prices', action: 'View', primary: false }
+  }
+  if (paymentInfo.status === 'partial') {
+    return {
+      tone: 'warning',
+      status: `Part paid · ${formatNaira(paymentInfo.paidAmount)} of ${formatNaira(paymentInfo.totalAmount)}`,
+      action: 'View',
+      primary: false,
+    }
+  }
+  if (paymentInfo.status === 'unpaid') {
+    return {
+      tone: 'warning',
+      status: paymentInfo.totalAmount > 0 ? `Waiting for payment · ${formatNaira(paymentInfo.totalAmount)}` : 'Waiting for payment',
+      action: 'View',
+      primary: false,
+    }
+  }
+  return { tone: 'warning', status: 'With cashier · not billed yet', action: 'View', primary: false }
+}
+
+const TONE_DOT = {
+  success: 'bg-success',
+  warning: 'bg-warning',
+  neutral: 'bg-base-content/30',
+}
+
+const StatusText = ({ tone, children }) => (
+  <span className="inline-flex items-center gap-2 text-sm text-base-content/80">
+    <span className={`h-2 w-2 shrink-0 rounded-full ${TONE_DOT[tone] || TONE_DOT.neutral}`} />
+    {children}
+  </span>
+)
+
+const SubjectLine = ({ item }) => {
+  const parts = []
+  if (item.displayId && item.displayId !== '—') parts.push(`ID ${item.displayId}`)
+  if (item.type === 'dependant') {
+    const owner = item.parentPatient
+      ? `${item.parentPatient.firstName || ''} ${item.parentPatient.lastName || ''}`.trim()
+      : ''
+    parts.push(owner ? `${item.relationshipType || 'Dependant'} of ${owner}` : item.relationshipType || 'Dependant')
+  }
+  if (!parts.length) return null
+  return <div className="text-xs text-base-content/60">{parts.join(' · ')}</div>
+}
 
 const AdmittedList = () => {
   const navigate = useNavigate()
@@ -35,7 +113,8 @@ const AdmittedList = () => {
   const [confirmTarget, setConfirmTarget] = useState(null)
   const [availableWards, setAvailableWards] = useState([])
   const [allAdmissionsList, setAllAdmissionsList] = useState([])
-  const [selectedFloor, setSelectedFloor] = useState('')
+  // Nurses usually work one floor, so remember the last one they picked.
+  const [selectedFloor, setSelectedFloor] = useState(getSavedNurseFloor)
 
   const floorOptions = useMemo(() => {
     const floors = new Map()
@@ -54,10 +133,19 @@ const AdmittedList = () => {
   )
 
   useEffect(() => {
+    // Wait for the wards to load before judging the remembered floor.
+    if (!floorOptions.length) return
     if (selectedFloor && !floorOptions.some((floor) => floor.key === selectedFloor)) {
       setSelectedFloor('')
+    } else if (!selectedFloor && floorOptions.length === 1) {
+      setSelectedFloor(floorOptions[0].key)
     }
   }, [floorOptions, selectedFloor])
+
+  // Saving also tells the medication-due pop-up which floor to watch.
+  useEffect(() => {
+    if (selectedFloor !== getSavedNurseFloor()) saveNurseFloor(selectedFloor)
+  }, [selectedFloor])
 
   const loadData = async () => {
     try {
@@ -463,328 +551,188 @@ const AdmittedList = () => {
     )
   }
 
+  const tabs = [
+    { key: 'pending', label: 'Waiting for a bed', count: pending.length },
+    { key: 'admitted', label: 'On the ward', count: selectedFloor ? floorAdmitted.length : admitted.length },
+    { key: 'bed-board', label: 'Bed board' },
+    { key: 'medication-schedule', label: 'Medication doses' },
+    { key: 'history', label: 'History' },
+  ]
+  const needsFloor = FLOOR_TABS.has(activeTab)
+  const showSearch = activeTab === 'pending' || activeTab === 'admitted'
+  const tabClass = (selected) =>
+    `-mb-px flex shrink-0 items-center whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+      selected
+        ? 'border-primary text-primary'
+        : 'border-transparent text-base-content/60 hover:text-base-content'
+    }`
+
   return (
     <NurseLayout>
-      <section className="space-y-4 sm:space-y-6 min-w-0">
-        {/* Header Title */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-primary/10 text-primary rounded-xl shrink-0">
-                    <FaBed className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-base-content">Admitted Patients</h1>
-                    <p className="text-xs sm:text-sm text-base-content/60">
-                      Inpatient admission verification, bed assignment, and continuous nursing care
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+      <section className="min-w-0 space-y-4">
+        <h1 className="text-xl font-semibold text-base-content sm:text-2xl">Ward admissions</h1>
 
-                <AdmissionListTabs
-                  selectedTab={activeTab === 'history' ? 'history' : 'admitted'}
-                  onSelect={(tab) => setActiveTab(tab)}
-                  currentKey="admitted"
-                  currentLabel="Ward Admissions"
-                  currentCount={admitted.length}
-                />
-
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 bg-base-100 p-4 rounded-2xl border border-base-200 shadow-sm">
-              <div>
-                <label htmlFor="nurse-floor-filter" className="text-sm font-bold text-base-content">
-                  Select floor
-                </label>
-                <p className="text-xs text-base-content/60">
-                  {activeTab === 'history'
-                    ? 'Admission history includes all floors.'
-                    : activeTab === 'pending'
-                    ? 'Pending admissions are available across all floors.'
-                    : 'Patient lists and medication doses are limited to the selected floor.'}
-                </p>
-              </div>
-              <select
-                id="nurse-floor-filter"
-                value={selectedFloor}
-                onChange={(event) => {
-                  setSelectedFloor(event.target.value)
-                  setSearch('')
-                }}
-                className="select select-bordered w-full sm:max-w-xs sm:ml-auto"
+        <div className="rounded-2xl border border-base-200 bg-base-100">
+          <div className="flex overflow-x-auto overflow-y-hidden border-b border-base-200 px-2" role="tablist">
+            {tabs.map((tab) => (
+              <button
+                key={tab.key}
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={tabClass(activeTab === tab.key)}
               >
-                <option value="">Choose a floor to continue</option>
-                {floorOptions.map((floor) => (
-                  <option key={floor.key} value={floor.key}>{floor.label}</option>
-                ))}
-              </select>
+                {tab.label}
+                {Number.isFinite(tab.count) && (
+                  <span
+                    className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
+                      tab.key === 'pending' && tab.count > 0
+                        ? 'bg-warning/25 text-base-content'
+                        : 'bg-base-200 text-base-content/70'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {(needsFloor || showSearch) && (
+            <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
+              {needsFloor && (
+                <select
+                  aria-label="Floor"
+                  value={selectedFloor}
+                  onChange={(event) => {
+                    setSelectedFloor(event.target.value)
+                    setSearch('')
+                  }}
+                  className="select select-bordered select-sm w-full sm:w-56"
+                >
+                  <option value="">Choose floor</option>
+                  {floorOptions.map((floor) => (
+                    <option key={floor.key} value={floor.key}>{floor.label}</option>
+                  ))}
+                </select>
+              )}
+              {showSearch && (
+                <label className="input input-bordered input-sm flex w-full items-center gap-2 sm:ml-auto sm:w-72">
+                  <FaSearch className="h-3.5 w-3.5 text-base-content/40" />
+                  <input
+                    type="text"
+                    className="grow"
+                    placeholder="Search name, ward or bed"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </label>
+              )}
             </div>
+          )}
+        </div>
 
-            {activeTab === 'history' ? (
-              <AdmissionHistoryTab userRole="nurse" />
-            ) : activeTab === 'pending' || selectedFloor ? (
-            <>
-            {/* Segmented Filter Pills & Search */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-base-100 p-2.5 sm:p-3 rounded-2xl border border-base-200 shadow-sm">
-              <div className="inline-flex p-1 bg-base-200 rounded-xl gap-1 w-full sm:w-auto overflow-x-auto">
-                <button
-                  onClick={() => setActiveTab('admitted')}
-                  className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 flex-1 sm:flex-none whitespace-nowrap ${
-                    activeTab === 'admitted'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:text-base-content'
-                  }`}
-                >
-                  <FaBed className="w-3.5 h-3.5" />
-                  Currently Admitted ({floorAdmitted.length})
-                </button>
-                <button
-                  onClick={() => setActiveTab('pending')}
-                  className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 flex-1 sm:flex-none whitespace-nowrap ${
-                    activeTab === 'pending'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:text-base-content'
-                  }`}
-                >
-                  Pending Admission ({pending.length})
-                </button>
-                <button
-                  onClick={() => setActiveTab('bed-board')}
-                  className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 flex-1 sm:flex-none whitespace-nowrap ${
-                    activeTab === 'bed-board'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:text-base-content'
-                  }`}
-                >
-                  <FaTh className="w-3.5 h-3.5" />
-                  Ward Bed Board
-                </button>
-                <button
-                  onClick={() => setActiveTab('medication-schedule')}
-                  className={`px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center justify-center gap-2 flex-1 sm:flex-none whitespace-nowrap ${
-                    activeTab === 'medication-schedule'
-                      ? 'bg-primary text-primary-content shadow-sm'
-                      : 'text-base-content/70 hover:text-base-content'
-                  }`}
-                >
-                  <FaPills className="w-3.5 h-3.5" />
-                  Next Medication Doses
-                </button>
-              </div>
-
-              <div className="relative w-full sm:w-80">
-                <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-base-content/40 text-sm" />
-                <input
-                  type="text"
-                  placeholder="Search by patient, ward, bed..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="input input-sm sm:input-md input-bordered w-full pl-9 rounded-xl text-xs sm:text-sm"
-                />
-              </div>
-            </div>
-
-            {activeTab === 'bed-board' ? (
-              <WardBedBoard
-                userRole="nurse"
-                floorWardIds={selectedFloorWards.map((ward) => ward.id || ward._id).filter(Boolean)}
-              />
-            ) : activeTab === 'medication-schedule' ? (
-              <MedicationDoseScheduleTab
-                userRole="nurse"
-                wardIds={selectedFloorWards.map((ward) => ward.id || ward._id).filter(Boolean)}
-                onNavigateToAdmission={(item) => openAdmission(item)}
-              />
-            ) : (
-              <>
-            {/* Mobile Card List (< lg) */}
+        {activeTab === 'history' ? (
+          <AdmissionHistoryTab userRole="nurse" />
+        ) : needsFloor && !selectedFloor ? (
+          <div className="rounded-2xl border border-dashed border-base-300 bg-base-100 p-10 text-center">
+            <FaBed className="mx-auto mb-3 h-10 w-10 text-base-content/20" />
+            <p className="font-semibold text-base-content">Choose your floor above</p>
+          </div>
+        ) : activeTab === 'bed-board' ? (
+          <WardBedBoard
+            userRole="nurse"
+            floorWardIds={selectedFloorWards.map((ward) => ward.id || ward._id).filter(Boolean)}
+          />
+        ) : activeTab === 'medication-schedule' ? (
+          <MedicationDoseScheduleTab
+            userRole="nurse"
+            wardIds={selectedFloorWards.map((ward) => ward.id || ward._id).filter(Boolean)}
+            onNavigateToAdmission={(item) => openAdmission(item)}
+          />
+        ) : (
+          <>
+            {/* Phones and tablets */}
             <div className="flex flex-col gap-3 lg:hidden">
               {paginated.map((item) => (
                 activeTab === 'pending' ? (
-                  <PendingCard
-                    key={item.key}
-                    item={item}
-                    onConfirm={() => handleConfirmAdmit(item)}
-                  />
+                  <PendingCard key={item.key} item={item} onConfirm={() => handleConfirmAdmit(item)} />
                 ) : (
                   <AdmittedCard key={item.key} item={item} onOpen={() => openAdmission(item)} />
                 )
               ))}
             </div>
 
-            {/* Desktop DataTable (>= lg) */}
-            <div className="hidden lg:block bg-base-100 rounded-2xl shadow-sm border border-base-200 overflow-hidden">
-              <div className="overflow-x-auto">
+            {/* Desktop */}
+            {paginated.length > 0 && (
+              <div className="hidden overflow-hidden rounded-2xl border border-base-200 bg-base-100 lg:block">
                 <table className="table w-full">
-                  <thead className="bg-base-200/60 text-xs uppercase tracking-wider text-base-content/70">
+                  <thead className="text-xs text-base-content/60">
                     <tr>
-                      <th className="py-3.5 px-4">Patient Profile</th>
-                      <th className="py-3.5 px-4">Record Type</th>
-                      <th className="py-3.5 px-4">Ward & Bed Number</th>
-                      {activeTab === 'pending' ? (
-                        <th className="py-3.5 px-4">Billing / Payment</th>
-                      ) : (
-                        <>
-                          <th className="py-3.5 px-4">Admitted Timestamp</th>
-                        </>
-                      )}
-                      <th className="py-3.5 px-4 text-right">Actions</th>
+                      <th className="px-4 py-3 font-medium">Patient</th>
+                      <th className="px-4 py-3 font-medium">Ward & bed</th>
+                      <th className="px-4 py-3 font-medium">{activeTab === 'pending' ? 'Status' : 'Admitted'}</th>
+                      <th className="px-4 py-3" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-base-200 text-sm">
-                    {paginated.map((item) => (
-                      <tr key={item.key} className="hover:bg-base-200/40 transition-colors">
-                        <td className="py-3.5 px-4 font-medium">
-                          <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold text-xs">
-                              {item.name.charAt(0).toUpperCase()}
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-semibold text-base-content">{item.name}</span>
+                  <tbody className="text-sm">
+                    {paginated.map((item) => {
+                      const step = activeTab === 'pending' ? getPendingStep(item) : null
+                      return (
+                        <tr key={item.key} className="hover:bg-base-200/40">
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-base-content">{item.name}</div>
+                            <SubjectLine item={item} />
+                          </td>
+                          <td className="px-4 py-3 text-base-content/80">
+                            {item.ward || item.bedNumber ? (
+                              <>
+                                {[item.ward, item.bedNumber ? `Bed ${item.bedNumber}` : null].filter(Boolean).join(' · ')}
+                                {item.hasPlacement && !item.isConfirmed && (
+                                  <span className="text-base-content/50"> (planned)</span>
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-base-content/40">—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            {step ? (
+                              <StatusText tone={step.tone}>{step.status}</StatusText>
+                            ) : (
+                              <div className="space-y-1">
+                                <div className="text-base-content/80">{formatNigeriaDateTimeShort(item.admittedAt)}</div>
                                 {item.admission?.dischargeReady && (
-                                  <span className="badge badge-warning badge-xs font-bold animate-pulse">
-                                    Ready for Discharge
-                                  </span>
+                                  <StatusText tone="warning">Ready to go home</StatusText>
                                 )}
-                              </div>
-                              {item.displayId && item.displayId !== '—' && (
-                                <div className="text-xs text-base-content/60 font-mono">
-                                  ID: {item.displayId}
-                                </div>
-                              )}
-                              {item.parentPatient && (
-                                <div className="text-xs text-base-content/50">
-                                  Beneficiary of {item.parentPatient.firstName} {item.parentPatient.lastName}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3.5 px-4 max-w-[190px]">
-                          {item.type === 'dependant' ? (
-                            <span className="badge badge-info badge-sm inline-flex h-auto max-w-full whitespace-normal break-words leading-tight text-center">
-                              Dependant ({item.relationshipType || 'Family'})
-                            </span>
-                          ) : (
-                            <span className="badge badge-ghost badge-sm font-medium">Patient</span>
-                          )}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          {item.ward || item.bedNumber ? (
-                            <div className="flex items-center gap-2">
-                              {item.ward && <span className="font-medium text-base-content">{item.ward}</span>}
-                              {item.bedNumber && (
-                                <span className="badge badge-outline badge-sm text-xs">
-                                  Bed {item.bedNumber}
-                                </span>
-                              )}
-                              {item.hasPlacement && !item.isConfirmed && (
-                                <span className="badge badge-info badge-xs">Proposed · not reserved</span>
-                              )}
-                            </div>
-                          ) : null}
-                        </td>
-                        {activeTab === 'pending' ? (
-                          <td className="py-3.5 px-4 min-w-0 max-w-[220px]">
-                            {item.paymentInfo?.isProcedureCovered && (
-                              <div className="mb-1 min-w-0">
-                                <span className="badge badge-primary badge-xs inline-flex h-auto max-w-full whitespace-normal break-words leading-tight" title={item.paymentInfo.procedureName || 'Procedure Package'}>
-                                  🏥 {item.paymentInfo.procedureName || 'Procedure Package'}
-                                </span>
-                              </div>
-                            )}
-                            {item.paymentInfo?.status === 'paid' && (
-                              <div className="flex min-w-0 flex-col items-start gap-0.5">
-                                <span className="badge badge-success badge-sm max-w-full whitespace-normal break-words leading-tight">
-                                  <FaCheckCircle className="w-3 h-3" /> Fully Paid
-                                </span>
-                                {item.paymentInfo.totalAmount > 0 && (
-                                  <span className="text-[11px] font-medium text-success/90">
-                                    ₦{item.paymentInfo.totalAmount.toLocaleString()}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            {item.paymentInfo?.status === 'partial' && (
-                              <div className="flex min-w-0 flex-col items-start gap-0.5">
-                                <span className="badge badge-warning badge-sm max-w-full whitespace-normal break-words leading-tight">
-                                  <FaCoins className="w-3 h-3" /> Partial Payment
-                                </span>
-                                <span className="text-[11px] font-medium text-warning-content/90">
-                                  ₦{item.paymentInfo.paidAmount.toLocaleString()} / ₦{item.paymentInfo.totalAmount.toLocaleString()}
-                                </span>
-                              </div>
-                            )}
-                            {item.paymentInfo?.status === 'unpaid' && (
-                              <div className="flex min-w-0 flex-col items-start gap-0.5">
-                                <span className="badge badge-error badge-sm max-w-full whitespace-normal break-words leading-tight">
-                                  <FaExclamationTriangle className="w-3 h-3" /> Unpaid Bill
-                                </span>
-                                {item.paymentInfo.totalAmount > 0 && (
-                                  <span className="text-[11px] font-medium text-error/90">
-                                    ₦{item.paymentInfo.totalAmount.toLocaleString()} due
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            {item.paymentInfo?.status === 'unbilled' && (
-                              <div className="flex flex-col gap-0.5">
-                                <span className="badge badge-ghost badge-sm font-semibold text-base-content/60 gap-1">
-                                  <FaClock className="w-3 h-3" /> Not Yet Billed
-                                </span>
                               </div>
                             )}
                           </td>
-                        ) : (
-                          <>
-                            <td className="py-3.5 px-4 text-xs font-medium text-base-content/80">
-                              <div className="flex flex-col gap-1">
-                                <span>{formatNigeriaDateTimeShort(item.admittedAt)}</span>
-                                {item.admission?.dischargeReady && (
-                                  <span className="badge badge-warning badge-xs font-bold w-fit">
-                                    Doctor Cleared
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                            
-                          </>
-                        )}
-                        <td className="py-3.5 px-4 text-right">
-                          {activeTab === 'pending' ? (
-                            <button
-                              onClick={() => handleConfirmAdmit(item)}
-                              className="btn btn-sm btn-primary rounded-xl gap-1.5 font-medium shadow-sm hover:scale-[1.02] active:scale-[0.98] transition-all"
-                            >
-                              <FaBed className="w-3.5 h-3.5" />
-                              {item.hasPlacement
-                                ? item.paymentInfo?.status === 'paid'
-                                  ? 'Finalize Admission'
-                                  : 'Review Placement'
-                                : 'Review & Set Placement'}
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => openAdmission(item)}
-                              className="btn btn-sm btn-primary rounded-xl gap-2 font-medium"
-                            >
-                              <FaNotesMedical className="w-3.5 h-3.5" />
-                              Open Record
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                          <td className="px-4 py-3 text-right">
+                            {step ? (
+                              <button
+                                onClick={() => handleConfirmAdmit(item)}
+                                className={`btn btn-sm ${step.primary ? 'btn-primary' : 'btn-outline'}`}
+                              >
+                                {step.action}
+                              </button>
+                            ) : (
+                              <button onClick={() => openAdmission(item)} className="btn btn-sm btn-outline">
+                                Open
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
               </div>
-            </div>
+            )}
 
-            {/* Pagination Controls */}
             {totalPages > 1 && (
-              <div className="flex justify-center mt-6">
-                <div className="join bg-base-100 shadow-sm border border-base-200">
+              <div className="flex justify-center">
+                <div className="join border border-base-200 bg-base-100">
                   <button
                     onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
                     disabled={currentPage === 1}
@@ -816,43 +764,30 @@ const AdmittedList = () => {
               </div>
             )}
 
-            {/* Empty State */}
             {paginated.length === 0 && (
-              <div className="bg-base-100 rounded-2xl border border-base-200 p-12 text-center shadow-sm">
-                <FaBed className="w-12 h-12 mx-auto text-base-content/20 mb-3" />
-                <h3 className="text-base font-bold text-base-content">No Admitted Patients Found</h3>
-                <p className="text-xs text-base-content/60 mt-1 max-w-sm mx-auto">
+              <div className="rounded-2xl border border-base-200 bg-base-100 p-10 text-center">
+                <FaBed className="mx-auto mb-3 h-10 w-10 text-base-content/20" />
+                <p className="font-semibold text-base-content">
                   {search
-                    ? `No admitted records match "${search}". Try searching by another patient name or ward.`
+                    ? `No patients match "${search}"`
                     : activeTab === 'pending'
-                    ? 'There are currently no patients pending admission.'
-                    : 'There are currently no patients admitted to any hospital ward.'}
+                      ? 'No one is waiting for a bed'
+                      : 'No patients on this floor'}
                 </p>
               </div>
             )}
-            </>
-            )}
-            </>
-            ) : (
-              <div className="rounded-2xl border border-dashed border-base-300 bg-base-100 p-10 text-center">
-                <FaBed className="w-10 h-10 mx-auto text-base-content/20 mb-3" />
-                <h2 className="font-bold text-base-content">Choose a floor to view ward activity</h2>
-                <p className="text-sm text-base-content/60 mt-1">
-                  Pending admissions will remain available across all floors after you select one.
-                </p>
-              </div>
-            )}
-          </section>
+          </>
+        )}
+      </section>
 
-          {/* Confirmation Modal */}
-          <ConfirmAdmissionModal
-            isOpen={!!confirmTarget}
-            onClose={() => setConfirmTarget(null)}
-            item={confirmTarget}
-            onConfirmed={loadData}
-            availableWards={availableWards}
-            existingAdmissions={allAdmissionsList}
-          />
+      <ConfirmAdmissionModal
+        isOpen={!!confirmTarget}
+        onClose={() => setConfirmTarget(null)}
+        item={confirmTarget}
+        onConfirmed={loadData}
+        availableWards={availableWards}
+        existingAdmissions={allAdmissionsList}
+      />
     </NurseLayout>
   )
 }
@@ -876,119 +811,43 @@ const getPageNumbers = (current, total) => {
 }
 
 const PendingCard = ({ item, onConfirm }) => {
-  const { paymentInfo } = item
+  const step = getPendingStep(item)
   return (
-    <div className="bg-base-100 rounded-2xl shadow-sm border border-base-200 p-4 space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-bold text-sm text-base-content truncate">{item.name}</p>
-          {item.displayId && item.displayId !== '—' && (
-            <p className="text-[11px] text-base-content/60 font-mono">ID: {item.displayId}</p>
-          )}
-          {item.type === 'dependant' && (
-            <span className="badge badge-info badge-xs mt-1 capitalize">
-              {item.relationshipType || 'Dependant'}
-            </span>
-          )}
-        </div>
-        {paymentInfo?.status === 'paid' && (
-          <div className="text-right shrink-0">
-            <span className="badge badge-success badge-xs sm:badge-sm font-semibold gap-1">
-              <FaCheckCircle className="w-2.5 h-2.5" /> Fully Paid
-            </span>
-            {paymentInfo.totalAmount > 0 && (
-              <p className="text-[10px] text-success font-medium mt-0.5">₦{paymentInfo.totalAmount.toLocaleString()}</p>
-            )}
-          </div>
-        )}
-        {paymentInfo?.status === 'partial' && (
-          <div className="text-right shrink-0">
-            <span className="badge badge-warning badge-xs sm:badge-sm font-semibold gap-1">
-              <FaCoins className="w-2.5 h-2.5" /> Partial
-            </span>
-            <p className="text-[10px] text-warning font-medium mt-0.5">
-              ₦{paymentInfo.paidAmount.toLocaleString()} / ₦{paymentInfo.totalAmount.toLocaleString()}
-            </p>
-          </div>
-        )}
-        {paymentInfo?.status === 'unpaid' && (
-          <div className="text-right shrink-0">
-            <span className="badge badge-error badge-xs sm:badge-sm font-semibold gap-1">
-              <FaExclamationTriangle className="w-2.5 h-2.5" /> Unpaid
-            </span>
-            {paymentInfo.totalAmount > 0 && (
-              <p className="text-[10px] text-error font-medium mt-0.5">₦{paymentInfo.totalAmount.toLocaleString()}</p>
-            )}
-          </div>
-        )}
-        {paymentInfo?.status === 'unbilled' && (
-          <span className="badge badge-ghost badge-xs sm:badge-sm font-semibold text-base-content/60 gap-1 shrink-0">
-            <FaClock className="w-2.5 h-2.5" /> Unbilled
-          </span>
-        )}
+    <div className="space-y-3 rounded-2xl border border-base-200 bg-base-100 p-4">
+      <div className="min-w-0">
+        <p className="truncate font-semibold text-base-content">{item.name}</p>
+        <SubjectLine item={item} />
       </div>
-      <div className="text-xs text-base-content/70 space-y-1">
-        {paymentInfo?.isProcedureCovered && (
-          <div className="flex min-w-0 items-start gap-1.5 text-primary font-medium text-[11px] bg-primary/10 px-2 py-1 rounded-lg">
-            <span>🏥</span>
-            <span className="min-w-0 whitespace-normal break-words">Procedure: {paymentInfo.procedureName || 'Surgical Procedure'} (Covered)</span>
-          </div>
-        )}
-        {item.ward && <p><span className="font-semibold text-base-content">Ward:</span> {item.ward}</p>}
-        {item.bedNumber && <p><span className="font-semibold text-base-content">Bed:</span> {item.bedNumber}</p>}
-        {item.hasPlacement && !item.isConfirmed && (
-          <span className="badge badge-info badge-xs">Proposed · not reserved</span>
-        )}
-      </div>
+      {(item.ward || item.bedNumber) && (
+        <p className="text-sm text-base-content/80">
+          {[item.ward, item.bedNumber ? `Bed ${item.bedNumber}` : null].filter(Boolean).join(' · ')}
+          {item.hasPlacement && !item.isConfirmed && <span className="text-base-content/50"> (planned)</span>}
+        </p>
+      )}
+      <StatusText tone={step.tone}>{step.status}</StatusText>
       <button
         onClick={onConfirm}
-        className="btn btn-primary btn-sm w-full rounded-xl gap-2 font-medium shadow-sm hover:scale-[1.01] active:scale-[0.99] transition-all"
+        className={`btn btn-sm w-full ${step.primary ? 'btn-primary' : 'btn-outline'}`}
       >
-        <FaBed className="w-3.5 h-3.5" />
-        {item.hasPlacement
-          ? item.paymentInfo?.status === 'paid'
-            ? 'Finalize Admission'
-            : 'Review Placement'
-          : 'Review & Set Placement'}
+        {step.action}
       </button>
     </div>
   )
 }
 
 const AdmittedCard = ({ item, onOpen }) => (
-  <div className="bg-base-100 rounded-2xl shadow-sm border border-base-200 p-4 space-y-3">
-    <div className="flex items-start justify-between gap-2">
-      <div className="min-w-0">
-        <p className="font-bold text-sm text-base-content truncate">{item.name}</p>
-        {item.displayId && item.displayId !== '—' && (
-          <p className="text-[11px] text-base-content/60 font-mono">ID: {item.displayId}</p>
-        )}
-        <div className="flex items-center gap-1 mt-1">
-          <span className="badge badge-primary badge-xs">{item.ward}</span>
-          {item.bedNumber && <span className="badge badge-outline badge-xs">Bed {item.bedNumber}</span>}
-          {item.admission?.dischargeReady && (
-            <span className="badge badge-warning badge-xs font-bold animate-pulse">
-              Ready for Discharge
-            </span>
-          )}
-        </div>
-      </div>
-      <span className="badge badge-success badge-xs gap-1">Admitted</span>
+  <div className="space-y-3 rounded-2xl border border-base-200 bg-base-100 p-4">
+    <div className="min-w-0">
+      <p className="truncate font-semibold text-base-content">{item.name}</p>
+      <SubjectLine item={item} />
     </div>
-
-    <div className="text-xs text-base-content/70 space-y-1 bg-base-200/50 p-2.5 rounded-xl">
-      <div className="flex justify-between">
-        <span className="text-base-content/60">Admitted:</span>
-        <span className="font-medium text-base-content">{formatNigeriaDateTimeShort(item.admittedAt)}</span>
-      </div>
+    <div className="space-y-1 text-sm text-base-content/80">
+      <p>{[item.ward, item.bedNumber ? `Bed ${item.bedNumber}` : null].filter(Boolean).join(' · ')}</p>
+      <p className="text-base-content/60">Admitted {formatNigeriaDateTimeShort(item.admittedAt)}</p>
+      {item.admission?.dischargeReady && <StatusText tone="warning">Ready to go home</StatusText>}
     </div>
-
-    <button
-      onClick={onOpen}
-      className="btn btn-primary btn-sm w-full rounded-xl gap-2 font-medium"
-    >
-      <FaNotesMedical className="w-3.5 h-3.5" />
-      Open Admission Record
+    <button onClick={onOpen} className="btn btn-sm btn-outline w-full">
+      Open
     </button>
   </div>
 )

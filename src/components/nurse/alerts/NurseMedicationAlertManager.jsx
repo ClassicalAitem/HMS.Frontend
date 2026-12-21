@@ -1,7 +1,14 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAppSelector } from '@/store/hooks';
 import { getAdmissionMedicationAlerts } from '@/services/api/nurseAPI';
+import { getAllWards } from '@/services/api/wardAPI';
+import {
+  NURSE_FLOOR_CHANGED_EVENT,
+  NURSE_FLOOR_STORAGE_KEY,
+  getSavedNurseFloor,
+  getWardIdsOnFloor,
+} from '@/utils/nurseFloor';
 import { getSocket } from '@/services/socket';
 import audioAlert from '@/utils/audioAlert';
 import MedicationAlertModal from './MedicationAlertModal';
@@ -38,27 +45,52 @@ export const NurseMedicationAlertManager = () => {
 
   const pathname = (location.pathname || '').toLowerCase();
 
-  // EXPLICIT CHECK:
-  // Strictly prevent modal from appearing when nurses are on consulting / outpatient pages!
-  const isConsultingRoute =
-    pathname.startsWith('/dashboard/nurse/patient') ||
-    pathname.startsWith('/dashboard/nurse/incoming') ||
-    pathname.startsWith('/dashboard/nurse/appointments') ||
-    pathname.startsWith('/dashboard/nurse/payment-records') ||
-    pathname.startsWith('/dashboard/nurse/lab-results') ||
-    pathname.startsWith('/dashboard/nurse/antenatal-records') ||
-    pathname.startsWith('/dashboard/nurse/dependant');
+  // Only on the ward pages (/dashboard/nurse/admitted and the patient records under it).
+  const isAdmittedRoute = pathname.startsWith('/dashboard/nurse/admitted');
 
-  // ALLOWED PAGES: Nurse Dashboard OR any admission pages
-  const isDashboardRoute =
-    pathname === '/dashboard/nurse' || pathname === '/dashboard/nurse/';
-  const isAdmissionRoute =
-    pathname.startsWith('/dashboard/nurse/admitted') ||
-    pathname.startsWith('/dashboard/nurse/view-admissions');
+  // Only for the floor the nurse picked on the admitted list.
+  const [selectedFloor, setSelectedFloor] = useState(getSavedNurseFloor);
+  const [wards, setWards] = useState([]);
 
-  const isEligibleLocation =
-    !isConsultingRoute && (isDashboardRoute || isAdmissionRoute);
-  const shouldMonitor = isAuthenticated && isNurse && isEligibleLocation;
+  useEffect(() => {
+    const syncFloor = () => setSelectedFloor(getSavedNurseFloor());
+    const handleStorage = (event) => {
+      if (event.key === NURSE_FLOOR_STORAGE_KEY) syncFloor();
+    };
+    window.addEventListener(NURSE_FLOOR_CHANGED_EVENT, syncFloor);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener(NURSE_FLOOR_CHANGED_EVENT, syncFloor);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
+  const needsWards = isAuthenticated && isNurse && isAdmittedRoute && Boolean(selectedFloor);
+  useEffect(() => {
+    if (!needsWards || wards.length) return undefined;
+    let active = true;
+    getAllWards()
+      .then((response) => {
+        const raw = response?.data ?? response ?? [];
+        const list = Array.isArray(raw) ? raw : raw?.wards ?? [];
+        if (active) setWards(list);
+      })
+      .catch((err) => console.warn('NurseMedicationAlertManager: could not load wards', err));
+    return () => {
+      active = false;
+    };
+  }, [needsWards, wards.length]);
+
+  const floorWardIds = useMemo(() => getWardIdsOnFloor(wards, selectedFloor), [wards, selectedFloor]);
+  const floorWardKey = floorWardIds.join(',');
+  const shouldMonitor = needsWards && floorWardIds.length > 0;
+
+  // A different floor means a different set of patients: start again.
+  useEffect(() => {
+    allAlertsRef.current = [];
+    setAllAlerts([]);
+    setActiveDueAlerts([]);
+  }, [floorWardKey]);
 
   // If nurse navigates to a non-admission / consulting route, silence sound and close modal immediately
   useEffect(() => {
@@ -119,8 +151,11 @@ export const NurseMedicationAlertManager = () => {
     if (!shouldMonitor) return;
 
     try {
-      const res = await getAdmissionMedicationAlerts();
-      const list = res?.alerts || [];
+      const wardIds = floorWardKey ? floorWardKey.split(',') : [];
+      const res = await getAdmissionMedicationAlerts(wardIds);
+      // Belt and braces: keep only patients on this floor even if the server sends more.
+      const onFloor = new Set(wardIds);
+      const list = (res?.alerts || []).filter((alert) => !alert.wardId || onFloor.has(String(alert.wardId)));
       allAlertsRef.current = list;
       setAllAlerts(list);
 
@@ -138,7 +173,7 @@ export const NurseMedicationAlertManager = () => {
       // Quietly ignore background poll errors to avoid toast spam
       console.warn('NurseMedicationAlertManager: fetchAlerts error', err);
     }
-  }, [shouldMonitor, evaluateDueAlerts]);
+  }, [shouldMonitor, evaluateDueAlerts, floorWardKey]);
 
   // Event-driven & in-memory evaluation:
   // - Evaluates due alerts locally in memory every 30s with ZERO network requests

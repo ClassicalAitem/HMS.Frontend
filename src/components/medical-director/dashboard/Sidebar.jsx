@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { FaThLarge, FaUsers, FaSignOutAlt, FaUserCheck, FaBed } from "react-icons/fa";
+import { FaThLarge, FaUsers, FaSignOutAlt, FaUserCheck, FaBed, FaClipboardCheck } from "react-icons/fa";
 import { FaVials } from "react-icons/fa6";
 import { RiArrowLeftRightFill } from "react-icons/ri";
 import { IoReceiptOutline } from "react-icons/io5";
@@ -68,6 +68,12 @@ const Sidebar = ({ onCloseSidebar }) => {
       label: "Admission",
       path: "/dashboard/medical-director/admitted",
       active: isAdmittedActive,
+    },
+    {
+      icon: FaClipboardCheck,
+      label: "Approvals",
+      path: "/dashboard/medical-director/approvals",
+      active: location.pathname.startsWith("/dashboard/medical-director/approvals"),
     },
     {
       icon: FaUserCheck,

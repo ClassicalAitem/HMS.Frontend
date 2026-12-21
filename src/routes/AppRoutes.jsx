@@ -91,10 +91,12 @@ const MDAppointment = lazy(() => import("@/pages/medical-director/appiontments/A
 const MDPaymentRecords = lazy(() => import("@/pages/medical-director/payment-records/ReceiptRecord"));
 const MDTask = lazy(() => import("@/pages/medical-director/assignTask/Task"));
 const MDAdmittedList = lazy(() => import("@/pages/medical-director/admitted/AdmittedList"));
+const MDApprovals = lazy(() => import("@/pages/medical-director/approvals/MDApprovals"));
 const MDAdmittedPatient = lazy(() => import("@/pages/medical-director/admitted/AdmittedPatient"));
 
 // Admin Dashboard
 const AdminDashboard = lazy(() => import("@/pages/admin/dashboard/AdminDashboard"));
+const AdminDiscounts = lazy(() => import("@/pages/admin/discounts/AdminDiscounts"));
 const Schedule = lazy(() => import("@/pages/admin/schedule/Schedule"));
 const Stocks = lazy(() => import("@/pages/admin/stocks/Stocks"));
 const Users = lazy(() => import("@/pages/admin/users/Users"));
@@ -131,6 +133,7 @@ const SuperAdminPatients = lazy(() => import("@/pages/superadmin/patients/Patien
 const SuperPatientDetails = lazy(() => import("@/pages/superadmin/patients/PatientDetails"));
 const SuperAdminBillings = lazy(() => import("@/pages/superadmin/billings/SuperAdminBillings"));
 const SuperAdminAdmittedList = lazy(() => import("@/pages/superadmin/admitted/SuperAdminAdmittedList"));
+const SuperAdminApprovals = lazy(() => import("@/pages/superadmin/approvals/SuperAdminApprovals"));
 const SuperAdminAdmittedPatient = lazy(() => import("@/pages/superadmin/admitted/SuperAdminAdmittedPatient"));
 const SuperAdminRegistration = lazy(() => import("@/pages/superadmin/registration/SuperAdminRegistration"));
 const SuperAdminAppointments = lazy(() => import("@/pages/superadmin/appointments/Appointments"));
@@ -232,6 +235,7 @@ const PharmacyAdmittedPatient = lazy(() => import("@/pages/pharmacist/admissions
 
 // HR Dashboard & Management Routes
 const HrDashboard = lazy(() => import("@/pages/hr/dashboard/HrDashboard"));
+const HrDiscounts = lazy(() => import("@/pages/hr/discounts/HrDiscounts"));
 
 // Accountant Dashboard & Finance Routes
 const AccountantDashboard = lazy(() => import("@/pages/accountant/AccountantDashboard"));
@@ -861,6 +865,11 @@ const AppRoutes = () => {
           <MDAdmittedList />
         </ProtectedRoute>
       } />
+      <Route path="/dashboard/medical-director/approvals" element={
+        <ProtectedRoute allowedRoles={['medical-director']}>
+          <MDApprovals />
+        </ProtectedRoute>
+      } />
       <Route path="/dashboard/medical-director/admitted/:patientId" element={
         <ProtectedRoute allowedRoles={['medical-director']}>
           <MDAdmittedPatient />
@@ -952,6 +961,11 @@ const AppRoutes = () => {
       <Route path="/dashboard/admin" element={
         <ProtectedRoute allowedRoles={['admin']}>
           <AdminDashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="/dashboard/admin/discounts" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AdminDiscounts />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/schedule" element={
@@ -1085,6 +1099,11 @@ const AppRoutes = () => {
       <Route path="/superadmin/admitted" element={
         <ProtectedRoute allowedRoles={['super-admin']}>
           <SuperAdminAdmittedList />
+        </ProtectedRoute>
+      } />
+      <Route path="/superadmin/approvals" element={
+        <ProtectedRoute allowedRoles={['super-admin']}>
+          <SuperAdminApprovals />
         </ProtectedRoute>
       } />
       <Route path="/superadmin/admitted/patient/:patientId" element={
@@ -1541,6 +1560,11 @@ const AppRoutes = () => {
       <Route path="/dashboard/hr" element={
         <ProtectedRoute allowedRoles={['human-resource', 'hr', 'super-admin']}>
           <HrDashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="/dashboard/hr/discounts" element={
+        <ProtectedRoute allowedRoles={['human-resource', 'hr']}>
+          <HrDiscounts />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/hr/doctor-queue" element={

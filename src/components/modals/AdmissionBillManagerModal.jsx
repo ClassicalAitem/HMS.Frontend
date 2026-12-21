@@ -221,7 +221,13 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
                     <button type="button" className="grid w-full grid-cols-2 gap-3 p-4 text-left hover:bg-base-200/50 md:grid-cols-5 md:items-center" onClick={() => setOpenBillId(expanded ? null : billId)} aria-expanded={expanded}>
                       <span className="text-sm font-medium">{formatNigeriaDateTime(bill.createdAt)}</span><span><span className="block text-xs text-base-content/60">Discount</span>{currency(discount)}</span><span><span className="block text-xs text-base-content/60">Bill total</span>{currency(bill.totalAmount)}</span><span className="font-semibold text-success"><span className="block text-xs text-base-content/60">Paid</span>{currency(bill.paidAmount)}</span><span className={bill.outstandingAmount > 0 ? 'font-semibold text-error' : 'font-semibold text-success'}><span className="block text-xs text-base-content/60">Outstanding</span>{currency(bill.outstandingAmount)}</span>
                     </button>
-                    {discount > 0 && bill.discountReason && <p className="border-t border-base-200 px-4 py-2 text-xs text-base-content/60">Discount reason: {bill.discountReason}</p>}
+                    {discount > 0 && (bill.discountReason || bill.discountApprovedBy || bill.discountApprovedRole) && (
+                      <p className="border-t border-base-200 px-4 py-2 text-xs text-base-content/60">
+                        {bill.discountReason ? `Discount reason: ${bill.discountReason}. ` : ''}
+                        {(bill.discountApprovedBy || bill.discountApprovedRole) &&
+                          `Given by ${[bill.discountApprovedBy, bill.discountApprovedRole && `(${bill.discountApprovedRole})`].filter(Boolean).join(' ')}.`}
+                      </p>
+                    )}
                     {expanded && <div className="overflow-x-auto border-t border-base-200"><table className="table table-sm w-full"><thead><tr><th>Description</th><th>Category</th><th>Qty</th><th className="text-right">Unit price</th><th className="text-right">Total</th></tr></thead><tbody>{(bill.itemDetails || []).map((item, index) => <tr key={`${item.description}-${index}`}><td>{item.description || 'Bill item'}</td><td>{item.category || item.code || '—'}</td><td>{item.quantity || 1}</td><td className="text-right">{currency(item.price ?? item.unitPrice)}</td><td className="text-right">{currency(item.total)}</td></tr>)}</tbody></table></div>}
                   </article>
                 })}

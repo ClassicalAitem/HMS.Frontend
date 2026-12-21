@@ -969,7 +969,9 @@ const PendingUnbilledItemsCard = ({
               <div className="flex items-center gap-2 text-warning-content">
                 <FaTag className="w-4 h-4 text-warning" />
                 <span>
-                  <strong>{pendingDiscount.approvedRole} Pre-Approved Discount:</strong>{' '}
+                  <strong>
+                    Discount from {pendingDiscount.approvedByName ? `${pendingDiscount.approvedByName} (${pendingDiscount.approvedRole})` : pendingDiscount.approvedRole}:
+                  </strong>{' '}
                   {pendingDiscount.discountType === 'percentage'
                     ? `${pendingDiscount.discountValue}% off`
                     : `₦${Number(pendingDiscount.discountValue).toLocaleString()} off`}

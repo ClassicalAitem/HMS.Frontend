@@ -8,6 +8,7 @@ import {
   FaIdBadge,
   FaSignOutAlt,
   FaUserFriends,
+  FaPercent,
 } from "react-icons/fa";
 import { MdLockOutline } from "react-icons/md";
 import { LogoutModal } from "@/components/modals";
@@ -73,6 +74,12 @@ const Sidebar = ({ onCloseSidebar }) => {
       label: "Staff Attendance Logs",
       path: "/dashboard/hr/attendance",
       active: location.pathname === "/dashboard/hr/attendance",
+    },
+    {
+      icon: FaPercent,
+      label: "Discounts",
+      path: "/dashboard/hr/discounts",
+      active: location.pathname === "/dashboard/hr/discounts",
     },
   ];
 

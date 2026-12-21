@@ -27,6 +27,7 @@ import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTime
 import { FaStethoscope, FaCalendarAlt, FaVial } from "react-icons/fa";
 import { MdPregnantWoman } from "react-icons/md";
 
+import { isMaleGender } from '@/utils/gender';
 const AdminPatientDetails = () => {
   const { patientId } = useParams();
   const location = useLocation();
@@ -355,56 +356,59 @@ const AdminPatientDetails = () => {
           )}
         </div>
 
+        {/* Antenatal records are for women only: hidden for male patients and dependants */}
         {/* Antenatal Records */}
-        <div className="bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-base-content flex items-center gap-2">
-              <MdPregnantWoman className="text-primary w-5 h-5" />
-              Antenatal Records ({antenatalRecords.length})
-            </h2>
-          </div>
+        {!isMaleGender(summarySubject?.gender) && (
+          <div className="bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-bold text-base-content flex items-center gap-2">
+                <MdPregnantWoman className="text-primary w-5 h-5" />
+                Antenatal Records ({antenatalRecords.length})
+              </h2>
+            </div>
 
-          {antenatalLoading ? (
-            <div className="py-6 text-center text-sm text-base-content/60">Loading antenatal records...</div>
-          ) : antenatalRecords.length === 0 ? (
-            <div className="py-6 text-center text-sm text-base-content/50">
-              No antenatal records found.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="table table-sm w-full">
-                <thead>
-                  <tr className="text-xs uppercase text-base-content/60">
-                    <th>Date</th>
-                    <th>Gestational Age</th>
-                    <th>EDD</th>
-                    <th>Notes</th>
-                    <th className="text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {antenatalRecords.map((anc) => (
-                    <tr key={anc.id || anc._id} className="hover">
-                      <td className="text-xs">{formatNigeriaDate(anc.createdAt)}</td>
-                      <td className="text-xs">{anc.gestationalAge || "—"}</td>
-                      <td className="text-xs">{anc.edd ? formatNigeriaDate(anc.edd) : "—"}</td>
-                      <td className="text-xs max-w-xs truncate">{anc.notes || anc.remarks || "—"}</td>
-                      <td className="text-right">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedAntenatal(anc)}
-                          className="btn btn-xs btn-ghost text-primary"
-                        >
-                          View Details
-                        </button>
-                      </td>
+            {antenatalLoading ? (
+              <div className="py-6 text-center text-sm text-base-content/60">Loading antenatal records...</div>
+            ) : antenatalRecords.length === 0 ? (
+              <div className="py-6 text-center text-sm text-base-content/50">
+                No antenatal records found.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="table table-sm w-full">
+                  <thead>
+                    <tr className="text-xs uppercase text-base-content/60">
+                      <th>Date</th>
+                      <th>Gestational Age</th>
+                      <th>EDD</th>
+                      <th>Notes</th>
+                      <th className="text-right">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                  </thead>
+                  <tbody>
+                    {antenatalRecords.map((anc) => (
+                      <tr key={anc.id || anc._id} className="hover">
+                        <td className="text-xs">{formatNigeriaDate(anc.createdAt)}</td>
+                        <td className="text-xs">{anc.gestationalAge || "—"}</td>
+                        <td className="text-xs">{anc.edd ? formatNigeriaDate(anc.edd) : "—"}</td>
+                        <td className="text-xs max-w-xs truncate">{anc.notes || anc.remarks || "—"}</td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedAntenatal(anc)}
+                            className="btn btn-xs btn-ghost text-primary"
+                          >
+                            View Details
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Appointments */}
         <div className="bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm">

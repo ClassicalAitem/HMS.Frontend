@@ -275,7 +275,7 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
                 </div>
                 <p className="text-xs text-base-content/70">
                   {activeBilling.discountReason ? `Reason: ${activeBilling.discountReason}. ` : ''}
-                  Approved by {activeBilling.discountApprovedBy || activeBilling.discountApprovedRole || 'the Medical Director / Super Admin'}.
+                  Given by {[activeBilling.discountApprovedBy, activeBilling.discountApprovedRole && `(${activeBilling.discountApprovedRole})`].filter(Boolean).join(' ') || 'an approver'}.
                 </p>
               </div>
             )}
