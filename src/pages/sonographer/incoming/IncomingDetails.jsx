@@ -208,10 +208,12 @@ useEffect(() => {
           const testObj = typeof t === 'object' ? { ...t } : { name: t };
           const billingEnriched = enrichInvestigationTestPayment(inv, testObj, allBillings);
 
-          const hmoStatus = billingEnriched.hmoStatus || testObj.hmoStatus || inv.hmoStatus || null;
-          const isCleared = billingEnriched.isCleared === true || testObj.isCleared === true;
-          const isPaid = billingEnriched.isPaid === true || testObj.isPaid === true || isCleared || String(testObj.paymentStatus || '').toLowerCase() === 'paid';
-          const paymentStatus = isPaid ? 'paid' : (billingEnriched.paymentStatus || testObj.paymentStatus || 'unpaid');
+          // Only the bill line decides (see utils/billLineMatch.js); never the status stamped on
+          // the test or the request, which can belong to another test.
+          const hmoStatus = billingEnriched.hmoStatus || null;
+          const isCleared = billingEnriched.isCleared === true;
+          const isPaid = billingEnriched.isPaid === true || isCleared;
+          const paymentStatus = isPaid ? 'paid' : (billingEnriched.paymentStatus || 'unpaid');
           const isHmoCovered = ['approved', 'partial'].includes(String(hmoStatus || '').toLowerCase());
 
           return {

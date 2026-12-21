@@ -16,6 +16,13 @@ import {
   FiXCircle,
 } from 'react-icons/fi';
 
+import {
+  billLineStatus,
+  findAdmissionItemBillLine,
+  findMedicationBillLine,
+  findProcedureBillLine,
+  findTestBillLine,
+} from '@/utils/billLineMatch';
 export const HmoStatusBadge = ({ status, size = 'sm', className = '' }) => {
   if (!status) return null;
   const norm = String(status).toLowerCase().trim();
@@ -28,6 +35,24 @@ export const HmoStatusBadge = ({ status, size = 'sm', className = '' }) => {
     lg: 'badge-lg text-sm py-2 px-3',
   };
   const sizeClass = sizeClasses[size] || sizeClasses.sm;
+
+  if (norm === 'paid') {
+    return (
+      <span className={`badge badge-success text-white font-semibold gap-1 inline-flex items-center shadow-xs ${sizeClass} ${className}`}>
+        <FiCheckCircle className="w-3 h-3 shrink-0" />
+        <span>Paid</span>
+      </span>
+    );
+  }
+
+  if (norm === 'not_billed') {
+    return (
+      <span className={`badge badge-ghost font-semibold gap-1 inline-flex items-center ${sizeClass} ${className}`}>
+        <FiAlertCircle className="w-3 h-3 shrink-0" />
+        <span>Not billed</span>
+      </span>
+    );
+  }
 
   if (norm === 'approved' || norm === 'hmo_approved') {
     return (
@@ -294,247 +319,13 @@ const ConsultationDetailModal = ({
     (typeof window !== 'undefined' && window.location.pathname.includes('/hmo'))
   );
 
-  const derivedHmoStatus = (() => {
-    if (c.hmoStatus) return String(c.hmoStatus).toLowerCase();
-    if (c.hmoApprovalStatus) return String(c.hmoApprovalStatus).toLowerCase();
-
-    // Check relevant billings items
-    const pIds = new Set(prescriptions.map((p) => String(p.id || p._id)).filter(Boolean));
-    const invIds = new Set(investigations.map((i) => String(i.id || i._id)).filter(Boolean));
-
-    const relevantItems = [];
-    for (const bill of billingsData) {
-      for (const item of bill.itemDetails || []) {
-        const matchesConsult = item.consultationId && String(item.consultationId) === String(consultationId);
-        const matchesPres = item.prescriptionId && pIds.has(String(item.prescriptionId));
-        const matchesInv = item.investigationId && invIds.has(String(item.investigationId));
-        if (matchesConsult || matchesPres || matchesInv) {
-          relevantItems.push(item);
-        }
-      }
-    }
-
-    if (relevantItems.length > 0) {
-      const statuses = relevantItems.map((it) => String(it.hmoStatus || 'pending').toLowerCase());
-      const hasApp = statuses.includes('approved');
-      const hasRej = statuses.includes('rejected');
-      const hasPart = statuses.includes('partial');
-      const hasPend = statuses.includes('pending');
-
-      if (hasPart || (hasApp && hasRej)) return 'partial';
-      if (hasPend && (hasApp || hasRej)) return 'partial';
-      if (hasPend && !hasApp && !hasRej) return 'pending';
-      if (hasApp && !hasRej) return 'approved';
-      if (hasRej && !hasApp) return 'rejected';
-    }
-
-    const ptStatus = String(patientDetails?.status || c.patient?.status || '').toLowerCase();
-    if (ptStatus === 'hmo_approved') return 'approved';
-    if (ptStatus === 'hmo_rejected') return 'rejected';
-    if (ptStatus === 'awaiting_hmo') return 'pending';
-
-    return hasHmoCoverage ? 'pending' : 'none';
-  })();
-
-  const effectiveHmoStatus = derivedHmoStatus;
-
-  const getMedHmoStatus = (med, pres) => {
-    if (!hasHmoCoverage) return null;
-
-    if (med) {
-      // 1. Check direct HMO status on medication object
-      if (med.hmoStatus && String(med.hmoStatus).toLowerCase() !== 'pending') {
-        return med.hmoStatus;
-      }
-      if (med.hmoApprovalStatus && String(med.hmoApprovalStatus).toLowerCase() !== 'pending') {
-        return med.hmoApprovalStatus;
-      }
-
-      // 2. Look for matching medication line in billings
-      const pId = String(pres?.id || pres?._id || '');
-      const medName = String(med.drugName || med.name || '').trim().toLowerCase();
-
-      const resolveBillItemStatus = (item, bill) => {
-        if (!item) return null;
-        const st = String(item.hmoStatus || item.hmoApprovalStatus || '').toLowerCase();
-        if (st && st !== 'pending') return st;
-        if (item.isClaimed || item.paymentStatus === 'paid' || item.isCleared || bill?.isCleared) return 'approved';
-        return st || null;
-      };
-
-      let matchedBillItem = null;
-      let matchedBill = null;
-      for (const bill of billingsData) {
-        for (const item of bill.itemDetails || []) {
-          const itemDesc = String(item.description || '').trim().toLowerCase();
-          const nameMatch = medName && (itemDesc.includes(medName) || medName.includes(itemDesc));
-          const idMatch =
-            (item.inventoryId && med.inventoryId && String(item.inventoryId) === String(med.inventoryId)) ||
-            (item.medicationId && med.id && String(item.medicationId) === String(med.id));
-
-          const itemPId = item.prescriptionId ? String(item.prescriptionId) : null;
-          if (itemPId && pId && itemPId === pId && (nameMatch || idMatch)) {
-            const st = resolveBillItemStatus(item, bill);
-            if (!matchedBillItem || (st && st !== 'pending')) {
-              matchedBillItem = item;
-              matchedBill = bill;
-              if (st && st !== 'pending') break;
-            }
-          }
-          if (!matchedBillItem && (nameMatch || idMatch)) {
-            matchedBillItem = item;
-            matchedBill = bill;
-          }
-        }
-        const curSt = resolveBillItemStatus(matchedBillItem, matchedBill);
-        if (matchedBillItem && matchedBillItem.prescriptionId && String(matchedBillItem.prescriptionId) === pId && curSt && curSt !== 'pending') {
-          break;
-        }
-      }
-
-      if (matchedBillItem) {
-        const status = resolveBillItemStatus(matchedBillItem, matchedBill);
-        if (status) return status;
-      }
-
-      // 3. Fallback to direct 'pending' if specified on the med
-      if (med.hmoStatus) return med.hmoStatus;
-
-      // 4. Fallback to prescription-level HMO status
-      if (pres?.hmoStatus) return pres.hmoStatus;
-      if (pres?.hmoApprovalStatus) return pres.hmoApprovalStatus;
-
-      // 5. Fallback to overall effective HMO status
-      return effectiveHmoStatus || 'pending';
-    }
-
-    // Header level inquiry (when med is null)
-    if (pres?.hmoStatus) return pres.hmoStatus;
-    if (pres?.hmoApprovalStatus) return pres.hmoApprovalStatus;
-    return effectiveHmoStatus || 'pending';
-  };
-
-  const getTestHmoStatus = (test, inv) => {
-    if (!hasHmoCoverage) return null;
-
-    if (test) {
-      if (typeof test === 'object') {
-        if (test.hmoStatus && String(test.hmoStatus).toLowerCase() !== 'pending') return test.hmoStatus;
-        if (test.hmoApprovalStatus && String(test.hmoApprovalStatus).toLowerCase() !== 'pending') return test.hmoApprovalStatus;
-      }
-
-      const invId = String(inv?.id || inv?._id || '');
-      const tName = typeof test === 'string' ? test : (test?.name || test?.testName || '');
-      const normTName = tName.trim().toLowerCase();
-
-      const resolveTestBillItemStatus = (item, bill) => {
-        if (!item) return null;
-        const st = String(item.hmoStatus || item.hmoApprovalStatus || '').toLowerCase();
-        if (st && st !== 'pending') return st;
-        if (item.isClaimed || item.paymentStatus === 'paid' || item.isCleared || bill?.isCleared) return 'approved';
-        return st || null;
-      };
-
-      let matchedBillItem = null;
-      let matchedBill = null;
-      for (const bill of billingsData) {
-        for (const item of bill.itemDetails || []) {
-          const itemDesc = String(item.description || '').trim().toLowerCase();
-          const nameMatch = normTName && (itemDesc.includes(normTName) || normTName.includes(itemDesc));
-          const idMatch = (item.testId && test?.id && String(item.testId) === String(test.id));
-
-          const itemInvId = item.investigationId ? String(item.investigationId) : null;
-          if (itemInvId && invId && itemInvId === invId && (nameMatch || idMatch)) {
-            const st = resolveTestBillItemStatus(item, bill);
-            if (!matchedBillItem || (st && st !== 'pending')) {
-              matchedBillItem = item;
-              matchedBill = bill;
-              if (st && st !== 'pending') break;
-            }
-          }
-          if (!matchedBillItem && (nameMatch || idMatch)) {
-            matchedBillItem = item;
-            matchedBill = bill;
-          }
-        }
-        const curSt = resolveTestBillItemStatus(matchedBillItem, matchedBill);
-        if (matchedBillItem && matchedBillItem.investigationId && String(matchedBillItem.investigationId) === invId && curSt && curSt !== 'pending') {
-          break;
-        }
-      }
-
-      if (matchedBillItem) {
-        const status = resolveTestBillItemStatus(matchedBillItem, matchedBill);
-        if (status) return status;
-      }
-
-      if (typeof test === 'object' && test?.hmoStatus) return test.hmoStatus;
-      if (inv?.hmoStatus) return inv.hmoStatus;
-      if (inv?.hmoApprovalStatus) return inv.hmoApprovalStatus;
-
-      return effectiveHmoStatus || 'pending';
-    }
-
-    if (inv?.hmoStatus) return inv.hmoStatus;
-    if (inv?.hmoApprovalStatus) return inv.hmoApprovalStatus;
-    return effectiveHmoStatus || 'pending';
-  };
-
-  const getProcedureHmoStatus = (proc) => {
-    if (!hasHmoCoverage) return null;
-    if (proc?.hmoStatus) return proc.hmoStatus;
-
-    const procName = String(proc?.procedureName || proc?.procedure || proc?.title || (typeof proc === 'string' ? proc : '')).trim().toLowerCase();
-    const pId = String(proc?.id || proc?._id || proc?.appointmentId || '');
-
-    for (const bill of billingsData) {
-      for (const item of bill.itemDetails || []) {
-        const itemDesc = String(item.description || '').trim().toLowerCase();
-        const matchProcId = pId && item.appointmentId && String(item.appointmentId) === pId;
-        const matchName = procName && (itemDesc.includes(procName) || procName.includes(itemDesc));
-        if (matchProcId || matchName) {
-          if (item.hmoStatus) return item.hmoStatus;
-        }
-      }
-    }
-
-    return effectiveHmoStatus || 'pending';
-  };
-
-  const getAdmissionHmoStatus = (adm) => {
-    if (!hasHmoCoverage) return null;
-    if (adm?.hmoStatus) return adm.hmoStatus;
-
-    const admId = String(adm?.id || adm?._id || '');
-    for (const bill of billingsData) {
-      for (const item of bill.itemDetails || []) {
-        if (item.admissionId && String(item.admissionId) === admId) {
-          if (item.hmoStatus) return item.hmoStatus;
-        }
-      }
-    }
-
-    return effectiveHmoStatus || 'pending';
-  };
-
-  const getAdmissionItemHmoStatus = (item, adm) => {
-    if (!hasHmoCoverage) return null;
-    if (item?.hmoStatus) return item.hmoStatus;
-
-    const admId = String(adm?.id || adm?._id || '');
-    const itemName = item?.name || '';
-    for (const bill of billingsData) {
-      for (const bItem of bill.itemDetails || []) {
-        const matchAdm = bItem.admissionId && String(bItem.admissionId) === admId;
-        const matchName = bItem.description && itemName && String(bItem.description).toLowerCase().includes(String(itemName).toLowerCase());
-        if (matchAdm || matchName) {
-          if (bItem.hmoStatus) return bItem.hmoStatus;
-        }
-      }
-    }
-
-    return effectiveHmoStatus || 'pending';
-  };
+  // Each item's badge comes only from its own bill line (see utils/billLineMatch.js).
+  // No bill line -> "Not billed". Never the patient's or the prescription's overall status.
+  const getMedHmoStatus = (med, pres) => billLineStatus(findMedicationBillLine(pres, med, billingsData));
+  const getTestHmoStatus = (test, inv) => billLineStatus(findTestBillLine(inv, test, billingsData));
+  const getProcedureHmoStatus = (proc) => billLineStatus(findProcedureBillLine(proc, billingsData));
+  const getAdmissionItemHmoStatus = (item, adm) =>
+    billLineStatus(findAdmissionItemBillLine(adm, item?.name, billingsData));
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
@@ -953,13 +744,7 @@ const ConsultationDetailModal = ({
                                     )}
                                   </div>
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    {hasHmoCoverage ? (
-                                      <HmoStatusBadge status={getMedHmoStatus(med, pres)} size="xs" />
-                                    ) : (
-                                      <span className={`badge ${med.isPaid || med.paymentStatus === 'paid' ? 'badge-success text-white' : 'badge-warning text-warning-content'} badge-xs capitalize font-medium`}>
-                                        {med.isPaid || med.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
-                                      </span>
-                                    )}
+                                    <HmoStatusBadge status={getMedHmoStatus(med, pres)} size="xs" />
                                     {isMedDispensed && (
                                       <span className="badge badge-success badge-outline badge-xs capitalize font-medium">
                                         Dispensed
@@ -1079,13 +864,7 @@ const ConsultationDetailModal = ({
                                 )}
                               </div>
                               <div className="flex items-center gap-2 flex-wrap">
-                                {hasHmoCoverage ? (
-                                  <HmoStatusBadge status={getTestHmoStatus(t, inv)} size="xs" />
-                                ) : (
-                                  <span className={`badge ${t.isPaid || t.paymentStatus === 'paid' ? 'badge-success text-white' : 'badge-warning text-warning-content'} badge-xs capitalize font-medium`}>
-                                    {t.isPaid || t.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
-                                  </span>
-                                )}
+                                <HmoStatusBadge status={getTestHmoStatus(t, inv)} size="xs" />
                                 {t.sampleType && (
                                   <span className="text-xs text-base-content/60">{t.sampleType}</span>
                                 )}
@@ -1170,9 +949,7 @@ const ConsultationDetailModal = ({
                                 </span>
                               )}
                             </div>
-                            {hasHmoCoverage && (
-                              <HmoStatusBadge status={getProcedureHmoStatus(proc)} size="xs" />
-                            )}
+                            <HmoStatusBadge status={getProcedureHmoStatus(proc)} size="xs" />
                           </div>
                         </div>
                       );
@@ -1193,9 +970,6 @@ const ConsultationDetailModal = ({
                             </span>
                           )}
                         </div>
-                        {hasHmoCoverage && (
-                          <HmoStatusBadge status={getProcedureHmoStatus(s)} size="xs" />
-                        )}
                       </div>
                     ))}
                   </div>
@@ -1274,9 +1048,7 @@ const ConsultationDetailModal = ({
                                       <span className="text-base-content/60">
                                         Care-plan duration: {Math.max(1, Number(item.coverageDays ?? adm.initialCoverageDays) || 1)} day(s)
                                       </span>
-                                      {hasHmoCoverage && (
-                                        <HmoStatusBadge status={effectiveHmoStatus} size="xs" />
-                                      )}
+                                      <HmoStatusBadge status={getAdmissionItemHmoStatus(item, adm)} size="xs" />
                                     </div>
                                     {!hasHmoCoverage && item.amount != null && (
                                       <span className="font-mono text-base-content/80">

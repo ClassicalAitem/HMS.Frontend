@@ -1,6 +1,6 @@
-const normalize = (value) => String(value || '').trim().toLowerCase();
+import { findTestBillLine } from './billLineMatch';
 
-const getInvestigationId = (investigation) => investigation?.id || investigation?._id;
+const normalize = (value) => String(value || '').trim().toLowerCase();
 
 const matchesSubject = (billing, investigation) => {
   const billingPatientId = billing.patientId || billing.patient?.id || billing.patient?._id;
@@ -19,57 +19,19 @@ const matchesSubject = (billing, investigation) => {
   return String(billingPatientId) === String(investigationPatientId) && !billingDependantId;
 };
 
+// Uses the same rules as the cashier (utils/billLineMatch.js): the line must be linked to this
+// request and name this test. A service charge alone is not enough, because the same test
+// (e.g. FBC) billed at an earlier visit carries the same service charge.
 const findBillingMatch = (investigation, test, billings) => {
-  const investigationId = getInvestigationId(investigation);
-  const testName = normalize(typeof test === 'object' ? test.name || test.code : test);
-
-  if (!Array.isArray(billings)) return null;
-
-  const investigationBillId = investigation.billId;
-  const matchingBillings = billings
-    .filter((billing) => (
-      !investigationBillId || String(billing.id || billing._id) === String(investigationBillId)
-    ))
+  if (!investigation || !Array.isArray(billings)) return null;
+  const subjectBillings = billings
     .filter((billing) => matchesSubject(billing, investigation))
     .sort((first, second) => (
       new Date(second.updatedAt || second.createdAt || 0).getTime() -
       new Date(first.updatedAt || first.createdAt || 0).getTime()
     ));
-
-  for (const billing of matchingBillings) {
-    const items = billing.itemDetails || [];
-
-    // 1. Match by linked investigation ID AND test name/description
-    let item = items.find((billingItem) => {
-      if (billingItem.serviceChargeId && test?.serviceChargeId) {
-        return String(billingItem.serviceChargeId) === String(test.serviceChargeId);
-      }
-      const linkedId = billingItem.investigationId || billingItem.investigationRequestId;
-      if (!linkedId || String(linkedId) !== String(investigationId)) return false;
-      return normalize(billingItem.description) === testName;
-    });
-
-    // 2. Match by linked investigation ID alone (if single test or description slightly differs)
-    // if (!item && investigationId) {
-    //   item = items.find((billingItem) => {
-    //     const linkedId = billingItem.investigationId || billingItem.investigationRequestId;
-    //     return linkedId && String(linkedId) === String(investigationId);
-    //   });
-    // }
-
-    // 3. Fallback: match by description for matching subject billing
-    if (!item && testName) {
-      item = items.find((billingItem) => {
-        if (!billingItem.description) return false;
-        const desc = normalize(billingItem.description);
-        return desc.includes(testName) || testName.includes(desc);
-      });
-    }
-
-    if (item) return { billing, item };
-  }
-
-  return null;
+  const match = findTestBillLine(investigation, test, subjectBillings);
+  return match ? { billing: match.bill, item: match.line } : null;
 };
 
 const findBillingItem = (investigation, test, billings) => (
@@ -79,10 +41,23 @@ const findBillingItem = (investigation, test, billings) => (
 export const enrichInvestigationTestPayment = (investigation, test, billings = []) => {
   const testObj = test && typeof test === 'object' ? { ...test } : { name: test };
   const match = findBillingMatch(investigation, test, billings);
-  if (!match) return testObj;
+  // Not billed yet: say so explicitly. Do not keep a status stamped on the test itself,
+  // or an unbilled test can look approved and unlock "Add Lab Result".
+  if (!match) {
+    return {
+      ...testObj,
+      isBilled: false,
+      isPaid: false,
+      isCleared: false,
+      paymentStatus: 'unbilled',
+      hmoStatus: null,
+      isHmoCovered: false,
+      coverageType: 'unknown',
+    };
+  }
 
   const { billing, item } = match;
-  const hmoStatus = normalize(item.hmoStatus) ? item.hmoStatus : testObj.hmoStatus || null;
+  const hmoStatus = normalize(item.hmoStatus) ? item.hmoStatus : null;
   const isCleared = item.isCleared === true || billing.isCleared === true;
   const paymentStatus = item.paymentStatus || (isCleared ? 'paid' : 'unpaid');
   const isPaid = normalize(paymentStatus) === 'paid' || isCleared;
@@ -90,6 +65,7 @@ export const enrichInvestigationTestPayment = (investigation, test, billings = [
 
   return {
     ...testObj,
+    isBilled: true,
     isPaid,
     isCleared,
     paymentStatus,

@@ -61,6 +61,9 @@ const hasPaymentReadyTest = (request) => (
 
 const TestPaymentBadge = ({ test }) => {
   const testInfo = test && typeof test === 'object' ? test : {};
+  if (testInfo.isBilled === false) {
+    return <span className="badge badge-ghost badge-sm whitespace-nowrap">Not billed</span>;
+  }
   const hmoStatus = String(testInfo.hmoStatus || '').toLowerCase();
   if (hmoStatus) {
     const hmoBadgeClass = hmoStatus === 'approved'
