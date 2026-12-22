@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FaTimes, FaCheckCircle, FaSyncAlt } from 'react-icons/fa';
-import { calculatePrescriptionLine, isSingleUnitDispense } from '@/utils/prescriptionsCalculator';
+import { calculatePrescriptionLine, isSingleUnitDispense, hasOldIuQuantity, getSavedQuantity } from '@/utils/prescriptionsCalculator';
+import { formatStock } from '@/utils/stockLabel';
 
 const VerifyPrescriptionModal = ({
   isOpen,
@@ -48,7 +49,7 @@ const VerifyPrescriptionModal = ({
     const packSize = Number(inv.packSize) || 1;
     const isSingle = isSingleUnitDispense(med.medicationType, inv);
     return {
-      billedQuantity: isSingle ? 1 : Number(med.billedQuantity || med.prescribedQuantity || 1),
+      billedQuantity: isSingle ? 1 : getSavedQuantity(med, inv),
       unitPrice: isSingle
         ? Number(inv.sellingPrice || 0)
         : packSize > 0
@@ -68,7 +69,8 @@ const VerifyPrescriptionModal = ({
         const hasSavedQty = Number(m.billedQuantity) > 0;
         const isInfusion = String(m.medicationType || '').toLowerCase() === 'infusion';
         const savedQtyMatchesCalc = hasSavedQty && Number(m.billedQuantity) === Number(calc.billedQuantity);
-        const hasStaleInfusionValues = isInfusion && hasSavedQty && !savedQtyMatchesCalc;
+        const hasStaleInfusionValues =
+          (isInfusion && hasSavedQty && !savedQtyMatchesCalc) || hasOldIuQuantity(m, inv, { billedQuantity: calc.billedQuantity });
         const hasSavedPrice = m.unitPrice !== undefined && m.unitPrice !== null && Number(m.unitPrice) >= 0 && prescription.pharmacistId;
         const qty = hasSavedQty && !hasStaleInfusionValues ? Number(m.billedQuantity) : calc.billedQuantity;
         const unitPrice = hasSavedPrice && !hasStaleInfusionValues ? Number(m.unitPrice) : calc.unitPrice;
@@ -88,6 +90,7 @@ const VerifyPrescriptionModal = ({
           unitPrice,
           _billingUnit: calc.billingUnit,
           _invStock: inv ? Number(inv.stock || 0) : 0,
+          _invStockLabel: inv ? formatStock(inv) : '',
           _invName: inv?.name || '',
           _form: inv?.form || m.form || m.dosageForm || m.medicationType || '',
         };
@@ -112,6 +115,7 @@ const VerifyPrescriptionModal = ({
       _billingUnit: calc.billingUnit,
       availability: inv && Number(inv.stock || 0) > 0 ? 'available' : 'unavailable',
       _invStock: inv ? Number(inv.stock || 0) : 0,
+      _invStockLabel: inv ? formatStock(inv) : '',
       _invName: inv?.name || '',
       _form: inv?.form || r.form || r.dosageForm || r.medicationType || '',
     });
@@ -185,7 +189,7 @@ const VerifyPrescriptionModal = ({
                       )}
                     </div>
                     <div className="text-xs text-base-content/60">
-                      {r._invName ? `Inventory: ${r._invName} (Stock: ${r._invStock})` : 'Not matched in hospital inventory'}
+                      {r._invName ? `Inventory: ${r._invName} (Stock: ${r._invStockLabel})` : 'Not matched in hospital inventory'}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

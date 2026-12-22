@@ -10,6 +10,7 @@ import {
   hasConcentrationData,
   buildDurationString,
 } from '@/utils/prescriptionsCalculator';
+import { formatStock } from '@/utils/stockLabel';
 
 const ORAL_FREQUENCIES = ['STAT', 'dly', 'b.d', 'tds', 'qds', 'mane', 'nocte', 'prn', 'alt die'];
 const INJECTION_FREQUENCIES = ['STAT', 'dly', 'hly', '4hly', '6hly', '8hly', '12hly', '24hly', 'mane', 'nocte', 'prn'];
@@ -393,10 +394,8 @@ const PrescribeDrugsModal = ({ isOpen, onClose, onQueue, initialMedications }) =
                             <p className="mt-1 text-xs">
                               Stock:{' '}
                               <span className={selectedDrug.stock > 0 ? 'font-semibold text-success' : 'font-semibold text-warning'}>
-                                {selectedDrug.stock}
-                              </span>{' '}
-                              {selectedDrug.unit || unitOptions[0]?.value}
-                              {selectedDrug.packSize > 1 && (['ml', 'ampoule'].includes(selectedDrug.unit) || String(selectedDrug.form || '').toLowerCase().includes('injection') ? ` (${selectedDrug.packSize}ml per bottle)` : ` (packs of ${selectedDrug.packSize})`)}
+                                {formatStock(selectedDrug)}
+                              </span>
                             </p>
                           )}
                         </div>

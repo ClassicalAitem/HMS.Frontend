@@ -274,6 +274,22 @@ function getBaseMgWeight(amount, unit) {
   return null;
 }
 
+// International units held by one vial, or null when the strength does not say.
+//   "5,000 IU/mL" -> 5,000 for every ml in the vial (the pack size is its ml; 1 when not set)
+//   "1 million IU" -> the whole vial
+export function getIuPerContainer(inventory) {
+  const match = String(inventory?.strength || '')
+    .trim()
+    .match(/^([\d,]+(?:\.\d+)?)\s*(million\b)?\s*(?:iu|units?)\b\s*(\/\s*([\d.]+)?\s*ml)?(?![\s]*\/)/i);
+  if (!match) return null;
+  const iu = Number(match[1].replace(/,/g, '')) * (match[2] ? 1000000 : 1);
+  if (!(iu > 0)) return null;
+  if (!match[3]) return iu;
+  const perMl = Number(match[4]) || 1;
+  const packSize = Number(inventory?.packSize) || 1;
+  return (iu / perMl) * (packSize > 1 ? packSize : perMl);
+}
+
 export function getInjectionCapacity(inventory) {
   if (!inventory) return 1;
   const conc = getConcentration(inventory);
@@ -288,6 +304,9 @@ export function getInjectionCapacity(inventory) {
   if (concPer > 0) {
     return concPer;
   }
+  // A vial whose strength is only its volume, e.g. "2.5ml"
+  const volume = String(inventory.strength || '').trim().match(/^([\d.]+)\s*ml$/i);
+  if (String(inventory.unit).toLowerCase() === 'iu' && volume && Number(volume[1]) > 0) return Number(volume[1]);
   return rawPackSize > 0 ? rawPackSize : 1;
 }
 
@@ -297,6 +316,17 @@ export function getInjectionCapacity(inventory) {
 function convertToInventoryUnit(amount, dosageUnit, inventory) {
   if (!inventory || !inventory.unit) return null;
   const invUnit = inventory.unit;
+
+  if (dosageUnit === 'iu') {
+    // Never "1 IU = 1 vial": without a strength the pharmacist has to decide
+    const iuPerContainer = getIuPerContainer(inventory);
+    if (!iuPerContainer) return null;
+    const containers = amount / iuPerContainer;
+    return invUnit === 'ml' || invUnit === 'iu' ? containers * getInjectionCapacity(inventory) : containers;
+  }
+  // IU items are measured in ml, like every other vial
+  if (invUnit === 'iu' && dosageUnit === 'ml') return amount;
+  if (invUnit === 'iu' && dosageUnit === 'ampoule') return amount * getInjectionCapacity(inventory);
   if (dosageUnit === invUnit) return amount;
 
   // Cross conversion for injections (ampoule vs ml)
@@ -513,19 +543,21 @@ export function calculatePrescriptionLine({
     // If invUnit is 'ampoule', totalInInventoryUnit is already in ampoules!
     // If invUnit is 'ml', totalInInventoryUnit is in ml, so divide by containerCapacity.
     const divisor = invUnit === 'ampoule' ? 1 : (containerCapacity > 0 ? containerCapacity : 1);
-    const containers = totalInInventoryUnit > 0 ? Math.ceil(totalInInventoryUnit / divisor) : 0;
+    const containers = totalInInventoryUnit > 0 ? Math.ceil(totalInInventoryUnit / divisor - 1e-6) : 0;
     const lineTotal = containers * sellingPrice;
-    const displayUnit = invUnit === "ampoule" ? "ampoule" : "bottle";
+    const displayUnit = invUnit === "ampoule" ? "ampoule" : rawUnit === "iu" ? "vial" : "bottle";
+    const isIuDose = dosageUnit === "iu";
 
     return {
-      prescribedQuantity: totalInInventoryUnit,
+      prescribedQuantity: isIuDose ? totalDosageUnits : totalInInventoryUnit,
       billedQuantity: containers,
       bottlesNeeded: containers,
       displayUnit,
-      unit: invUnit,
+      unit: isIuDose ? "iu" : rawUnit === "iu" ? "ml" : invUnit,
       unitPrice: sellingPrice,
       lineTotal,
-      stockDeductionQty: invUnit === "ampoule" ? containers : (rawUnit === "ml" && containerCapacity > 1 ? containers * containerCapacity : containers),
+      // A vial leaves stock as its pack size: 10 for a 10ml vial, 1 when vials are counted one by one
+      stockDeductionQty: ["ml", "iu"].includes(rawUnit) ? containers * packSize : containers,
       convertible: true,
       isSingleUnit: false,
       isExemptInjection: false,
@@ -544,6 +576,22 @@ export function calculatePrescriptionLine({
     convertible: true,
     isSingleUnit: false,
   };
+}
+
+/** A quantity saved when every IU was still counted as a vial, e.g. 45,000 vials of heparin. */
+export function hasOldIuQuantity(med, inventory, line) {
+  const saved = Number(med?.billedQuantity) || 0;
+  if (!line || inventory?.unit !== 'iu' || med?.dosageUnit !== 'iu') return false;
+  const totalIu = Number(med.dosageAmount || 0) * getDoseCount(med.frequency, med.duration);
+  const old = Math.ceil(totalIu / (Number(inventory.packSize) || 1));
+  const correct = line.convertible === false ? 1 : Number(line.billedQuantity);
+  return saved === old && saved !== correct;
+}
+
+/** What to charge when the dose cannot be converted. An IU total is never a number of vials. */
+export function getSavedQuantity(med, inventory) {
+  if (med?.dosageUnit !== 'iu') return Number(med?.billedQuantity || med?.prescribedQuantity || 1);
+  return hasOldIuQuantity(med, inventory, { convertible: false }) ? 1 : Number(med.billedQuantity) || 1;
 }
 
 /**

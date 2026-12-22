@@ -1,13 +1,6 @@
 import React, { useState } from 'react';
 import toast from 'react-hot-toast';
-
-const UNIT_LABELS = {
-  tablet: 'Tablet',
-  ml: 'ml',
-  iu: 'IU',
-  ampoule: 'Ampoule',
-  tube: 'Tube',
-};
+import { formatStock, getRestockUnit, getStockNoun, pluralNoun } from '@/utils/stockLabel';
 
 export const ALL_FORMS = [
   'Caplet', 'Capsule', 'Chewable tablet', 'Cream', 'Delayed-release tablet',
@@ -145,7 +138,7 @@ export function InventoryFormModal({ item, title, onClose, onSubmit }) {
           <div className="flex gap-2">
             <input className="input input-bordered flex-1" placeholder="Strength (e.g. 50mg/2ml)" value={form.strength} onChange={(e) => setForm({ ...form, strength: e.target.value })} />
             <select className="select select-bordered flex-1" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}>
-                <option value="tablet">Tablet (counted individually)</option>
+                <option value="tablet">Counted one by one (tablet, capsule, bottle, piece)</option>
                 <option value="tube">Tube (counted individually)</option>
                 <option value="ml">Liquid — ml (syrup, injection, vial)</option>
                 <option value="iu">IU (insulin/injection)</option>
@@ -157,9 +150,9 @@ export function InventoryFormModal({ item, title, onClose, onSubmit }) {
             <div className="flex-1">
               <label className="text-xs text-base-content/60 block mb-1">
                 {form.unit === 'ampoule' || form.form === 'Injection'
-                  ? 'Container volume (ml per bottle/ampoule)'
+                  ? `Container volume (ml per bottle/ampoule)${form.unit === 'iu' ? ' — the price of an IU dose depends on it' : ''}`
                   : form.unit === 'tablet'
-                  ? 'Pack size — tablets per pack (usually 1)'
+                  ? `Pack size — ${pluralNoun(getStockNoun(form))} per pack (usually 1)`
                   : form.unit === 'tube'
                   ? 'Pack size — tubes per pack (usually 1)'
                   : 'Bottle volume (ml per bottle/vial)'}
@@ -189,13 +182,13 @@ export function InventoryFormModal({ item, title, onClose, onSubmit }) {
 
           {isEdit ? (
             <div className="text-xs text-base-content/60 bg-base-200/50 rounded px-3 py-2">
-              Current stock: <span className="font-medium">{item.stock ?? 0} {UNIT_LABELS[form.unit] || 'tablet'}</span>
+              Current stock: <span className="font-medium">{formatStock({ ...item, form: form.form, strength: form.strength, unit: form.unit, packSize: form.packSize })}</span>
               {' '}— to change stock, use <span className="font-medium">Restock</span> instead.
             </div>
           ) : (
             <div>
               <label className="text-xs text-base-content/60 block mb-1">
-                {form.unit === 'tablet' ? 'Number of tablets' : form.unit === 'tube' ? 'Number of tubes' : form.unit === 'ampoule' ? 'Number of ampoules' : `Number of ${form.unit === 'ml' ? 'bottles/vials' : 'packs'}`}
+                Number of {getRestockUnit(form)}
               </label>
               <input className="input input-bordered w-full" placeholder="e.g. 10" value={form.packs} onChange={(e) => setForm({ ...form, packs: e.target.value })} />
             </div>
@@ -213,7 +206,7 @@ export function InventoryFormModal({ item, title, onClose, onSubmit }) {
           </div>
 
           <div className="flex gap-2">
-            <input className="input input-bordered flex-1" placeholder="Reorder Level" value={form.reorderLevel} onChange={(e) => setForm({ ...form, reorderLevel: e.target.value })} />
+            <input className="input input-bordered flex-1" placeholder={`Reorder level (in ${pluralNoun(getStockNoun(form))})`} value={form.reorderLevel} onChange={(e) => setForm({ ...form, reorderLevel: e.target.value })} />
             <input className="input input-bordered flex-1" placeholder="Supplier" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} />
           </div>
 

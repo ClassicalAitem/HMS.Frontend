@@ -8,6 +8,7 @@ import { io } from 'socket.io-client';
 const SOCKET_URL = config.API_BASE_URL.replace(/\/api(\/v\d+)?\/?$/, '');
 
 let socket = null;
+let registerOnConnect = null;
 
 export const getSocket = () => {
   if (!socket) {
@@ -25,10 +26,10 @@ export const connectSocket = ({ userId, role }) => {
     s.connect();
   }
   // register (re-)fires on every connect, including reconnects after a drop
-  s.off('connect'); // avoid stacking listeners on repeated calls
-  s.on('connect', () => {
-    s.emit('register', { userId, role });
-  });
+  // replace only our own listener: other parts of the app also listen for 'connect'
+  if (registerOnConnect) s.off('connect', registerOnConnect);
+  registerOnConnect = () => s.emit('register', { userId, role });
+  s.on('connect', registerOnConnect);
   // if already connected when this is called, register immediately too
   if (s.connected) {
     s.emit('register', { userId, role });

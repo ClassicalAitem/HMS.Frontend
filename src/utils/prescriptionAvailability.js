@@ -29,3 +29,11 @@ export const getPrescriptionAvailabilityForBillingItem = (item, prescriptions = 
 
   return { availability, pharmacistVerified };
 };
+
+/** The same bill line after its prescription changed: what was worked out before must not win. */
+export const refreshBillingItemAvailability = (item, prescriptions = []) => {
+  if (!prescriptions.some((record) => getId(record) === String(item?.prescriptionId || ''))) return item;
+  const { availability, pharmacistVerified: _old, isPharmacistVerified: _older, ...rest } = item;
+  const fresh = getPrescriptionAvailabilityForBillingItem(rest, prescriptions);
+  return { ...item, ...fresh, availability: fresh.availability ?? availability };
+};

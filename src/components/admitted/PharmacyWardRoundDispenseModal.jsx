@@ -36,12 +36,6 @@ const getDurationDays = (duration) => {
   return Math.max(1, Math.round(amount))
 }
 
-const getDose = (medication) => {
-  const dose = medication.dosageAmount || medication.dosage || medication.dose
-  const parsed = Number.parseFloat(String(dose || ''))
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1
-}
-
 const PharmacyWardRoundDispenseModal = ({ isOpen, onClose, admissionId, prescriptions = [], readOnly = false, onCompleted }) => {
   const [days, setDays] = useState(3)
   const [checked, setChecked] = useState({})
@@ -127,7 +121,6 @@ const PharmacyWardRoundDispenseModal = ({ isOpen, onClose, admissionId, prescrip
       await dispenseMedicationSlot(admissionId, {
         prescriptionId: item.prescriptionId,
         ...(item.medicationId ? { medicationId: item.medicationId } : { medicationIndex: item.medicationIndex }),
-        doseDispensed: getDose(item.medication),
         notes: `Dispensed ${slot}, day ${day}${notes.trim() ? ` - ${notes.trim()}` : ''}`,
         dispensedAt: new Date().toISOString(),
       })

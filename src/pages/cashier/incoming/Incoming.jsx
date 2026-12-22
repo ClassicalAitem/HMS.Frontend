@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { CashierLayout } from "@/layouts/cashier";
 import { useNavigate } from "react-router-dom";
 import { getPatients, getPatientById, updatePatientStatus } from "@/services/api/patientsAPI";
@@ -23,7 +23,8 @@ import { RiRefreshLine, RiHandCoinLine } from "react-icons/ri";
 
 const Incoming = () => {
   const navigate = useNavigate();
-  const { refreshQueueCount } = useNotifications();
+  const { refreshQueueCount, lastUpdate } = useNotifications();
+  const hasLoaded = useRef(false);
 
   const [incomingPatients, setIncomingPatients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -140,9 +141,11 @@ const Incoming = () => {
     }
   }, []);
 
+  // Loads again when any patient is sent on, without covering the page.
   useEffect(() => {
-    fetchIncoming();
-  }, [fetchIncoming]);
+    fetchIncoming(hasLoaded.current);
+    hasLoaded.current = true;
+  }, [fetchIncoming, lastUpdate]);
 
   // Filter & sort
   const filteredPatients = useMemo(() => {

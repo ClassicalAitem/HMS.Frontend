@@ -40,6 +40,7 @@ import ConfirmationModal from '@/components/modals/ConfirmationModal';
 import { ALL_FORMS, InventoryFormModal } from '@/components/modals/InventoryFormModal';
 import MedicationStockAdjustmentModal from './MedicationStockAdjustmentModal';
 import ScheduleMedicationModal from './ScheduleMedicationModal';
+import { formatStock, isLowStock } from '@/utils/stockLabel';
 
 const TIME_SLOTS = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Night', 'Overnight'];
 const SLOT_TIMINGS = { Morning: '08:00', Midday: '12:00', Afternoon: '16:00', Evening: '20:00', Night: '22:00', Overnight: '02:00' };
@@ -162,18 +163,12 @@ const getInventoryFormForMedication = (medication) => {
   return commonForms[form] || '';
 };
 
-const getDose = (medication) => {
-  const dose = medication.dosageAmount || medication.dosage || medication.dose;
-  const parsed = Number.parseFloat(String(dose || ''));
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
-};
-
 const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isDoctor = false }) => {
   const [prescriptions, setPrescriptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
   const [activeSlot, setActiveSlot] = useState(null);
-  const [doseGiven, setDoseGiven] = useState(1);
+  const [manualQuantity, setManualQuantity] = useState('');
   const [notes, setNotes] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [scheduleModalData, setScheduleModalData] = useState({
@@ -634,6 +629,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
           quantity: 1,
           unitPrice,
           stock: inv.stock ?? 0,
+          stockLabel: formatStock(inv),
           form: inv.form || inv.unit || 'units',
         },
       ]);
@@ -787,7 +783,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
       const payload = {
         prescriptionId: slot.prescriptionId,
         ...(slot.medicationId ? { medicationId: slot.medicationId } : { medicationIndex: slot.medicationIndex }),
-        ...(isPharmacy ? { doseDispensed: Number(doseOverride ?? doseGiven) } : { doseGiven: Number(doseOverride ?? doseGiven) }),
+        ...(isPharmacy ? (manualQuantity ? { manualQuantity: Number(manualQuantity) } : {}) : { doseGiven: Number(doseOverride) }),
         ...(!isPharmacy && slot.dispenseSlotId ? { dispenseSlotId: slot.dispenseSlotId } : {}),
         notes: `${isPharmacy ? 'Dispensed' : 'Administered'} ${slot.slotName}, day ${slot.dayIdx + 1}${notes.trim() ? ` - ${notes.trim()}` : ''}`,
         ...(isPharmacy ? { dispensedAt: new Date().toISOString() } : { administeredAt: new Date().toISOString() }),
@@ -811,7 +807,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
               ? {
                   ...dispense,
                   quantityAdministered:
-                    Number(dispense.quantityAdministered || 0) + Number(doseOverride ?? doseGiven),
+                    Number(dispense.quantityAdministered || 0) + Number(doseOverride),
                 }
               : dispense
           )
@@ -825,7 +821,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                 index === slot.medicationIndex
                   ? {
                       ...medication,
-                      dosesGiven: Number(medication.dosesGiven || 0) + Number(doseOverride ?? doseGiven),
+                      dosesGiven: Number(medication.dosesGiven || 0) + 1,
                       lastAdministeredAt: loggedAt,
                     }
                   : medication
@@ -837,11 +833,11 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
       }
 
       setActiveSlot(null);
-      setDoseGiven(1);
+      setManualQuantity('');
       setNotes('');
     } catch (error) {
       console.error('Action error:', error);
-      toast.error(error?.response?.data?.error || `Failed to log ${isPharmacy ? 'dispense' : 'administration'}.`);
+      // The API client has already shown the reason
     } finally {
       setIsSubmitting(false);
     }
@@ -886,7 +882,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
             ...(getId(medication)
               ? { medicationId: getId(medication) }
               : { medicationIndex: index }),
-            doseDispensed: getDose(medication),
+            dosage: medication.dosage || `${medication.dosageAmount || ''} ${medication.dosageUnit || ''}`.trim(),
             drugName: medication.drugName,
             scheduledSlot,
             scheduledTime: scheduledTimes[slotIdx] || SLOT_TIMINGS[scheduledSlot],
@@ -912,16 +908,19 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
         items: pendingMedicationBatch.items,
       });
       const data = result?.data ?? result;
-      if (data?.issuedCount === 0) {
+      if (data?.issuedCount === 0 && data?.skipped?.length) {
+        // The reasons are shown below
+      } else if (data?.issuedCount === 0) {
         toast('Today’s medication doses were already issued.');
       } else {
         toast.success(`${data?.issuedCount ?? pendingMedicationBatch.items.length} medication doses issued for today.`);
       }
+      (data?.skipped || []).forEach((message) => toast.error(message, { duration: 10000 }));
       setPendingMedicationBatch(null);
       await fetchData();
     } catch (error) {
       console.error('Failed to issue daily medication batch:', error);
-      toast.error(error?.response?.data?.error || 'Failed to issue the medication batch.');
+      // The API client has already shown the reason
     } finally {
       setIssuingMedicationBatch(false);
     }
@@ -1128,7 +1127,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                         (total, item) => total + (Number(item.reorderLevel) || 0),
                         0
                       );
-                      const medicationStockUnit = stockCandidates[0]?.unit || 'units';
+                      const isMedicationLow = stockCandidates.length > 0 && isLowStock({ ...stockCandidates[0], stock: totalMedicationStock, reorderLevel: totalReorderLevel });
                       const totalDays = parseDurationDays(med.duration);
                       const startDate = prescription.createdAt || new Date();
 
@@ -1171,7 +1170,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                                 ? 'badge-warning badge-outline'
                                                 : stockCandidates.length === 0 || totalMedicationStock <= 0
                                               ? 'badge-error badge-outline'
-                                              : totalMedicationStock <= totalReorderLevel
+                                              : isMedicationLow
                                                 ? 'badge-warning badge-outline'
                                                 : 'badge-success badge-outline'
                                         }`}
@@ -1186,9 +1185,9 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                               ? 'Select stock record'
                                             : totalMedicationStock <= 0
                                               ? 'Out of stock'
-                                              : totalMedicationStock <= totalReorderLevel
-                                                  ? `Low stock · ${totalMedicationStock} ${medicationStockUnit}`
-                                                  : `In stock · ${totalMedicationStock} ${medicationStockUnit}`}
+                                              : isMedicationLow
+                                                  ? `Low stock · ${formatStock(stockCandidates[0], totalMedicationStock)}`
+                                                  : `In stock · ${formatStock(stockCandidates[0], totalMedicationStock)}`}
                                       </span>
                                       {!loadingMedicationInventory && !medicationInventoryLoadError && (
                                         <button
@@ -1449,10 +1448,14 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                                   dayIdx: dayIdx,
                                                   slotIdx: slotIdx,
                                                   slotName: slotName,
-                                                  defaultDose: getDose(med),
+                                                  dosage: med.dosage,
+                                                  defaultDose: availableDispenseQuantity,
                                                   dispenseSlotId: isPharmacy || !isDispensed ? undefined : getId(dispenseRecord),
                                                 };
-                                                if (isPharmacy) setActiveSlot(slot);
+                                                if (isPharmacy) {
+                                                  setManualQuantity('');
+                                                  setActiveSlot(slot);
+                                                }
                                                 else handleLogAction(null, slot, slot.defaultDose);
                                               }}
                                               className={btnClass}
@@ -1619,7 +1622,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                             ? new Date(administeredAt).toLocaleString()
                                             : 'time unavailable'}
                                           {administration.doseGiven
-                                            ? ` • Dose: ${administration.doseGiven}`
+                                            ? ` • Dose: ${administration.doseGiven}${administration.doseUnit && administration.doseUnit !== 'dose' ? ` ${administration.doseUnit}` : ''}`
                                             : ''}
                                         </li>
                                       );
@@ -2109,7 +2112,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                       </p>
                     </div>
                     <span className="badge badge-primary badge-outline shrink-0">
-                      {item.doseDispensed} units
+                      {item.dosage || '1 dose'}
                     </span>
                   </div>
                 ))}
@@ -2171,20 +2174,24 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
               <div className="form-control w-full">
                 <label className="label pb-1.5">
                   <span className="label-text font-bold text-base-content">
-                    {isPharmacy ? 'Dose Dispensed (Units)' : 'Dose Given (Units)'}
+                    Quantity from stock <span className="text-base-content/50 font-normal">(Optional)</span>
                   </span>
                 </label>
                 <input
                   type="number"
-                  min="1"
-                  step="0.1"
+                  min="0.1"
+                  step="any"
+                  placeholder={`Leave empty for one dose${activeSlot.dosage ? ` of ${activeSlot.dosage}` : ''}`}
                   className={`input input-bordered w-full rounded-xl focus:outline-none focus:ring-2 ${
                     isPharmacy ? 'focus:ring-primary focus:border-primary' : 'focus:ring-success focus:border-success'
                   }`}
-                  value={doseGiven}
-                  onChange={(e) => setDoseGiven(e.target.value)}
-                  required
+                  value={manualQuantity}
+                  onChange={(e) => setManualQuantity(e.target.value)}
                 />
+                <p className="text-xs text-base-content/60 mt-1.5">
+                  The system works out the tablets, ampoules or bottles from the prescription. Only type a number to
+                  change it, e.g. 2 for two tablets, or 1 to issue another bottle.
+                </p>
               </div>
 
               <div className="form-control w-full">
@@ -2368,9 +2375,8 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                 <span>
                                   Stock:{' '}
                                   <strong className={item.stock > 0 ? 'text-success font-bold' : 'text-error font-bold'}>
-                                    {item.stock ?? 0}
-                                  </strong>{' '}
-                                  {item.unit || 'units'}
+                                    {formatStock(item)}
+                                  </strong>
                                 </span>
                                 {item.form && <span>Form: {item.form}</span>}
                               </div>
@@ -2419,7 +2425,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-bold text-base-content truncate">{item.itemName}</p>
                           <p className="text-xs text-base-content/60">
-                            Available stock: {item.stock} {item.form}
+                            Available stock: {item.stockLabel}
                           </p>
                         </div>
 
@@ -2564,7 +2570,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                     </span>
                   </span>
                   <span className="shrink-0 text-sm font-bold">
-                    {Number(item.stock) || 0} {item.unit || 'units'}
+                    {formatStock(item)}
                   </span>
                 </button>
               ))}

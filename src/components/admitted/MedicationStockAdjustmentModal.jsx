@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { FaPlus, FaTimes, FaUndoAlt } from 'react-icons/fa'
+import { formatStock, getContainerSize, getContainerVolume, getStockNoun, pluralNoun } from '@/utils/stockLabel'
 
 const REDUCE_REASONS = [
   'Damaged / Broken',
@@ -23,11 +24,14 @@ const MedicationStockAdjustmentModal = ({
   const [reason, setReason] = useState(REDUCE_REASONS[0])
   const [otherReason, setOtherReason] = useState('')
   const stock = Number(inventoryItem?.stock) || 0
-  const unit = inventoryItem?.unit || 'units'
+  // Liquids are kept in ml but counted in bottles, bags or vials
+  const size = getContainerSize(inventoryItem)
+  const volume = getContainerVolume(inventoryItem)
+  const unit = `${pluralNoun(getStockNoun(inventoryItem))}${volume ? ` of ${volume}` : ''}`
 
   const handleSubmit = (event) => {
     event.preventDefault()
-    const amount = Number(quantity)
+    const amount = Number(quantity) * size
     if (!Number.isFinite(amount) || amount <= 0) return
     if (mode === 'reduce' && amount > stock) return
 
@@ -71,7 +75,7 @@ const MedicationStockAdjustmentModal = ({
         </div>
 
         <div className="rounded-xl bg-base-200/60 p-3 text-sm">
-          Current stock: <strong>{stock} {unit}</strong>
+          Current stock: <strong>{formatStock(inventoryItem)}</strong>
         </div>
 
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-base-200 p-1">
@@ -93,7 +97,7 @@ const MedicationStockAdjustmentModal = ({
 
         <label className="form-control">
           <span className="mb-1 text-sm font-medium">
-            Quantity ({unit}) to {mode === 'restock' ? 'add' : 'remove'}
+            Number of {unit} to {mode === 'restock' ? 'add' : 'remove'}
           </span>
           <input
             className="input input-bordered w-full"

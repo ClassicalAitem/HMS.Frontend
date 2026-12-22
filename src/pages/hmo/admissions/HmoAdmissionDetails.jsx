@@ -41,7 +41,8 @@ import { getLabResults } from '@/services/api/labResultsAPI';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { AppointmentDetailsModal, ConsultationDetailModal } from '@/components/modals';
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
-import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
+import { getPrescriptionAvailabilityForBillingItem, refreshBillingItemAvailability } from '@/utils/prescriptionAvailability';
+import { useLivePrescriptions } from '@/hooks/useLivePrescriptions';
 
 
 // Detect injection-route medications defensively across possible field names,
@@ -150,6 +151,19 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
       setBillingTreatment(false);
     }
   };
+
+  // Only the availability changes, so decisions the HMO officer has started are kept.
+  useLivePrescriptions({ patientId, dependantId: isViewingDependant ? dependantId : null }, async () => {
+    const res = await getPrescriptionByPatientId(patientId).catch(() => null);
+    const list = res?.data?.data ?? res?.data ?? res;
+    if (!Array.isArray(list)) return;
+    const withAvailability = (bills) => bills.map((bill) => ({
+      ...bill,
+      itemDetails: (bill.itemDetails || []).map((item) => refreshBillingItemAvailability(item, list)),
+    }));
+    setRawBillings(withAvailability);
+    setBillings(withAvailability);
+  });
 
   useEffect(() => {
     let mounted = true;

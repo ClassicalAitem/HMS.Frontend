@@ -71,7 +71,7 @@ import { SendToHmoModal } from '@/components/modals';
 import KolakLoader from '@/components/common/KolakLoader';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { DoctorLayout } from '@/components/doctor/doctor';
-import { calculateDispenseQuantity, calculatePrescriptionLine } from '@/utils/prescriptionsCalculator';
+import { calculateDispenseQuantity, calculatePrescriptionLine, getSavedQuantity } from '@/utils/prescriptionsCalculator';
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { getExaminationByConsultationId } from '@/services/api/examinationAPI';
@@ -917,9 +917,7 @@ const getInventoryMatch = (medication) => {
          */
         const billedQuantity =
           line?.billedQuantity ??
-          medication.billedQuantity ??
-          medication.prescribedQuantity ??
-          1;
+          getSavedQuantity(medication, inventory);
 
         const unitPrice =
           line?.unitPrice ??

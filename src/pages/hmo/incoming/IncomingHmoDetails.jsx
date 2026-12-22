@@ -43,6 +43,7 @@ import { AppointmentDetailsModal, ConsultationDetailModal, AntenatalDetailModal 
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
 import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
+import { useLivePrescriptions } from '@/hooks/useLivePrescriptions';
 
 
 import { isMaleGender } from '@/utils/gender';
@@ -187,6 +188,13 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
       console.error('Failed to refresh billings for HMO:', err);
     }
   };
+
+  useLivePrescriptions({ patientId, dependantId: isViewingDependant ? dependantId : null }, async () => {
+    const res = await getPrescriptionByPatientId(patientId).catch(() => null);
+    const list = res?.data?.data ?? res?.data ?? res;
+    if (!Array.isArray(list)) return;
+    setPrescriptionRecords(list);
+  });
 
   useEffect(() => {
     let mounted = true;

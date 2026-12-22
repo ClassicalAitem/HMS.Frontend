@@ -25,6 +25,7 @@ import { formatNigeriaDate, formatNigeriaTime, formatNigeriaDateTime } from '@/u
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
 import KolakLoader from '@/components/common/KolakLoader';
 import { useNotifications } from '@/contexts/NotificationContext';
+import { useLivePrescriptions } from '@/hooks/useLivePrescriptions';
 
 
 import { isMaleGender } from '@/utils/gender';
@@ -275,6 +276,12 @@ const CashierPatientDetails = () => {
     fetchSurgeryDetails();
     return () => { active = false; };
   }, [patientId, isViewingDependant, dependantId]);
+
+  useLivePrescriptions({ patientId, dependantId: isViewingDependant ? dependantId : null }, async () => {
+    const res = await getPrescriptionByPatientId(patientId).catch(() => null);
+    const list = res?.data?.data ?? res?.data ?? res;
+    if (Array.isArray(list)) setSurgeryPrescriptions(filterSubjectRecords(list));
+  });
 
   useEffect(() => {
     let active = true;

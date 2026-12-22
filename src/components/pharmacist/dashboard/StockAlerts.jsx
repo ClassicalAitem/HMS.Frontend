@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import useStockAlerts from '@/hooks/useStockAlerts';
+import { formatReorderLevel, formatStock } from '@/utils/stockLabel';
 
 const STOCK_PAGE = '/dashboard/pharmacist/Inventory&stocks';
 const GROUPS = [
@@ -13,10 +14,10 @@ const detail = (item) => {
   if (item.kinds.includes('expired') && new Date(item.expiryDate).getFullYear() < 2015) {
     return 'The expiry year looks wrong. Correct it';
   }
-  if (item.kinds.includes('expired')) return `Expired. Remove ${item.stock} from the shelf`;
-  if (item.kinds.includes('out')) return `Finished. Reorder level is ${item.reorderLevel}`;
+  if (item.kinds.includes('expired')) return `Expired. Remove ${formatStock(item)} from the shelf`;
+  if (item.kinds.includes('out')) return `Finished. Reorder level is ${formatReorderLevel(item)}`;
   const parts = [];
-  if (item.kinds.includes('low')) parts.push(`${item.stock} left, reorder at ${item.reorderLevel}`);
+  if (item.kinds.includes('low')) parts.push(`${formatStock(item)} left, reorder at ${formatReorderLevel(item)}`);
   if (item.kinds.includes('expiring')) parts.push(item.daysLeft <= 0 ? 'expires today' : `expires in ${item.daysLeft} days`);
   return parts.join(', ');
 };

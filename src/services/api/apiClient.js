@@ -46,6 +46,9 @@ apiClient.get = (url, options = {}) => {
   return request;
 };
 
+// When the server says something changed, do not reuse a request sent before the change.
+export const forgetSharedRequests = () => pendingGets.clear();
+
 // After anything is saved, the next load must be a new request.
 const forgetPendingGets = (requestConfig) => {
   if (String(requestConfig?.method || 'get').toLowerCase() !== 'get') pendingGets.clear();

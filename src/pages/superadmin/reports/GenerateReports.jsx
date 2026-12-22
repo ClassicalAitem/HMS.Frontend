@@ -34,6 +34,7 @@ import { getInvestigations } from '@/services/api/investigationAPI';
 import { isDateInPeriod, exportRowsToCsv } from './reportUtils';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
+import { formatStock, getContainerSize, isLowStock } from '@/utils/stockLabel';
 
 const extractArrayFromPayload = (payload) => {
   if (Array.isArray(payload)) return payload;
@@ -113,7 +114,7 @@ const reportColumnConfig = {
   'Inventory Report': [
     { key: 'name', label: 'Item Name' },
     { key: 'category', label: 'Category' },
-    { key: 'stock', label: 'Current Stock' },
+    { key: 'stockLabel', label: 'Current Stock' },
     { key: 'reorderLevel', label: 'Reorder Level' },
     { key: 'stockStatus', label: 'Stock Status' },
     { key: 'sellingPrice', label: 'Tariff Price' },
@@ -334,13 +335,14 @@ const GenerateReports = () => {
           rows = items.map((item, index) => {
             const stock = Number(item?.stock ?? item?.quantity ?? 0);
             const reorderLevel = Number(item?.reorderLevel ?? 10);
-            const isLow = stock <= reorderLevel;
+            const isLow = isLowStock({ ...item, stock, reorderLevel });
 
             return {
               id: item?._id || item?.id || `${reportType}-${index}`,
               name: item?.name || 'Supply Item',
               category: item?.category || item?.form || 'Medical Consumables',
               stock,
+              stockLabel: formatStock(item, stock),
               reorderLevel,
               stockStatus: isLow ? 'Low Stock' : 'In Stock',
               sellingPrice: item?.sellingPrice ? `₦${Number(item.sellingPrice).toLocaleString()}` : '—',
@@ -524,7 +526,7 @@ const GenerateReports = () => {
     }
 
     // Supplies & Inventory Report
-    const totalUnits = filteredRows.reduce((acc, curr) => acc + (Number(curr.stock) || 0), 0);
+    const totalUnits = filteredRows.reduce((acc, curr) => acc + (Number(curr.stock) || 0) / getContainerSize(curr.raw), 0);
     const lowStockCount = filteredRows.filter((r) => r.stockStatus === 'Low Stock').length;
     return {
       card1Title: 'Inventory Items',

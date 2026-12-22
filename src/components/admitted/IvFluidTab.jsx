@@ -21,6 +21,7 @@ import {
   FaExclamationTriangle,
   FaMoneyBillWave,
 } from 'react-icons/fa'
+import { formatStock, getContainerVolume, getStockNoun, pluralNoun } from '@/utils/stockLabel'
 
 
 const IvFluidTab = ({
@@ -223,6 +224,7 @@ const IvFluidTab = ({
     setOrderForm((prev) => ({
       ...prev,
       fluidName: service.name || prev.fluidName,
+      volumeMl: parseFloat(getContainerVolume(service)) || prev.volumeMl,
       unitPrice,
       amount: unitPrice * currentUnits,
     }))
@@ -330,11 +332,11 @@ const IvFluidTab = ({
     const orderId = order._id || order.id
     setDispensingOrderId(orderId)
     try {
-      await ivFluidApi.dispenseIvFluidOrder(orderId)
-      toast.success('IV fluid marked as dispensed by pharmacy')
+      const result = await ivFluidApi.dispenseIvFluidOrder(orderId)
+      toast.success(result?.message || 'IV fluid dispensed')
       await loadData(selectedDate)
-    } catch (error) {
-      toast.error(error?.response?.data?.message || 'Failed to mark IV fluid as dispensed')
+    } catch {
+      // The API client has already shown the reason
     } finally {
       setDispensingOrderId(null)
     }
@@ -572,7 +574,7 @@ const IvFluidTab = ({
                         <div className="flex items-center gap-1 font-semibold text-base-content">
                           <FaMoneyBillWave className="w-3 h-3 text-success" />
                           <span>Billed: ₦{Number(ord.amount).toLocaleString()}</span>
-                          {ord.units && <span className="text-[11px] text-base-content/60">({ord.units} unit{ord.units > 1 ? 's' : ''})</span>}
+                          {ord.units && <span className="text-[11px] text-base-content/60">({ord.units} {pluralNoun('bag', ord.units)})</span>}
                         </div>
                       )}
                       <span>{formatNigeriaDateTimeShort(ord.orderedAt || ord.createdAt)}</span>
@@ -905,7 +907,7 @@ const IvFluidTab = ({
             </div>
 
             <form onSubmit={handleSaveOrder} className="space-y-4">
-              {/* Laboratory Service Charge Selection */}
+              {/* Pharmacy stock selection */}
               <div className="p-3.5 rounded-xl bg-base-200/50 border border-base-300 space-y-2">
                 <label className="block text-xs font-bold text-base-content flex items-center justify-between">
                   <span>Pick from Pharmacy Inventory *</span>
@@ -948,7 +950,7 @@ const IvFluidTab = ({
                               {srv.name} {srv.strength ? `(${srv.strength})` : ''}
                             </div>
                             <div className="text-[10px] text-base-content/50 uppercase">
-                              {srv.form || 'General'} · Stock: {srv.stock ?? 0} {srv.unit || ''}
+                              {srv.form || 'General'} · <span className="normal-case">{Number(srv.stock) > 0 ? `${formatStock(srv)} in stock` : 'Out of stock'}</span>
                             </div>
                           </div>
                           <div className="font-bold text-xs whitespace-nowrap">
@@ -969,7 +971,7 @@ const IvFluidTab = ({
                       </span>
                     </div>
                     <div className="font-bold text-primary">
-                      ₦{Number(selectedService.sellingPrice || 0).toLocaleString()} / unit
+                      ₦{Number(selectedService.sellingPrice || 0).toLocaleString()} per {getStockNoun(selectedService)}
                     </div>
                   </div>
                 )}
@@ -996,7 +998,7 @@ const IvFluidTab = ({
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-base-content/70 mb-1">
-                    Units / Bottles *
+                    Number of {pluralNoun(selectedService ? getStockNoun(selectedService) : 'bag')} *
                   </label>
                   <input
                     type="number"
@@ -1055,7 +1057,7 @@ const IvFluidTab = ({
               {/* Total Billed Display */}
               <div className="p-3 rounded-xl bg-base-200/60 border border-base-300 flex items-center justify-between text-xs">
                 <div>
-                  <span className="font-semibold text-base-content/80">Total Billed to Laboratory:</span>
+                  <span className="font-semibold text-base-content/80">Total billed under Pharmacy:</span>
                   <p className="text-[11px] text-base-content/50">Sent to HMO or Cashier for payment/approval</p>
                 </div>
                 <div className="text-base font-black text-primary">
@@ -1288,7 +1290,7 @@ const IvFluidTab = ({
                           setConsumableSearch('')
                         }}
                       >
-                        <span className="font-medium text-base-content">{item.itemName || item.name}</span>
+                        <span className="font-medium text-base-content">{item.itemName || item.name} <span className="text-xs font-normal text-base-content/60">({formatStock(item)} in stock)</span></span>
                         <FaPlus className="w-3 h-3 text-primary" />
                       </div>
                     ))}

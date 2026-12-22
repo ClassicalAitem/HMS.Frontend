@@ -23,6 +23,7 @@ import {
   parseDurationParts,
 } from '@/utils/prescriptionsCalculator';
 import { DURATION } from '@/constants/patientStatus';
+import { formatStock } from '@/utils/stockLabel';
 
 const ORAL_FREQUENCIES = ['STAT', 'dly', 'b.d', 'tds', 'qds', 'mane', 'nocte', 'prn', 'alt die'];
 const INJECTION_FREQUENCIES = ['STAT', 'dly', 'hly', '4hly', '6hly', '8hly', '12hly', '24hly', 'mane', 'nocte', 'prn'];
@@ -657,8 +658,7 @@ const WritePrescription = () => {
                                   </p>
                                   {selectedDrug?.stock !== undefined && (
                                     <p className="text-xs mt-1">
-                                      Stock: <span className={selectedDrug.stock > 0 ? 'text-success font-semibold' : 'text-warning font-semibold'}>{selectedDrug.stock}</span> {selectedDrug.unit || getUnitOptions(medicationType, null)[0]?.value}
-                                      {selectedDrug.packSize > 1 && (['ml', 'ampoule'].includes(selectedDrug.unit) || String(selectedDrug.form || '').toLowerCase().includes('injection') ? ` (${selectedDrug.packSize}ml per bottle)` : ` (packs of ${selectedDrug.packSize})`)}
+                                      Stock: <span className={selectedDrug.stock > 0 ? 'text-success font-semibold' : 'text-warning font-semibold'}>{formatStock(selectedDrug)}</span>
                                     </p>
                                   )}
                                 </div>

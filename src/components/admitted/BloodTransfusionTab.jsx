@@ -21,6 +21,7 @@ import {
   FaExclamationTriangle,
   FaTimes,
 } from 'react-icons/fa'
+import { formatStock } from '@/utils/stockLabel'
 
 const BloodTransfusionTab = ({
   patientId,
@@ -1374,7 +1375,7 @@ const BloodTransfusionTab = ({
                         >
                           <div className="min-w-0 pr-2">
                             <div className="truncate font-medium">{inv.name}</div>
-                            <div className="text-[10px] text-base-content/50">Stock: {inv.stock ?? '—'} {inv.unit || inv.form || ''}</div>
+                            <div className="text-[10px] text-base-content/50">Stock: {formatStock(inv)}</div>
                           </div>
                           <FaPlus className="text-primary opacity-50 w-3 h-3 shrink-0" />
                         </div>
@@ -1528,7 +1529,7 @@ const BloodTransfusionTab = ({
                         >
                           <div className="min-w-0 pr-2">
                             <div className="truncate font-medium">{inv.name}</div>
-                            <div className="text-[10px] text-base-content/50">Stock: {inv.stock ?? '—'} {inv.unit || inv.form || ''}</div>
+                            <div className="text-[10px] text-base-content/50">Stock: {formatStock(inv)}</div>
                           </div>
                           <FaPlus className="text-primary opacity-50 w-3 h-3 shrink-0" />
                         </div>
@@ -1645,7 +1646,7 @@ const BloodTransfusionTab = ({
                   {loadingInventories ? <p className="p-3 text-xs text-base-content/60">Loading inventory...</p> : filteredConsumables.length === 0 ? <p className="p-3 text-xs text-base-content/60">No matching supplies.</p> : filteredConsumables.map((inventory) => (
                     <button key={inventory._id || inventory.id} type="button" className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-base-200" onClick={() => addConsumable(inventory)}>
                       <span>{inventory.name}</span>
-                      <span className="text-xs text-base-content/60">Stock: {inventory.stock ?? '—'} {inventory.unit || ''}</span>
+                      <span className="text-xs text-base-content/60">Stock: {formatStock(inventory)}</span>
                     </button>
                   ))}
                 </div>

@@ -10,7 +10,8 @@ import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { getSurgeryByPatientId } from '@/services/api/surgeryAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import { getInventories } from '@/services/api/inventoryAPI';
-import { calculatePrescriptionLine, isSingleUnitDispense, findMedicineStock } from '@/utils/prescriptionsCalculator';
+import { calculatePrescriptionLine, isSingleUnitDispense, findMedicineStock, hasOldIuQuantity, getSavedQuantity } from '@/utils/prescriptionsCalculator';
+import { useLivePrescriptions } from '@/hooks/useLivePrescriptions';
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
 import { getAdmissionChargeDays } from '@/utils/admissionBilling';
 import { getErrorMessage } from '@/utils/errorHandler';
@@ -110,6 +111,8 @@ const PendingUnbilledItemsCard = ({
   const [updatingAdmissionCharges, setUpdatingAdmissionCharges] = useState(false);
   const [admissionAwaitingPlacement, setAdmissionAwaitingPlacement] = useState(null);
   const lastFocusRefreshAt = useRef(0);
+  const latestLoad = useRef(0);
+  const hasShownItems = useRef(false);
 
   // Build count map of sub-items already billed in existing Billing records (supports identical duplicate items)
   const { billedSubItemCounts, billedAdmissionQuantities } = useMemo(() => {
@@ -137,9 +140,10 @@ const PendingUnbilledItemsCard = ({
     return { billedSubItemCounts: counts, billedAdmissionQuantities: admissionQuantities };
   }, [billings]);
 
-  const loadPendingItems = useCallback(async ({ preserveSelection = false } = {}) => {
+  const loadPendingItems = useCallback(async ({ preserveSelection = false, silent = false } = {}) => {
     if (!patientId) return;
-    setLoading(true);
+    const loadId = ++latestLoad.current;
+    if (!silent) setLoading(true);
     try {
       const [invRes, presRes, admRes, apptRes, scRes, pharmRes, surgRes, discRes] =
         await Promise.allSettled([
@@ -152,6 +156,11 @@ const PendingUnbilledItemsCard = ({
           getSurgeryByPatientId(patientId),
           isHmoMode ? Promise.resolve(null) : getPendingDiscount(patientId, dependantId),
         ]);
+      // A newer load has started: its answer is the one to show.
+      if (loadId !== latestLoad.current) return;
+      // A background refresh that failed must not empty a list someone is working on.
+      const hasFailed = [invRes, presRes, admRes, scRes, pharmRes, surgRes].some((res) => res.status === 'rejected');
+      if (silent && hasShownItems.current && hasFailed) return;
 
       if (discRes.status === 'fulfilled') {
         const d = discRes.value?.data ?? discRes.value ?? null;
@@ -317,10 +326,10 @@ const PendingUnbilledItemsCard = ({
             const availability = normalizePrescriptionAvailability(m.availability);
             const isUnavailable = availability === 'unavailable';
             const isPharmacistVerified = !!p.pharmacistId;
-            let qty = Number(m.billedQuantity || m.prescribedQuantity || 1);
             let unitPrice = Number(m.unitPrice || 0);
 
             const invMatch = findMedicineStock(pharmacyInventories, m);
+            let qty = getSavedQuantity(m, invMatch);
             const line = invMatch
               ? calculatePrescriptionLine({
                   medicationType: m.medicationType,
@@ -341,7 +350,8 @@ const PendingUnbilledItemsCard = ({
               Number(m.billedQuantity) > 0 &&
               m.unitPrice !== undefined &&
               m.unitPrice !== null &&
-              !isStaleInfusion;
+              !isStaleInfusion &&
+              !hasOldIuQuantity(m, invMatch, line);
 
             if (!hasVerifiedValues) {
               if (invMatch) {
@@ -593,13 +603,15 @@ const PendingUnbilledItemsCard = ({
           !item.awaitingServiceChargePrice
         )
         .map((item) => item.key);
-      setSelectedKeys((previous) => preserveSelection
+      const keepSelection = preserveSelection && hasShownItems.current;
+      hasShownItems.current = true;
+      setSelectedKeys((previous) => keepSelection
         ? new Set(Array.from(previous).filter((key) => billableKeys.includes(key)))
         : new Set(billableKeys));
     } catch (err) {
       console.error('Failed to load pending unbilled items:', err);
     } finally {
-      setLoading(false);
+      if (loadId === latestLoad.current) setLoading(false);
     }
   }, [patientId, dependantId, isHmoMode, admissionIdFilter, excludeAdmissionItems, billedSubItemCounts, billedAdmissionQuantities]);
 
@@ -658,7 +670,7 @@ const PendingUnbilledItemsCard = ({
       const now = Date.now();
       if (now - lastFocusRefreshAt.current < 1000) return;
       lastFocusRefreshAt.current = now;
-      loadPendingItems({ preserveSelection: true });
+      loadPendingItems({ preserveSelection: true, silent: true });
     };
 
     window.addEventListener('focus', refreshWhenVisible);
@@ -668,6 +680,10 @@ const PendingUnbilledItemsCard = ({
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [loadPendingItems]);
+
+  useLivePrescriptions({ patientId, dependantId }, () =>
+    loadPendingItems({ preserveSelection: true, silent: true })
+  );
 
   const billableItems = items.filter(
     (item) =>

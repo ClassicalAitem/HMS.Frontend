@@ -21,7 +21,7 @@ import SendPatientModal from '@/components/modals/SendPatientModal'
 import PatientDetailsCard from '@/components/common/PatientDetailsCard'
 import KolakLoader from '@/components/common/KolakLoader'
 import { useNotifications } from '@/contexts/NotificationContext'
-import { calculatePrescriptionLine } from '@/utils/prescriptionsCalculator'
+import { calculatePrescriptionLine, hasOldIuQuantity } from '@/utils/prescriptionsCalculator'
 import dispensesAPI from '@/services/api/dispensesAPI'
 import { usersAPI } from '@/services/api/usersAPI'
 import { PRESCRIPTION_STATUS } from '@/constants/prescriptionStatus'
@@ -32,6 +32,7 @@ import {
 } from '@/services/api/vitalsAPI'
 import CurrentVitalsCard from '@/components/doctor/patient/CurrentVitalsCard'
 import { isMaleGender } from '@/utils/gender';
+import { formatContainers, formatStock } from '@/utils/stockLabel';
 
 const IncomingDetails = () => {
   const { patientId } = useParams()
@@ -324,8 +325,6 @@ const getDispenseInfo = (med) => {
 
   // Determine stock & billing availability state
   const getDrugAvailabilityStatus = (med, dispenseInfo) => {
-  const unitSuffix = dispenseInfo.unit ? ` ${dispenseInfo.unit}` : ''
-
   // 1. Not Stocked by Hospital (missing from inventory)
   if (!dispenseInfo.inv) {
     return {
@@ -355,18 +354,19 @@ const getDispenseInfo = (med) => {
   if (!inv || stockQty < quantity) {
     return {
       label: stockQty === 0
-        ? `Out of Stock (0${unitSuffix} Left)`
-        : `Insufficient Stock (${formatQty(stockQty)}${unitSuffix} Left)`,
+        ? 'Out of Stock'
+        : `Insufficient Stock (${formatStock(inv)} left)`,
       badgeClass: 'badge-error',
       inStock: false,
       stockQty,
+      inv,
       isBilled: false,
     }
   }
 
   // 3. In Stock (Sufficient stock available)
   return {
-    label: `In Stock (${formatQty(stockQty)}${unitSuffix} Available)`,
+    label: `In Stock (${formatStock(inv)} available)`,
     badgeClass: 'badge-success',
     inStock: true,
     stockQty,
@@ -448,7 +448,9 @@ const getDispenseInfo = (med) => {
             <div className="text-sm">Frequency: {m.frequency}</div>
             <div className="text-sm">Duration: {m.duration}</div>
             <div className="text-sm font-medium text-primary mt-1">
-              Prescribed: {formatQty(m.prescribedQty)}{m.suggestedUnit ? ` ${m.suggestedUnit}` : ' unit(s)'}
+              Prescribed: {m.bottlesNeeded && m.inventoryItem
+                ? formatContainers(m.inventoryItem, m.bottlesNeeded)
+                : `${formatQty(m.prescribedQty)} ${m.suggestedUnit || 'unit(s)'}`}
             </div>
           </div>
           <div className="text-sm sm:text-right space-y-2 w-full sm:w-auto flex-shrink-0">
@@ -497,7 +499,10 @@ const getDispenseInfo = (med) => {
         String(m.medicationType || '').toLowerCase() === 'infusion' &&
         Number(m.billedQuantity) > 0 &&
         Number(m.billedQuantity) !== Number(dispenseInfo.billedQty)
-      const isVerified = !!p.pharmacistId && !hasStaleInfusionBilling
+      const isVerified =
+        !!p.pharmacistId &&
+        !hasStaleInfusionBilling &&
+        !hasOldIuQuantity(m, dispenseInfo.inv, { convertible: dispenseInfo.convertible, billedQuantity: dispenseInfo.billedQty })
       const verifiedBilledQty = isVerified && Number(m.billedQuantity) > 0 ? Number(m.billedQuantity) : (dispenseInfo.billedQty ?? dispenseInfo.quantity)
       const verifiedUnitPrice = isVerified && m.unitPrice !== undefined && m.unitPrice !== null ? Number(m.unitPrice) : Number(dispenseInfo.unitPrice || m.unitPrice || 0)
       const isUnavailable = m.availability === 'unavailable'
@@ -557,6 +562,7 @@ const getDispenseInfo = (med) => {
           prescriptionId: p._id,
           medicationId: m._id || m.id,
           inventoryId: m.inventoryId || dispenseInfo.inv?._id || dispenseInfo.inv?.id,
+          inventoryItem: dispenseInfo.inv,
           drugName: m.drugName,
           dosage: m.dosage,
           frequency: m.frequency,
@@ -730,7 +736,7 @@ const getDispenseInfo = (med) => {
       if (row.availabilityInfo?.label === 'Not Stocked by Hospital') {
         toast.error(`${row.drugName} is not available in the hospital inventory.`)
       } else if (shortage > 0) {
-        toast.error(`Insufficient stock for ${row.drugName}, short by ${shortage} unit(s).`)
+        toast.error(`Insufficient stock for ${row.drugName}, short by ${row.availabilityInfo?.inv ? formatStock(row.availabilityInfo.inv, shortage) : `${shortage} unit(s)`}.`)
       }
     })
 

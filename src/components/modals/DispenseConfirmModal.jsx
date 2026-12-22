@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { formatContainers } from '@/utils/stockLabel'
 
 const DispenseConfirmModal = ({
   rows = [],
@@ -182,7 +183,7 @@ const DispenseConfirmModal = ({
                     ) : (
                       <div className={`text-sm font-bold ${isExcluded ? 'text-base-content/40 line-through' : 'text-primary'}`}>
                         {row.bottlesNeeded
-                          ? `Billed: ${row.bottlesNeeded} ${row.displayUnit || 'bottle'}${row.bottlesNeeded > 1 ? 's' : ''} (${row.suggestedQty}${row.suggestedUnit ? ` ${row.suggestedUnit}` : ''})`
+                          ? `Billed: ${row.inventoryItem ? formatContainers(row.inventoryItem, row.bottlesNeeded) : `${row.bottlesNeeded} ${row.displayUnit || 'bottle'}${row.bottlesNeeded > 1 ? 's' : ''}`}`
                           : `${row.suggestedQty}${row.suggestedUnit ? ` ${row.suggestedUnit}` : ' unit(s)'}`}
                       </div>
                     )}

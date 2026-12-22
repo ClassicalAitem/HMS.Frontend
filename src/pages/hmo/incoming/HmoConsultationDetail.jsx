@@ -5,6 +5,7 @@ import KolakLoader from "@/components/common/KolakLoader";
 import { getConsultationById } from "@/services/api/consultationAPI";
 import { getPatientById } from "@/services/api/patientsAPI";
 import { getPrescriptionsForConsultation } from "@/services/api/prescriptionsAPI";
+import { useLivePrescriptions } from '@/hooks/useLivePrescriptions';
 import { RiArrowLeftLine } from "react-icons/ri";
 import { FaPrescriptionBottleAlt, FaClipboardList } from "react-icons/fa";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
@@ -74,6 +75,12 @@ const HmoConsultationDetail = () => {
   }, [id]);
 
   const isDependant = !!consultation?.dependantId;
+
+  useLivePrescriptions({ patientId: consultation?.patientId, dependantId: consultation?.dependantId }, async () => {
+    const res = await getPrescriptionsForConsultation(id).catch(() => null);
+    const list = res?.data ?? res;
+    if (Array.isArray(list)) setPrescriptions(list);
+  });
   const subjectName = isDependant
     ? `${consultation?.dependant?.firstName || ''} ${consultation?.dependant?.lastName || ''}`.trim()
     : `${consultation?.patient?.firstName || ''} ${consultation?.patient?.lastName || ''}`.trim();

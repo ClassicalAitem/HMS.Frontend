@@ -7,6 +7,7 @@ import { updatePrescription } from "@/services/api/prescriptionsAPI";
 import { createDispense } from "@/services/api/dispensesAPI";
 import { getInventories } from "@/services/api/inventoryAPI";
 import { batch } from "react-redux";
+import { formatStock } from '@/utils/stockLabel';
 //fixed Error file name is: AddDrugModal.jsx
 
 const AddDrugModal = ({  setIsSelectModalOpen, prescriptionPatient }) => {
@@ -216,7 +217,7 @@ const AddDrugModal = ({  setIsSelectModalOpen, prescriptionPatient }) => {
                               disabled={isAlreadySelected}
                               className={isAlreadySelected ? "opacity-50 cursor-not-allowed text-error font-semibold" : ""}
                             >
-                              {item.name} - {item.form} - Stock Remaining: {item.stock} {isAlreadySelected ? " (ALREADY SELECTED)" : ""}
+                              {item.name} - {item.form} - Stock remaining: {formatStock(item)} {isAlreadySelected ? " (ALREADY SELECTED)" : ""}
                             </option>
                           );
                         })}

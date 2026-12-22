@@ -33,20 +33,7 @@ import KolakLoader from '@/components/common/KolakLoader'
 import { EmptyState } from '@/components/common'
 import { getErrorMessage, showErrorToast } from '@/utils/errorHandler'
 import { InventoryFormModal } from '@/components/modals/InventoryFormModal'
-
-const UNIT_LABELS = {
-  tablet: 'Tablet',
-  ml: 'ml',
-  iu: 'IU',
-  ampoule: 'Ampoule',
-  tube: 'Tube',
-}
-
-const pricePerUnit = (item) => {
-  const packSize = Number(item.packSize) || 1
-  const sellingPrice = Number(item.sellingPrice) || 0
-  return sellingPrice / packSize
-}
+import { formatPackSize, formatReorderLevel, formatStock, getRestockUnit, getSinglePrice, isLowStock } from '@/utils/stockLabel'
 
 // Compact pagination numbers generator
 const getPageNumbers = (current, total) => {
@@ -86,14 +73,13 @@ const getExpiryStatus = (expiryDate) => {
 
 const getStockStatus = (item) => {
   const stock = Number(item.stock) || 0
-  const reorder = Number(item.reorderLevel) || 0
   if (stock === 0) {
     return { label: 'Out of Stock', badgeClass: 'bg-error/15 text-error border border-error/30 font-bold', level: 'out' }
   }
-  if (stock <= reorder) {
-    return { label: `Low Stock (${stock})`, badgeClass: 'bg-warning/15 text-base-content border border-warning/30 font-bold', level: 'low' }
+  if (isLowStock(item)) {
+    return { label: 'Low Stock', badgeClass: 'bg-warning/15 text-base-content border border-warning/30 font-bold', level: 'low' }
   }
-  return { label: `In Stock (${stock})`, badgeClass: 'bg-success/15 text-success border border-success/30 font-semibold', level: 'ok' }
+  return { label: 'In Stock', badgeClass: 'bg-success/15 text-success border border-success/30 font-semibold', level: 'ok' }
 }
 
 const TABS_FROM_LINK = ['expired', 'out', 'low', 'expiring']
@@ -150,7 +136,7 @@ const InventoryStocks = () => {
   // Aggregate stock counts
   const totalItems = items.length
   const inStockCount = useMemo(() => items.filter((i) => Number(i.stock) > 0).length, [items])
-  const lowStockCount = useMemo(() => items.filter((i) => Number(i.stock) > 0 && Number(i.stock) <= Number(i.reorderLevel || 0)).length, [items])
+  const lowStockCount = useMemo(() => items.filter((i) => Number(i.stock) > 0 && isLowStock(i)).length, [items])
   const outOfStockCount = useMemo(() => items.filter((i) => Number(i.stock) === 0).length, [items])
   const expiringSoonCount = useMemo(() => items.filter(isExpiring).length, [items])
   const expiredCount = useMemo(() => items.filter(isExpired).length, [items])
@@ -169,7 +155,7 @@ const InventoryStocks = () => {
     if (activeTab === 'in_stock') {
       list = list.filter((i) => Number(i.stock) > 0)
     } else if (activeTab === 'low') {
-      list = list.filter((i) => Number(i.stock) > 0 && Number(i.stock) <= Number(i.reorderLevel || 0))
+      list = list.filter((i) => Number(i.stock) > 0 && isLowStock(i))
     } else if (activeTab === 'out') {
       list = list.filter((i) => Number(i.stock) === 0)
     } else if (activeTab === 'expiring') {
@@ -211,10 +197,11 @@ const InventoryStocks = () => {
         unit: i.unit || 'tablet',
         packSize: i.packSize ?? 1,
         stock: i.stock ?? 0,
+        onShelf: formatStock(i),
         reorderLevel: i.reorderLevel ?? 0,
         costPrice: i.costPrice ?? 0,
         sellingPrice: i.sellingPrice ?? 0,
-        pricePerUnit: pricePerUnit(i).toFixed(2),
+        pricePerUnit: getSinglePrice(i).price.toFixed(2),
         supplier: i.supplier || '',
         expiryDate: i.expiryDate ? new Date(i.expiryDate).toISOString().split('T')[0] : '',
         batchNumber: i.batchNumber || '',
@@ -633,7 +620,7 @@ const InventoryStocks = () => {
                         <th className="py-3 px-3 font-bold">Stock Status</th>
                         <th className="py-3 px-3 font-bold">Pack Size</th>
                         <th className="py-3 px-3 font-bold">Pack Price</th>
-                        <th className="py-3 px-3 font-bold">Price / Unit</th>
+                        <th className="py-3 px-3 font-bold">Price for one</th>
                         <th className="py-3 px-4 text-right font-bold">Actions</th>
                       </tr>
                     </thead>
@@ -641,10 +628,7 @@ const InventoryStocks = () => {
                       {pageItems.map((item) => {
                         const stockStat = getStockStatus(item)
                         const expiryStat = getExpiryStatus(item.expiryDate)
-                        const unitName = UNIT_LABELS[item.unit] || item.unit || 'Tablet'
-                        const packSizeNum = Number(item.packSize) || 1
                         const stockNum = Number(item.stock) || 0
-                        const reorderNum = Number(item.reorderLevel) || 0
 
                         return (
                           <tr key={item._id} className="hover:bg-base-200/40 transition-colors">
@@ -687,19 +671,20 @@ const InventoryStocks = () => {
 
                             {/* Stock Status + Indicator */}
                             <td className="py-3 px-3 min-w-[150px]">
+                              <div className="font-bold text-xs text-base-content mb-1">{formatStock(item)}</div>
                               <div className="flex items-center gap-1.5">
                                 <span className={`badge badge-sm py-1 px-2 text-[11px] ${stockStat.badgeClass}`}>
                                   {stockStat.label}
                                 </span>
                               </div>
                               <div className="text-[11px] text-base-content/50 mt-1">
-                                Reorder at: <strong className="text-base-content/70">{reorderNum}</strong> {unitName}s
+                                Reorder at: <strong className="text-base-content/70">{formatReorderLevel(item)}</strong>
                               </div>
                             </td>
 
                             {/* Pack Size */}
                             <td className="py-3 px-3 font-semibold text-base-content/80">
-                              {packSizeNum} {unitName}{packSizeNum > 1 ? 's' : ''}/pack
+                              {formatPackSize(item)}
                             </td>
 
                             {/* Pack Price */}
@@ -707,9 +692,9 @@ const InventoryStocks = () => {
                               {item.sellingPrice != null ? `₦${Number(item.sellingPrice).toLocaleString()}` : '—'}
                             </td>
 
-                            {/* Price / Unit */}
+                            {/* Price for one */}
                             <td className="py-3 px-3 font-semibold text-primary">
-                              ₦{pricePerUnit(item).toFixed(2)}
+                              ₦{getSinglePrice(item).price.toLocaleString(undefined, { maximumFractionDigits: 2 })} per {getSinglePrice(item).noun}
                             </td>
 
                             {/* Actions */}
@@ -745,8 +730,6 @@ const InventoryStocks = () => {
                   {pageItems.map((item) => {
                     const stockStat = getStockStatus(item)
                     const expiryStat = getExpiryStatus(item.expiryDate)
-                    const unitName = UNIT_LABELS[item.unit] || item.unit || 'Tablet'
-                    const packSizeNum = Number(item.packSize) || 1
 
                     return (
                       <div key={item._id} className="p-4 space-y-3">
@@ -767,19 +750,19 @@ const InventoryStocks = () => {
                         <div className="grid grid-cols-2 gap-2 text-xs bg-base-200/40 p-2.5 rounded-xl border border-base-200">
                           <div>
                             <span className="text-base-content/50">Stock: </span>
-                            <strong className="text-base-content font-bold">{item.stock ?? 0} {unitName}s</strong>
+                            <strong className="text-base-content font-bold">{formatStock(item)}</strong>
                           </div>
                           <div>
                             <span className="text-base-content/50">Pack Size: </span>
-                            <span className="text-base-content font-medium">{packSizeNum} {unitName}/pack</span>
+                            <span className="text-base-content font-medium">{formatPackSize(item)}</span>
                           </div>
                           <div>
                             <span className="text-base-content/50">Pack Price: </span>
                             <span className="text-base-content font-bold">₦{item.sellingPrice ?? '—'}</span>
                           </div>
                           <div>
-                            <span className="text-base-content/50">Unit Price: </span>
-                            <span className="text-primary font-bold">₦{pricePerUnit(item).toFixed(2)}</span>
+                            <span className="text-base-content/50">Price for one: </span>
+                            <span className="text-primary font-bold">₦{getSinglePrice(item).price.toLocaleString(undefined, { maximumFractionDigits: 2 })} per {getSinglePrice(item).noun}</span>
                           </div>
                           <div className="col-span-2 flex items-center justify-between pt-1 border-t border-base-200">
                             <span className="text-base-content/50 font-mono text-[11px]">
@@ -915,7 +898,6 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
   const [customReason, setCustomReason] = useState('')
 
   const [submitting, setSubmitting] = useState(false)
-  const unit = UNIT_LABELS[item.unit] || item.unit || 'tablet'
   const packSize = Number(item.packSize) || 1
   const currentStock = Number(item.stock) || 0
 
@@ -953,7 +935,7 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
     }
     const unitsToRemove = val * packSize
     if (unitsToRemove > currentStock) {
-      return toast.error(`Cannot reduce more than available stock (${currentStock} ${unit})`)
+      return toast.error(`Cannot reduce more than available stock (${formatStock(item)})`)
     }
     if (reduceReason === 'Other (Specify)' && !customReason.trim()) {
       return toast.error('Please specify the reason for reduction')
@@ -1048,12 +1030,7 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
           <div className="flex items-center justify-between mt-2 pt-2 border-t border-base-300/40 text-xs">
             <span className="text-base-content/70 font-medium">Current Available Stock:</span>
             <span className="font-bold text-sm text-primary">
-              {currentStock} <span className="text-xs font-normal text-base-content/70">{unit}s</span>
-              {packSize > 1 && (
-                <span className="text-[11px] font-normal text-base-content/60 ml-1">
-                  ({(currentStock / packSize).toFixed(1)} packs)
-                </span>
-              )}
+              {formatStock(item)}
             </span>
           </div>
         </div>
@@ -1062,13 +1039,7 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
           <div className="space-y-3">
             <div>
               <label className="text-xs text-base-content/70 block mb-1 font-medium">
-                {item.unit === 'tablet'
-                  ? 'Number of tablets to add *'
-                  : item.unit === 'tube'
-                    ? 'Number of tubes to add *'
-                    : item.unit === 'ampoule'
-                      ? `Number of ampoules to add (each pack ${packSize}) *`
-                      : `Number of ${unit === 'ml' ? 'bottles/vials' : 'packs'} to add (each ${packSize} ${unit}) *`}
+                Number of {getRestockUnit(item)} to add *
               </label>
               <input
                 className="input input-bordered input-sm w-full text-xs rounded-xl"
@@ -1082,7 +1053,7 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
 
             {packs && Number(packs) > 0 && (
               <div className="p-2.5 rounded-xl text-xs bg-success/10 text-success border border-success/30 font-medium">
-                Adding <span className="font-bold">{restockUnits} {unit}s</span> to stock: ({currentStock} → <span className="font-bold">{currentStock + restockUnits} {unit}s</span>).
+                Adding <span className="font-bold">{formatStock(item, restockUnits)}</span> to stock: ({formatStock(item)} → <span className="font-bold">{formatStock(item, currentStock + restockUnits)}</span>).
               </div>
             )}
 
@@ -1149,13 +1120,7 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
           <div className="space-y-3">
             <div>
               <label className="text-xs text-base-content/70 block mb-1 font-medium">
-                {item.unit === 'tablet'
-                  ? 'Number of tablets to remove *'
-                  : item.unit === 'tube'
-                    ? 'Number of tubes to remove *'
-                    : item.unit === 'ampoule'
-                      ? `Number of ampoules to remove (each pack ${packSize}) *`
-                      : `Number of ${unit === 'ml' ? 'bottles/vials' : 'packs'} to remove (each ${packSize} ${unit}) *`}
+                Number of {getRestockUnit(item)} to remove *
               </label>
               <input
                 className={`input input-bordered input-sm w-full text-xs rounded-xl ${isReduceOver ? 'input-error' : ''}`}
@@ -1170,9 +1135,9 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
             {reducePacks && Number(reducePacks) > 0 && (
               <div className={`p-2.5 rounded-xl text-xs font-medium ${isReduceOver ? 'bg-error/15 text-error border border-error/30' : 'bg-warning/15 text-base-content border border-warning/30'}`}>
                 {isReduceOver ? (
-                  <span>⚠️ Cannot remove {reduceUnits} {unit}s. Available stock is only {currentStock} {unit}s.</span>
+                  <span>⚠️ Cannot remove {formatStock(item, reduceUnits)}. Available stock is only {formatStock(item)}.</span>
                 ) : (
-                  <span>Removing <span className="font-bold">{reduceUnits} {unit}s</span> from stock ({currentStock} → <span className="font-bold">{currentStock - reduceUnits} {unit}s</span>).</span>
+                  <span>Removing <span className="font-bold">{formatStock(item, reduceUnits)}</span> from stock ({formatStock(item)} → <span className="font-bold">{formatStock(item, currentStock - reduceUnits)}</span>).</span>
                 )}
               </div>
             )}

@@ -15,6 +15,7 @@ import { getInventories } from "@/services/api/inventoryAPI";
 import { getLaboratoryInventories } from "@/services/api/labInventoryApi";
 import { exportRowsToCsv } from "../reports/adminReportUtils";
 import { formatNigeriaDate } from "@/utils/formatDateTimeUtils";
+import { formatStock, isLowStock } from '@/utils/stockLabel';
 
 const Stocks = () => {
   const [pharmacyItems, setPharmacyItems] = useState([]);
@@ -67,7 +68,7 @@ const Stocks = () => {
     pharmacyItems.forEach((item, idx) => {
       const stock = Number(item.stock || item.quantity || 0);
       const reorder = Number(item.reorderLevel || 10);
-      const status = stock <= 0 ? "Out of Stock" : stock <= reorder ? "Low Stock" : "In Stock";
+      const status = stock <= 0 ? "Out of Stock" : isLowStock({ ...item, stock, reorderLevel: reorder }) ? "Low Stock" : "In Stock";
 
       list.push({
         id: item._id || item.id || `p-stock-${idx}`,
@@ -76,6 +77,7 @@ const Stocks = () => {
         category: item.category || "Prescription Medicine",
         stock,
         reorder,
+        stockLabel: formatStock(item),
         expiryDate: item.expiryDate || "",
         status,
         batch: item.batchNumber || "—",
@@ -345,7 +347,7 @@ const Stocks = () => {
                         </td>
                         <td className="px-4 py-3 font-semibold text-base-content">{item.name}</td>
                         <td className="px-4 py-3 text-base-content/80 text-xs">{item.category}</td>
-                        <td className="px-4 py-3 font-bold text-base-content">{item.stock}</td>
+                        <td className="px-4 py-3 font-bold text-base-content">{item.stockLabel || item.stock}</td>
                         <td className="px-4 py-3 text-base-content/70">{item.reorder}</td>
                         <td className="px-4 py-3 font-mono text-xs text-base-content/80">{item.batch}</td>
                         <td className="px-4 py-3 text-base-content/70 whitespace-nowrap">

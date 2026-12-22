@@ -5,6 +5,7 @@ import KolakLoader from "@/components/common/KolakLoader";
 import { formatNaira, exportToCsv, usePagination, PaginationBar } from "./accountantUtils";
 import { FaDownload, FaSearch, FaSyncAlt, FaExchangeAlt } from "react-icons/fa";
 import toast from "react-hot-toast";
+import { formatStock } from '@/utils/stockLabel';
 
 const AccountantInventoryBalance = () => {
   const [activeTab, setActiveTab] = useState("shelf"); // 'shelf' | 'store' | 'all'
@@ -97,8 +98,7 @@ const AccountantInventoryBalance = () => {
         "Department",
         "Location",
         "Batch",
-        "Stock Qty",
-        "Unit",
+        "Stock",
         "Reorder Level",
         "Unit Cost (NGN)",
         "Unit Selling (NGN)",
@@ -111,8 +111,7 @@ const AccountantInventoryBalance = () => {
         i.department,
         i.location,
         i.batchNumber,
-        i.stock,
-        i.unit,
+        formatStock(i),
         i.reorderLevel,
         i.costPrice,
         i.sellingPrice,
@@ -167,7 +166,7 @@ const AccountantInventoryBalance = () => {
               {currentSummary?.itemCount || 0}
             </p>
             <p className="text-xs text-base-content/60 mt-1">
-              {currentSummary?.totalUnits || 0} total units in stock
+              {Math.round(currentSummary?.totalUnits || 0).toLocaleString()} tablets, bottles, bags and other items in stock
             </p>
           </div>
           <div className="bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm">
@@ -278,7 +277,7 @@ const AccountantInventoryBalance = () => {
                     </span>
                   </td>
                   <td className="text-right font-bold">
-                    {item.stock} <span className="text-xs font-normal">{item.unit}</span>
+                    {formatStock(item)}
                   </td>
                   <td className="text-right text-xs">{formatNaira(item.costPrice)}</td>
                   <td className="text-right font-semibold">{formatNaira(item.totalCostValue)}</td>

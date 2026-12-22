@@ -69,7 +69,7 @@ import CreateBillModal from '@/components/modals/CreateBillModal';
 import { SendToHmoModal } from '@/components/modals';
 import KolakLoader from '@/components/common/KolakLoader';
 import { useNotifications } from '@/contexts/NotificationContext';
-import { calculateDispenseQuantity, calculatePrescriptionLine } from '@/utils/prescriptionsCalculator';
+import { calculateDispenseQuantity, calculatePrescriptionLine, getSavedQuantity } from '@/utils/prescriptionsCalculator';
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
 import { getErrorMessage } from '@/utils/errorHandler';
 
@@ -844,7 +844,7 @@ const ViewConsultation = () => {
               })
             : null;
 
-          const billedQuantity = line?.billedQuantity ?? medication.billedQuantity ?? medication.prescribedQuantity ?? 1;
+          const billedQuantity = line?.billedQuantity ?? getSavedQuantity(medication, inventory);
           const unitPrice = line?.unitPrice ?? medication.unitPrice ?? 0;
           const lineTotal = line?.lineTotal ?? medication.lineTotal ?? (Number(billedQuantity) * Number(unitPrice));
 

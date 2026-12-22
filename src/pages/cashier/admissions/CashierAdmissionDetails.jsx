@@ -20,7 +20,8 @@ import KolakLoader from '@/components/common/KolakLoader';
 import PaymentHmoStatusBadge from '@/components/common/PaymentHmoStatusBadge';
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
-import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
+import { getPrescriptionAvailabilityForBillingItem, refreshBillingItemAvailability } from '@/utils/prescriptionAvailability';
+import { useLivePrescriptions } from '@/hooks/useLivePrescriptions';
 
 const getRecordId = (value) => {
   if (typeof value === 'string' || typeof value === 'number') return String(value);
@@ -297,6 +298,14 @@ const CashierAdmissionDetails = () => {
       setLoading(false);
     }
   };
+
+  const admissionPatientId = admission?.patientId;
+  useLivePrescriptions({ patientId: admissionPatientId, dependantId: getRecordId(admission?.dependantId || admission?.dependant) }, async () => {
+    const res = await getPrescriptionByPatientId(admissionPatientId).catch(() => null);
+    const list = res?.data?.data ?? res?.data ?? res;
+    if (!Array.isArray(list)) return;
+    setLedgerItems((prev) => prev.map((item) => refreshBillingItemAvailability(item, list)));
+  });
 
   useEffect(() => {
     fetchData();

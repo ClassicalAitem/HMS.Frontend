@@ -27,6 +27,7 @@ import {
   FaArrowRight 
 } from 'react-icons/fa'
 import { RiRefreshLine } from 'react-icons/ri'
+import { formatReorderLevel, formatStock, isLowStock } from '@/utils/stockLabel'
 
 // Helper: Check if date falls in specified period
 const isDateInPeriod = (dateStr, period, customStart, customEnd) => {
@@ -241,7 +242,7 @@ const Reports = () => {
       const s = String(item.status || '').toLowerCase()
       const qty = Number(item.quantity ?? item.stock ?? 0)
       const reorder = Number(item.reorderLevel ?? 10)
-      return s === 'low_stock' || s === 'out_of_stock' || qty <= reorder
+      return s === 'low_stock' || s === 'out_of_stock' || isLowStock({ ...item, stock: qty, reorderLevel: reorder })
     }).length
   }, [inventories])
 
@@ -280,9 +281,9 @@ const Reports = () => {
         if (stockStatusFilter === 'out_of_stock') {
           if (s !== 'out_of_stock' && qty > 0) return false
         } else if (stockStatusFilter === 'low_stock') {
-          if (s !== 'low_stock' && (qty === 0 || qty > reorder)) return false
+          if (s !== 'low_stock' && (qty === 0 || !isLowStock({ ...item, stock: qty, reorderLevel: reorder }))) return false
         } else if (stockStatusFilter === 'in_stock') {
-          if (s !== 'in_stock' && qty <= reorder) return false
+          if (s !== 'in_stock' && isLowStock({ ...item, stock: qty, reorderLevel: reorder })) return false
         }
       }
 
@@ -337,7 +338,7 @@ const Reports = () => {
           `"${item.name || item.drugName || 'Item'}"`,
           `"${item.form || '—'}"`,
           `"${item.category || '—'}"`,
-          qty,
+          `"${formatStock(item, qty)}"`,
           item.reorderLevel ?? 10,
           price,
           qty * price,
@@ -780,7 +781,7 @@ const Reports = () => {
                       const totalValuation = qty * price
 
                       const isOut = qty === 0 || item.status === 'out_of_stock'
-                      const isLow = !isOut && (qty <= reorder || item.status === 'low_stock')
+                      const isLow = !isOut && (isLowStock({ ...item, stock: qty, reorderLevel: reorder }) || item.status === 'low_stock')
 
                       return (
                         <tr key={item._id || item.id || idx} className="hover">
@@ -797,12 +798,12 @@ const Reports = () => {
                           </td>
                           <td>
                             <span className={`font-bold ${isOut ? 'text-error' : isLow ? 'text-warning' : 'text-success'}`}>
-                              {qty.toLocaleString()} units
+                              {formatStock(item, qty)}
                             </span>
                           </td>
                           <td>
                             <span className="text-base-content/60 font-mono">
-                              {reorder} units
+                              {formatReorderLevel({ ...item, reorderLevel: reorder })}
                             </span>
                           </td>
                           <td>

@@ -15,6 +15,7 @@ import { DispenseConfirmModal } from '@/components/modals'
 import { FaArrowLeft, FaShieldAlt, FaDownload, FaPills, FaFilter, FaSearch, FaUserInjured } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import { getErrorMessage } from '@/utils/errorHandler'
+import { formatStock } from '@/utils/stockLabel'
 
 const PharmacyReview = () => {
   const currentUser = useAppSelector((state) => state.auth.user)
@@ -202,13 +203,13 @@ const PharmacyReview = () => {
     const stockQty = Number(inv?.stock ?? inv?.quantity ?? inv?.stockQuantity ?? 0)
     if (!inv || stockQty < suggestedQty) {
       return {
-        label: stockQty === 0 ? 'Out of Stock (0 Left)' : `Insufficient Stock (${stockQty} Left)`,
+        label: stockQty === 0 ? 'Out of Stock' : `Insufficient Stock (${formatStock(inv, stockQty)} left)`,
         badgeClass: 'badge-error',
         inStock: false,
         stockQty,
       }
     }
-    return { label: `In Stock (${stockQty} Available)`, badgeClass: 'badge-success', inStock: true, stockQty }
+    return { label: `In Stock (${formatStock(inv, stockQty)} available)`, badgeClass: 'badge-success', inStock: true, stockQty }
   }
 
   // Same matching approach used on the pharmacist page: prescriptionId + a

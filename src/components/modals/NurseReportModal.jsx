@@ -160,7 +160,7 @@ const NurseReportModal = ({
     if (meds.length > 0) {
       const medLines = meds.slice(0, 10).map((m) => {
         const time = m.administeredAt ? formatNigeriaDateTimeShort(m.administeredAt) : ''
-        return `• ${m.drugName || 'Medication'} (${m.dosage || 'Dose'}) - ${m.doseGiven || 1} dose given by ${m.nurseName || 'Nurse'} [${time}]`
+        return `• ${m.drugName || 'Medication'} (${m.dosage || 'Dose'}) - given by ${m.nurseName || 'Nurse'} [${time}]`
       })
       medsSection = medLines.join('\n')
       if (meds.length > 10) medsSection += `\n...and ${meds.length - 10} more administration records.`
