@@ -370,7 +370,7 @@ const handleToggleUserStatus = async (userId, currentIsDisabled) => {
               <label
                 className={`cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl border transition-all ${
                   isOnLeave
-                    ? 'bg-warning/15 border-warning/40 text-warning-content font-bold shadow-xs'
+                    ? 'bg-warning/15 border-warning/40 text-base-content font-bold shadow-xs'
                     : 'bg-base-200/40 border-base-300 hover:border-warning/50 text-base-content/70'
                 }`}
                 title={isOnLeave ? 'Staff is currently on leave (login blocked)' : 'Not on leave'}
@@ -512,7 +512,7 @@ const handleToggleUserStatus = async (userId, currentIsDisabled) => {
       </div>
 
       {/* Main Content */}
-      <div className="flex overflow-hidden flex-col flex-1 bg-base-300/20">
+      <div className="flex overflow-hidden flex-col flex-1 bg-base-200">
         {/* Header */}
         <Header onToggleSidebar={toggleSidebar} />
 

@@ -524,15 +524,9 @@ const StaffProfileModal = ({
                 </div>
               </div>
 
-              {/* Shift Hours Hint */}
-              <div className="p-4 rounded-xl bg-base-200/40 border border-base-200 text-xs text-base-content/70 space-y-1.5">
-                <p className="font-bold text-base-content flex items-center gap-1.5">
-                  <FaClock className="text-primary w-3 h-3" />
-                  <span>Hospital Shift Hours (Lagos WAT):</span>
-                </p>
-                <p>• Morning Shift: <strong>8:00 AM – 6:30 PM</strong></p>
-                <p>• Night Shift: <strong>5:00 PM – 8:30 AM</strong> next morning</p>
-              </div>
+              <p className="p-4 rounded-xl bg-base-200/40 border border-base-200 text-xs text-base-content/70">
+                Shift times are set on the staff rota. Approving a request here gives 8 hours; choose another end time on the rota page.
+              </p>
             </div>
           </div>
 
@@ -627,12 +621,12 @@ const StaffProfileModal = ({
                                   disabled={isReviewing}
                                   onClick={() => handleReviewShiftRequest(req.id, 'approved')}
                                   className="btn btn-xs btn-success text-white font-semibold"
-                                  title="Approve access"
+                                  title="Approve access for 8 hours"
                                 >
                                   {isReviewing ? (
                                     <span className="loading loading-spinner loading-xs"></span>
                                   ) : (
-                                    'Approve'
+                                    'Approve 8 hours'
                                   )}
                                 </button>
                                 <button

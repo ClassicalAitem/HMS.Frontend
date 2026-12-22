@@ -1,8 +1,8 @@
 import apiClient from './apiClient'
 
-export const getAdmissions = async (params = {}) => {
+export const getAdmissions = async (params = {}, options = {}) => {
   try {
-    const response = await apiClient.get('/admission', { params })
+    const response = await apiClient.get('/admission', { params, ...options })
     return response.data ?? []
   } catch (err) {
     console.error('admissionAPI: getAdmissions error', err)

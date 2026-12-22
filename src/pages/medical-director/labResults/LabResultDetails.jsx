@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import CriticalAlertStatus from "@/components/critical/CriticalAlertStatus";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { getLabResultById, getLabResultFile } from "@/services/api/labResultsAPI";
 import { getPatientById } from "@/services/api/patientsAPI";
@@ -424,6 +425,7 @@ const LabResultDetails = () => {
             {displayField("Referral/Doctor", labResult?.form?.referral)}
 
             {/* Test Results Sections */}
+            <CriticalAlertStatus labResultId={labResult?._id || labResult?.id} />
             {displaySection("Haematology", labResult?.form?.haematology)}
             {displaySection("WBC Differential", labResult?.form?.wbcDifferential)}
             {displaySection("Serology", labResult?.form?.serology)}

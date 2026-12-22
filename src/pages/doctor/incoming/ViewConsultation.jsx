@@ -1733,7 +1733,7 @@ const getInventoryMatch = (medication) => {
                           Diagnosis
                         </h4>
                         {diagnosis.includes('Pending') ? (
-                          <div className="p-3 rounded-lg border bg-warning/10 border-warning/20 text-warning-content">
+                          <div className="p-3 rounded-lg border bg-warning/10 border-warning/20 text-base-content">
                             <p className="font-medium">{diagnosis}</p>
                           </div>
                         ) : (
@@ -1741,7 +1741,7 @@ const getInventoryMatch = (medication) => {
                             {diagnosis.split(',').map((item, idx) => (
                               <span
                                 key={idx}
-                                className="inline-flex items-center gap-2 px-3 py-1 bg-success/10 border border-success/30 rounded-full text-sm text-success-content font-medium"
+                                className="inline-flex items-center gap-2 px-3 py-1 bg-success/10 border border-success/30 rounded-full text-sm text-base-content font-medium"
                               >
                                 {item.trim()}
                                 <button

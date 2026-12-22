@@ -258,7 +258,7 @@ const Incoming = () => {
       return "bg-base-200 text-base-content/80 border border-base-300 font-medium";
     }
     if (s.includes("admission")) {
-      return "bg-warning/10 text-warning-content border border-warning/30 font-medium";
+      return "bg-warning/10 text-base-content border border-warning/30 font-medium";
     }
     return "badge-ghost";
   };

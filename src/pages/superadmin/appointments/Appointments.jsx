@@ -340,7 +340,7 @@ const Appointments = () => {
   ], []);
 
   return (
-    <div className="flex h-screen bg-base-300/20">
+    <div className="flex h-screen bg-base-200">
       {/* Mobile Backdrop */}
       {isSidebarOpen && (
         <div 

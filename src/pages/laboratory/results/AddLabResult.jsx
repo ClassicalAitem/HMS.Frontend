@@ -11,6 +11,8 @@ import { usersAPI } from "@/services/api/usersAPI";
 import { getAllDependantsForPatient, getDependantById } from "@/services/api/dependantAPI";
 import ConfirmationModal from "@/components/modals/ConfirmationModal";
 import toast from "react-hot-toast";
+import criticalAlertAPI from "@/services/api/criticalAlertAPI";
+import FindingList from "@/components/critical/FindingList";
 import { useAppSelector } from "@/store/hooks"; 
 
 
@@ -157,6 +159,8 @@ const AddLabResult = () => {
   const [error, setError] = useState(null);
   const [expandedSection, setExpandedSection] = useState("patientInfo");
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [criticalFindings, setCriticalFindings] = useState([]);
+  const [checking, setChecking] = useState(false);
   const [isDependant, setIsDependant] = useState(false);
     const [mainPatientId, setMainPatientId] = useState(null);
 
@@ -201,6 +205,7 @@ const AddLabResult = () => {
     referral: "",
     natureOfSpecimen: "",
     remarks: "",
+    criticalNote: "",
 
     haematology: {
       HB: "",
@@ -739,6 +744,16 @@ useEffect(() => {
   };
 
   const onSave = async () => {
+    if (checking) return;
+    setChecking(true);
+    try {
+      setCriticalFindings(await criticalAlertAPI.check({ form: formData }));
+    } catch {
+      // The server checks again when the result is saved.
+      setCriticalFindings([]);
+    } finally {
+      setChecking(false);
+    }
     setIsConfirmOpen(true);
   };
 
@@ -775,20 +790,35 @@ const handleSave = async () => {
     }
 
     let resultId = paramLabResultId;
+    let saved = null;
     if (editing && resultId) {
-      await updateLabResult(resultId, payload);
+      const response = await updateLabResult(resultId, payload);
+      saved = response?.data || response;
     } else if (investigation && investigationRealId) {   // ← guard on real id too
       const response = await createLabResult(investigationRealId, payload);   // ← fixed
       const labResultData = response?.data || response;
+      saved = labResultData;
       resultId = labResultData?._id || labResultData?.id;
     } else if (opdPatientId && !isDependant) {
       const response = await createLabResult(null, payload);
       const labResultData = response?.data || response;
+      saved = labResultData;
       resultId = labResultData?._id || labResultData?.id;
     } else {
       setError("Unable to determine lab result type");
       setSaving(false);
       return;
+    }
+
+    if (saved?.criticalAlertFailed) {
+      toast.error("Result saved, but the critical value check did not run. If a value is dangerous, phone the doctor now.", { duration: 15000 });
+    } else if (saved?.criticalAlert?.status === "open") {
+      toast.success(
+        saved.criticalAlert.escalated || !saved.criticalAlert.doctorName
+          ? "Critical result saved. Every doctor has been told."
+          : `Critical result saved. ${saved.criticalAlert.doctorName} has been told.`,
+        { duration: 8000 }
+      );
     }
 
     navigate(`/dashboard/laboratory/results/${resultId}`, {
@@ -1417,6 +1447,20 @@ const handleComplete = async () => {
                 </div>
               </div>
 
+              <div className="bg-white rounded-lg shadow p-4">
+                <label className="flex flex-col gap-2 text-sm text-[#605D66]">
+                  <span className="text-lg font-semibold text-red-700">Critical finding <span className="text-sm font-normal text-[#605D66]">(Optional)</span></span>
+                  Dangerous numbers are found automatically. Use this for anything else the doctor must know at once, such as a positive blood culture.
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={formData.criticalNote || ""}
+                    onChange={(e) => handleInputChange("criticalNote", null, e.target.value)}
+                    className="px-3 py-2 border border-[#AEAAAE] rounded-lg focus:outline-none focus:border-red-600"
+                  />
+                </label>
+              </div>
+
               {/* ACTION BUTTONS */}
               <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 mb-10">
               <button
@@ -1444,11 +1488,15 @@ const handleComplete = async () => {
           isOpen={isConfirmOpen}
           onClose={() => setIsConfirmOpen(false)}
           onConfirm={handleSave}
-          title="Save Lab Result"
-          message="Are you sure you want to save this lab result? This action cannot be undone."
-          confirmText="Save Lab Result"
-          cancelText="Cancel"
-        />
+          title={criticalFindings.length ? "Critical values found" : "Save Lab Result"}
+          message={criticalFindings.length
+            ? "Check these numbers and their units. When you save, the doctor is told at once."
+            : "Are you sure you want to save this lab result? This action cannot be undone."}
+          confirmText={criticalFindings.length ? "Values are correct, save" : "Save Lab Result"}
+          cancelText={criticalFindings.length ? "Go back and check" : "Cancel"}
+        >
+          {criticalFindings.length > 0 && <FindingList findings={criticalFindings} />}
+        </ConfirmationModal>
     </LaboratoryLayout>
   );
 };

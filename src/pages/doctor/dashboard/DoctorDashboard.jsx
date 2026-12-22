@@ -5,17 +5,15 @@ import { getMetrics } from "@/services/api/metricsAPI";
 import { getPatients } from "@/services/api/patientsAPI";
 import { getDependants } from "@/services/api/dependantAPI";
 import { useAppSelector } from "@/store/hooks";
-import KolakLoader from "@/components/common/KolakLoader";
+import { PageIntro, StatGrid } from "@/components/common/shell/PageParts";
 import { DoctorLayout } from "@/components/doctor/doctor";
 import {
-  FaCalendarAlt,
   FaBed,
   FaUserCheck,
-  FaPlusCircle,
   FaUserClock,
   FaStethoscope,
 } from "react-icons/fa";
-import { RiArrowLeftRightFill, RiArrowRightLine } from "react-icons/ri";
+import { RiArrowRightLine } from "react-icons/ri";
 import { EmptyState, PatientStatusBadge } from "@/components/common";
 
 const DOCTOR_STATUSES = new Set([
@@ -151,123 +149,35 @@ const DoctorDashboard = () => {
 
   return (
     <DoctorLayout>
-      {loading && <KolakLoader fullscreen />}
+      <PageIntro
+        title={`${greeting}, ${doctorDisplayName}`}
+        subtitle={currentDateFormatted}
+        actions={
+          <>
+            <button onClick={() => navigate("/dashboard/doctor/admitted")} className="btn btn-outline btn-primary">
+              <FaBed /> Inpatient ward
+            </button>
+            <button onClick={() => navigate("/dashboard/doctor/incoming")} className="btn btn-primary">
+              <FaStethoscope /> See incoming patients
+            </button>
+          </>
+        }
+      />
 
-      {/* Clinical Welcome & Shift Status Banner */}
-      <div className="bg-base-100 border border-base-200 shadow-sm rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          
-          <p className="text-xs sm:text-sm text-base-content/60 flex items-center gap-2">
-            <FaCalendarAlt className="w-3.5 h-3.5 text-primary" />
-            <span>{currentDateFormatted}</span>
-            <span>·</span>
-            <span>Clinical Consultation &amp; Inpatient Care</span>
-          </p>
-        </div>
-
-        {/* Quick Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            onClick={() => navigate("/dashboard/doctor/incoming")}
-            className="btn btn-sm btn-primary rounded-xl font-semibold gap-1.5 shadow-sm"
-          >
-            <FaPlusCircle className="w-3.5 h-3.5" />
-            <span>Consult Incoming</span>
-          </button>
-
-          <button
-            onClick={() => navigate("/dashboard/doctor/admitted")}
-            className="btn btn-sm btn-outline btn-primary rounded-xl font-semibold gap-1.5 shadow-sm"
-          >
-            <FaBed className="w-3.5 h-3.5" />
-            <span>Inpatient Ward</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 4 Sleek KPI Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Incoming Queue Waiting */}
-        <div
-          onClick={() => navigate("/dashboard/doctor/incoming")}
-          className="bg-base-100 border border-base-200 hover:border-primary/40 shadow-sm rounded-2xl p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all hover:shadow-md"
-        >
-          <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-              Incoming Queue
-            </span>
-            <p className="text-2xl sm:text-3xl font-extrabold text-primary">
-              {loading ? "—" : incomingTotal}
-            </p>
-            <p className="text-[11px] text-base-content/50">Awaiting consultation</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-primary/10 text-primary">
-            <RiArrowLeftRightFill className="w-6 h-6" />
-          </div>
-        </div>
-
-        {/* Card 2: Today's Consultations */}
-        <div
-          onClick={() => navigate("/dashboard/doctor/attended-today")}
-          className="bg-base-100 border border-base-200 hover:border-primary/40 shadow-sm rounded-2xl p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all hover:shadow-md"
-        >
-          <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-              Today's Consultations
-            </span>
-            <p className="text-2xl sm:text-3xl font-extrabold text-base-content">
-              {loading ? "—" : Number(metrics?.todayConsultations || 0)}
-            </p>
-            <p className="text-[11px] text-base-content/50">Completed today</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-primary/10 text-primary">
-            <FaStethoscope className="w-6 h-6" />
-          </div>
-        </div>
-
-        {/* Card 3: Total Consultations */}
-        <div
-          onClick={() => navigate("/dashboard/doctor/attended-today")}
-          className="bg-base-100 border border-base-200 hover:border-primary/40 shadow-sm rounded-2xl p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all hover:shadow-md"
-        >
-          <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-              Total Consultations
-            </span>
-            <p className="text-2xl sm:text-3xl font-extrabold text-base-content">
-              {loading ? "—" : Number(metrics?.totalConsultations || 0)}
-            </p>
-            <p className="text-[11px] text-base-content/50">All clinical records</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-primary/10 text-primary">
-            <FaUserCheck className="w-6 h-6" />
-          </div>
-        </div>
-
-        {/* Card 4: Admitted Inpatients */}
-        <div
-          onClick={() => navigate("/dashboard/doctor/admitted")}
-          className="bg-base-100 border border-base-200 hover:border-primary/40 shadow-sm rounded-2xl p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all hover:shadow-md"
-        >
-          <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-              Admitted Inpatients
-            </span>
-            <p className="text-2xl sm:text-3xl font-extrabold text-base-content">
-              {loading ? "—" : Number(metrics?.totalAdmittedPatients || 0)}
-            </p>
-            <p className="text-[11px] text-base-content/50">Current bed occupancy</p>
-          </div>
-          <div className="p-3.5 rounded-xl bg-primary/10 text-primary">
-            <FaBed className="w-6 h-6" />
-          </div>
-        </div>
-      </div>
+      <StatGrid
+        loading={loading}
+        stats={[
+          { label: "Waiting for you", value: incomingTotal, hint: "Awaiting consultation", icon: FaUserClock, to: "/dashboard/doctor/incoming", highlight: incomingTotal > 0 },
+          { label: "Seen today", value: metrics?.todayConsultations, hint: "Consultations completed", icon: FaStethoscope, to: "/dashboard/doctor/attended-today" },
+          { label: "Admitted patients", value: metrics?.totalAdmittedPatients, hint: "Currently on the ward", icon: FaBed, to: "/dashboard/doctor/admitted" },
+          { label: "All consultations", value: metrics?.totalConsultations, hint: "Total on record", icon: FaUserCheck },
+        ]}
+      />
 
       {/* Dual Section: Incoming Consultation Queue Preview & Upcoming Appointments */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Left: Incoming Queue Quick Action Card */}
-        <div className="lg:col-span-6 bg-base-100 border border-base-200 shadow-sm rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-4">
+        <div className="xl:col-span-6 bg-base-100 border border-base-200 shadow-sm rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
           <div className="flex items-center justify-between border-b border-base-200 pb-3">
             <div className="flex items-center gap-3">
               <div className="p-3 bg-primary/10 text-primary rounded-xl">
@@ -350,13 +260,13 @@ const DoctorDashboard = () => {
                               {patient.name}
                             </span>
                             {patient.hospitalId && (
-                              <span className="badge badge-ghost badge-xs font-mono">
+                              <span className="hidden whitespace-nowrap text-xs text-base-content/60 sm:inline">
                                 {patient.hospitalId}
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 text-[11px] text-base-content/60">
-                            <span>Arrived: {patient.time}</span>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-base-content/65">
+                            <span className="whitespace-nowrap">Arrived {patient.time}</span>
                             <PatientStatusBadge
                               status={patient.status}
                               statusSenderName={patient.snapshot?.statusSenderName}
@@ -401,7 +311,7 @@ const DoctorDashboard = () => {
         </div>
 
         {/* Right: Upcoming Appointments */}
-        <div className="lg:col-span-6">
+        <div className="xl:col-span-6">
           <UpcomingAppointments />
         </div>
       </div>

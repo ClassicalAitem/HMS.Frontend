@@ -2,6 +2,16 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAppSelector } from "@/store/hooks";
 import chatAPI from "@/services/api/chatAPI";
+import {
+  announceChatRead,
+  cacheConversations,
+  cacheMessages,
+  createPendingMessage,
+  getCachedConversations,
+  getCachedMessages,
+  mergeLoadedMessages,
+  mergeMessage,
+} from "@/utils/chatMessages";
 import { getSocket } from "@/services/socket";
 import StaffDirectoryModal from "@/components/chat/StaffDirectoryModal";
 import BroadcastModal from "@/components/chat/BroadcastModal";
@@ -168,10 +178,10 @@ export const MessagesPage = () => {
 
   const [activeTab, setActiveTab] = useState("all");
   const [searchFilter, setSearchFilter] = useState("");
-  const [conversations, setConversations] = useState([]);
+  const [conversations, setConversations] = useState(() => getCachedConversations(currentUserId) || []);
   const [selectedConv, setSelectedConv] = useState(null);
   const [messages, setMessages] = useState([]);
-  const [loadingConv, setLoadingConv] = useState(true);
+  const [loadingConv, setLoadingConv] = useState(() => !getCachedConversations(currentUserId));
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [inputText, setInputText] = useState("");
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -201,6 +211,7 @@ export const MessagesPage = () => {
   const messagesEndRef = useRef(null);
   const messageInputRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const openConversationRef = useRef(null);
 
   const loadConversations = async () => {
     try {
@@ -208,6 +219,7 @@ export const MessagesPage = () => {
       const list = res?.data || [];
       const sanitized = isManagementRole ? list.filter((c) => c.type !== "direct") : list;
       setConversations(sanitized);
+      cacheConversations(currentUserId, sanitized);
     } catch (err) {
       console.error("Failed to load conversations:", err);
     } finally {
@@ -220,13 +232,17 @@ export const MessagesPage = () => {
   }, []);
 
   const loadMessages = useCallback(async (convId) => {
-    setLoadingMessages(true);
+    openConversationRef.current = convId;
+    const cached = getCachedMessages(currentUserId, convId);
+    setMessages(cached || []);
+    setLoadingMessages(!cached);
+    getSocket().emit("chat:join", { conversationId: convId });
     try {
       const res = await chatAPI.getMessages(convId);
-      setMessages(res?.data?.messages || []);
-
-      const socket = getSocket();
-      socket.emit("chat:join", { conversationId: convId });
+      // Another chat was opened while this one was loading
+      if (openConversationRef.current !== convId) return;
+      setMessages((prev) => mergeLoadedMessages(res?.data?.messages || [], prev));
+      announceChatRead();
 
       setConversations((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, isUnread: false } : c))
@@ -234,9 +250,9 @@ export const MessagesPage = () => {
     } catch (err) {
       console.error("Failed to load messages:", err);
     } finally {
-      setLoadingMessages(false);
+      if (openConversationRef.current === convId) setLoadingMessages(false);
     }
-  }, []);
+  }, [currentUserId]);
 
   const handleSelectConversation = useCallback((conv) => {
     setSelectedConv(conv);
@@ -255,6 +271,12 @@ export const MessagesPage = () => {
     );
     handleSelectConversation(requestedConversation || conversations[0]);
   }, [conversations, selectedConv, requestedConversationId, handleSelectConversation]);
+
+  useEffect(() => {
+    if (selectedConv && !loadingMessages && openConversationRef.current === selectedConv.id) {
+      cacheMessages(currentUserId, selectedConv.id, messages);
+    }
+  }, [messages, loadingMessages, selectedConv, currentUserId]);
 
   useEffect(() => {
     if (selectedConv) {
@@ -279,10 +301,10 @@ export const MessagesPage = () => {
       if (!newMsg) return;
 
       if (selectedConv && selectedConv.id === convId) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === newMsg.id)) return prev;
-          return [...prev, newMsg];
-        });
+        setMessages((prev) => mergeMessage(prev, newMsg));
+        if (newMsg.senderId !== currentUserId && document.visibilityState === "visible") {
+          chatAPI.markAsRead(convId).then(announceChatRead).catch(() => {});
+        }
       }
 
       let needsReload = false;
@@ -499,34 +521,36 @@ export const MessagesPage = () => {
     setSelectedPatient(null);
     setReplyingTo(null);
     setShowMentionMenu(false);
-    setSending(true);
 
     if (messageInputRef.current) {
       messageInputRef.current.style.height = "auto";
     }
 
-    try {
-      const socket = getSocket();
-      socket.emit("chat:stop_typing", {
-        conversationId: selectedConv.id,
-        userId: currentUserId,
-      });
+    getSocket().emit("chat:stop_typing", {
+      conversationId: selectedConv.id,
+      userId: currentUserId,
+    });
 
-      // Extract @mentions
-      const mentionMatches = content.match(/@([a-zA-Z0-9_-]+)/g);
-      let mentionedUserIds = [];
-      if (mentionMatches && conversationMembers.length > 0) {
-        const tags = mentionMatches.map((m) => m.slice(1).toLowerCase());
-        mentionedUserIds = conversationMembers
-          .filter(
-            (m) =>
-              tags.includes(m.username?.toLowerCase()) ||
-              tags.includes(m.name?.toLowerCase().split(" ")[0])
-          )
-          .map((m) => m.id);
-      }
+    // Extract @mentions
+    const mentionMatches = content.match(/@([a-zA-Z0-9_-]+)/g);
+    let mentionedUserIds = [];
+    if (mentionMatches && conversationMembers.length > 0) {
+      const tags = mentionMatches.map((m) => m.slice(1).toLowerCase());
+      mentionedUserIds = conversationMembers
+        .filter(
+          (m) =>
+            tags.includes(m.username?.toLowerCase()) ||
+            tags.includes(m.name?.toLowerCase().split(" ")[0])
+        )
+        .map((m) => m.id);
+    }
 
-      const res = await chatAPI.sendMessage({
+    // Show it straight away; it is marked if the server does not accept it.
+    const pending = createPendingMessage({
+      user,
+      userId: currentUserId,
+      userRole,
+      payload: {
         conversationId: selectedConv.id,
         content,
         patientRefId: patientTag || undefined,
@@ -534,19 +558,38 @@ export const MessagesPage = () => {
         replyToSenderName: currentReply?.senderName || undefined,
         replyToContent: currentReply?.content || undefined,
         mentions: mentionedUserIds.length > 0 ? mentionedUserIds : undefined,
-      });
+      },
+    });
+    setMessages((prev) => [...prev, pending]);
+    deliverMessage(pending);
+  };
 
-      const sentMsg = res?.data?.message;
-      if (sentMsg) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === sentMsg.id)) return prev;
-          return [...prev, sentMsg];
-        });
+  const deliverMessage = async (pending) => {
+    const updateOpenChat = (message) => {
+      if (openConversationRef.current === pending.conversationId) {
+        setMessages((prev) => mergeMessage(prev, message));
+        return;
       }
+      const cached = getCachedMessages(currentUserId, pending.conversationId);
+      if (cached) cacheMessages(currentUserId, pending.conversationId, mergeMessage(cached, message));
+    };
+
+    updateOpenChat({ ...pending, clientState: "sending" });
+    try {
+      const res = await chatAPI.sendMessage({
+        conversationId: pending.conversationId,
+        content: pending.content,
+        clientId: pending.clientId,
+        patientRefId: pending.patientRefId,
+        replyToMessageId: pending.replyToMessageId,
+        replyToSenderName: pending.replyToSenderName,
+        replyToContent: pending.replyToContent,
+        mentions: pending.mentions,
+      });
+      if (res?.data?.message) updateOpenChat(res.data.message);
     } catch (err) {
       console.error("Failed to send message:", err);
-    } finally {
-      setSending(false);
+      updateOpenChat({ ...pending, clientState: "failed" });
     }
   };
 
@@ -941,11 +984,11 @@ export const MessagesPage = () => {
                   const showDateDivider = !prevMsg || isDifferentDay(prevMsg.createdAt, msg.createdAt);
                   const msgAgeMinutes = (Date.now() - new Date(msg.createdAt).getTime()) / (1000 * 60);
                   const isWithin10Mins = msgAgeMinutes <= 10;
-                  const canEdit = !msg.isDeleted && isWithin10Mins && (msg.senderId === currentUserId || isPrivileged);
-                  const canDelete = !msg.isDeleted && isWithin10Mins && (msg.senderId === currentUserId || isPrivileged);
+                  const canEdit = !msg.isDeleted && !msg.clientState && isWithin10Mins && (msg.senderId === currentUserId || isPrivileged);
+                  const canDelete = !msg.isDeleted && !msg.clientState && isWithin10Mins && (msg.senderId === currentUserId || isPrivileged);
 
                   return (
-                    <React.Fragment key={msg.id}>
+                    <React.Fragment key={msg.clientId || msg.id}>
                       {showDateDivider && (
                         <div className="flex items-center justify-center my-3 select-none">
                           <div className="flex-1 h-px bg-base-300/80" />
@@ -970,7 +1013,7 @@ export const MessagesPage = () => {
                         )}
 
                         <div className="flex items-center gap-1.5 max-w-[85%] sm:max-w-[75%] relative">
-                          {isMe && (
+                          {isMe && !msg.clientState && (
                             <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center gap-1 shrink-0 bg-base-100/95 backdrop-blur-md border border-base-300 shadow-md px-2 py-1 rounded-full">
                               {!msg.isDeleted && (
                                 <button
@@ -1119,7 +1162,17 @@ export const MessagesPage = () => {
                                     <span className="italic text-[8px] opacity-75">(edited)</span>
                                   )}
                                   <span>{formatTime(msg.createdAt)}</span>
-                                  {isMe && !msg.isDeleted && (
+                                  {msg.clientState === "sending" && <span>Sending</span>}
+                                  {msg.clientState === "failed" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => deliverMessage(msg)}
+                                      className="font-semibold underline cursor-pointer"
+                                    >
+                                      Not sent. Try again
+                                    </button>
+                                  )}
+                                  {isMe && !msg.isDeleted && !msg.clientState && (
                                     <button
                                       type="button"
                                       onClick={(e) => {

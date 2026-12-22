@@ -297,7 +297,7 @@ const AdminDashboard = () => {
               <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
                 Active Admissions
               </span>
-              <span className="p-2.5 rounded-xl bg-warning/15 text-warning-content">
+              <span className="p-2.5 rounded-xl bg-warning/15 text-base-content">
                 <FaBed className="w-4 h-4" />
               </span>
             </div>

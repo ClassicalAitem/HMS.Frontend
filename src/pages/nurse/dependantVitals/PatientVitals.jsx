@@ -141,7 +141,7 @@ const PatientVitals = () => {
         <Sidebar onCloseSidebar={closeSidebar} />
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-base-300/20">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-base-200">
         <Header onToggleSidebar={toggleSidebar} />
 
         <div className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto p-3 sm:p-5 lg:p-6">

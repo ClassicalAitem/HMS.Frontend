@@ -101,12 +101,12 @@ const IncomingScan = () => {
           <div className="grid gap-4">
             <div className="form-control w-full">
               <label className="label">
-                <span className="label-text font-medium">Scan files *</span>
+                <span className="label-text font-medium">Scan report (Word .doc or .docx, up to 1 MB each) *</span>
               </label>
               <input
                 type="file"
                 multiple
-                accept="image/*,.pdf"
+                accept=".doc,.docx"
                 onChange={handleFileChange}
                 className="file-input file-input-bordered w-full"
               />

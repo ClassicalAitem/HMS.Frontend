@@ -30,7 +30,7 @@ import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { getVitalsByPatient, createVital, normalizeVitalsResponse, getLatestVital, sortVitalsByTime } from "@/services/api/vitalsAPI";
 import { getAllAppointments } from "@/services/api/appointmentsAPI";
 import { getInventories } from "@/services/api/inventoryAPI";
-import { createPrescription } from "@/services/api/prescriptionsAPI";
+import { checkDrugSafety, createPrescription } from "@/services/api/prescriptionsAPI";
 import { buildDurationString, hasConcentrationData, parseMedicationString } from "@/utils/prescriptionsCalculator";
 import BloodTransfusionTab from "@/components/admitted/BloodTransfusionTab";
 import avatarImg from "@/assets/images/incomingLogo.jpg";
@@ -966,6 +966,11 @@ const CreateSurgicalNote = () => {
     };
 
     try {
+      // Before the note is saved, so going back never leaves a note without its medicines
+      const safety = validPrescriptions.length > 0
+        ? await checkDrugSafety({ patientId: effectivePatientId, dependantId, medications: validPrescriptions })
+        : {};
+
       let surgeryResult = null;
       const targetSurgeryId = editSurgery?._id || editSurgery?.id || querySurgeryId;
       if (isEditMode && targetSurgeryId) {
@@ -1021,6 +1026,7 @@ const CreateSurgicalNote = () => {
             ...(admissionId ? { admissionId } : {}),
             status: 'pending',
             medications: rxMedications,
+            ...safety,
           }, createdSurgeryId, 'surgery');
 
           // Explicitly update patient / dependant status to awaiting_pharmacy so Pharmacist sees them in their queue
@@ -1037,6 +1043,7 @@ const CreateSurgicalNote = () => {
           toast.success("Post-operative prescriptions sent to pharmacy!");
         } catch (rxErr) {
           console.warn("[SurgicalNote] Failed to submit prescription order:", rxErr);
+          toast.error("The note was saved, but the medicines were not sent to the pharmacy. Prescribe them again.", { duration: 10000 });
         }
       }
 

@@ -19,10 +19,31 @@ export const NotificationProvider = ({ children }) => {
   const [lastUpdate, setLastUpdate] = useState(Date.now());
   const [incomingUpdate, setIncomingUpdate] = useState(0);
   const [labReadyUpdate, setLabReadyUpdate] = useState(0);
+  const [feed, setFeed] = useState([]);
   const roleRef = useRef(null);
   const pathnameRef = useRef(location.pathname);
   const lastLabRefreshRef = useRef(0);
   const queueDebounceRef = useRef(null);
+
+  // Kept in memory only, never in storage, because entries contain patient names.
+  const addToFeed = useCallback((type, payload) => {
+    const sender = [payload?.senderName, payload?.fromRole && `(${payload.fromRole})`].filter(Boolean).join(' ');
+    setFeed((prev) => [
+      {
+        id: `${Date.now()}-${Math.random()}`,
+        type,
+        name: payload?.subjectName || 'Unknown patient',
+        status: `${payload?.isCalled ? 'Called: ' : ''}${String(payload?.status || (type === 'lab' ? 'result ready' : 'incoming')).replace(/_/g, ' ')}`,
+        note: payload?.reason || '',
+        sender,
+        at: Date.now(),
+        read: false,
+      },
+      ...prev,
+    ].slice(0, 30));
+  }, []);
+  const markFeedRead = useCallback(() => setFeed((prev) => prev.map((n) => ({ ...n, read: true }))), []);
+  const clearFeed = useCallback(() => setFeed([]), []);
 
   const refreshQueueCount = useCallback(() => {
     const role = roleRef.current;
@@ -107,6 +128,7 @@ export const NotificationProvider = ({ children }) => {
       disconnectSocket();
       setIncomingCount(0);
       setLabReadyCount(0);
+      setFeed([]);
       return;
     }
 
@@ -132,6 +154,7 @@ export const NotificationProvider = ({ children }) => {
     };
 
     const handleIncoming = (payload) => {
+      addToFeed('incoming', payload);
       setLastUpdate(Date.now());
       setIncomingUpdate((update) => update + 1);
       refreshQueueCount();
@@ -169,6 +192,7 @@ export const NotificationProvider = ({ children }) => {
 
     // Fires when a lab or sonography result is ready for doctor/medical-director review
     const handleLabReady = (payload) => {
+      addToFeed('lab', payload);
       setLastUpdate(Date.now());
       setLabReadyUpdate((update) => update + 1);
       // Increment count locally on real-time event without heavy DB re-query
@@ -212,6 +236,14 @@ export const NotificationProvider = ({ children }) => {
     };
     socket.on('patient:statusChanged', handleStatusChanged);
     socket.on('queue:midnight-reset', handleStatusChanged);
+
+    // Someone whose shift ended asks HR or an admin for more time
+    const handleShiftRequest = () => {
+      if (!['human-resource', 'hr', 'admin', 'super-admin'].includes(normalizedRole)) return;
+      addToFeed('shift', { subjectName: 'Extra time requested', status: 'Open the rota to answer it' });
+      toast('A staff member is asking for extra time after their shift. Open the rota to answer.', { id: 'shift-request', duration: 10000 });
+    };
+    socket.on('shift:request', handleShiftRequest);
 
     const handleForceLogout = (payload) => {
       if (payload?.excludeUserId && String(payload.excludeUserId) === String(userId)) {
@@ -261,11 +293,12 @@ export const NotificationProvider = ({ children }) => {
       socket.off('patient:labResultReady', handleLabReady);
       socket.off('patient:statusChanged', handleStatusChanged);
       socket.off('queue:midnight-reset', handleStatusChanged);
+      socket.off('shift:request', handleShiftRequest);
       socket.off('force_logout', handleForceLogout);
       if (midnightTimer) clearTimeout(midnightTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isAuthenticated, user, refreshLabReadyCount, refreshQueueCount]);
+  }, [isAuthenticated, user, refreshLabReadyCount, refreshQueueCount, addToFeed]);
 
   const clearLabReadyCount = useCallback(() => setLabReadyCount(0), []);
 
@@ -277,6 +310,10 @@ export const NotificationProvider = ({ children }) => {
         refreshQueueCount,
         refreshLabReadyCount,
         clearLabReadyCount,
+        feed,
+        unreadFeed: feed.filter((n) => !n.read).length,
+        markFeedRead,
+        clearFeed,
         lastUpdate,
         incomingUpdate,
         labReadyUpdate,

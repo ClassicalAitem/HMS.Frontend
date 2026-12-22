@@ -168,7 +168,7 @@ const ViewAllAdmissions = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-base-300/20">
+    <div className="flex min-h-screen bg-base-200">
       {/* Mobile Backdrop Overlay */}
       {isSidebarOpen && (
         <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={closeSidebar} />

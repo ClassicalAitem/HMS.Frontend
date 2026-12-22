@@ -542,7 +542,7 @@ const HrStaffManagement = () => {
                               <label
                                 className={`cursor-pointer inline-flex items-center gap-2 px-3 py-1 rounded-xl border transition-all ${
                                   isOnLeave
-                                    ? "bg-warning/15 border-warning/40 text-warning-content font-bold shadow-xs"
+                                    ? "bg-warning/15 border-warning/40 text-base-content font-bold shadow-xs"
                                     : "bg-base-200/40 border-base-300 hover:border-warning/50 text-base-content/70"
                                 }`}
                               >

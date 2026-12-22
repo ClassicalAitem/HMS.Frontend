@@ -8,7 +8,7 @@ const SHORTCUT_GROUPS = [
     shortcuts: [
       { keys: ['Ctrl', 'I'], desc: 'Jump directly to your role Incoming Patient Queue' },
       { keys: ['Ctrl', 'E'], desc: 'Log Out / Exit session prompt' },
-      { keys: ['Ctrl', 'K'], desc: 'Instantly focus patient search box to start typing immediately' },
+      { keys: ['Ctrl', 'K'], desc: 'Search patients, pages and actions from anywhere' },
       { keys: ['Alt', 'D'], desc: 'Jump directly to your role Dashboard' },
       { keys: ['Esc'], desc: 'Close any active modal or dropdown' },
       { keys: ['Ctrl', '/'], desc: 'Open this Keyboard Shortcuts cheat sheet' },

@@ -579,7 +579,7 @@ const IvFluidTab = ({
                     </div>
 
                     {ord.isDispensed && (ord.dispensedByName || ord.dispensedAt) && (
-                      <div className="rounded-lg border border-success/20 bg-success/5 px-2.5 py-1.5 text-[10px] text-success-content">
+                      <div className="rounded-lg border border-success/20 bg-success/5 px-2.5 py-1.5 text-[10px] text-base-content">
                         <span className="font-semibold">Dispensed by:</span> {ord.dispensedByName || 'Pharmacist'}
                         {ord.dispensedAt && <span className="ml-2">@ {formatNigeriaDateTimeShort(ord.dispensedAt)}</span>}
                       </div>
@@ -593,7 +593,7 @@ const IvFluidTab = ({
                             <FaCheckCircle className="w-3 h-3" /> Payment Cleared: Approved for infusion administration
                           </div>
                         ) : (
-                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-warning/10 text-warning-content text-[11px] font-semibold border border-warning/30">
+                          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-warning/10 text-base-content text-[11px] font-semibold border border-warning/30">
                             <FaExclamationTriangle className="w-3 h-3 text-warning" /> Payment Pending: Awaiting Cashier receipt or HMO authorization
                           </div>
                         )}

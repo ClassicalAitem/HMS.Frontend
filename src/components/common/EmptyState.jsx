@@ -13,20 +13,20 @@ const EmptyState = ({
     <div className="flex flex-col items-center text-center py-4">
       <div className="relative mb-1">
         <div className="flex items-center justify-center w-28 h-auto rounded-full">
-          <div className="text-base-content/40 animate-bounce">
+          <div className="text-base-content/40">
             {icon || <FiBox className="w-auto h-8" />}
           </div>
         </div>
       </div>
 
-      <h3 className="text-md font-semibold text-base-content mb-4">{title}</h3>
-      <p className="max-w-xs text-sm text-base-content/70 mb-6 hidden">{description}</p>
+      <h3 className="text-base font-semibold text-base-content mb-1">{title}</h3>
+      <p className="max-w-xs text-sm text-base-content/70 mb-4">{description}</p>
 
       {onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-white shadow hover:bg-primary/90 active:scale-[0.98] transition text-md"
+          className="flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-primary-content hover:bg-primary/90 transition text-sm font-medium"
           aria-label={actionLabel}
         >
           <SlRefresh className="w-4 h-4" />

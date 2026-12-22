@@ -1,0 +1,85 @@
+import React from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { MdLockOutline } from 'react-icons/md';
+import { FiLogOut } from 'react-icons/fi';
+import { useAppSelector } from '@/store/hooks';
+import { getDisplayName, getInitials, getRoleLabel } from '@/utils/rolePaths';
+import { openLogoutPrompt, usePublishNav, useShell } from './shellStore';
+
+const formatBadge = (badge) => (typeof badge === 'number' && badge > 99 ? '99+' : badge);
+
+/**
+ * One sidebar for every role. Each role supplies only its menu items:
+ * { icon, label, path, active, badge }
+ */
+const SidebarShell = ({ items, onCloseSidebar }) => {
+  const location = useLocation();
+  const collapsed = useShell('collapsed');
+  const { user } = useAppSelector((state) => state.auth);
+  usePublishNav(items);
+
+  const photo = user?.profilePicture || user?.profileImage;
+  const name = getDisplayName(user);
+
+  return (
+    <aside data-sidebar="true" className="flex h-full w-full flex-col border-r border-base-300 bg-base-100 pt-16">
+      <nav aria-label="Main menu" className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-4">
+        {items.map(({ icon: Icon, label, path, active, badge }) => (
+          <Link
+            key={path}
+            to={path}
+            onClick={onCloseSidebar}
+            aria-current={active ? 'page' : undefined}
+            title={collapsed ? label : undefined}
+            className={`shell-link ${active ? 'shell-link-active' : ''}`}
+          >
+            <Icon className="h-[1.15rem] w-[1.15rem] shrink-0" />
+            <span className="shell-label flex-1 truncate">{label}</span>
+            {Boolean(badge) && (
+              <span className="shell-badge" aria-label={typeof badge === 'number' ? `${badge} waiting` : undefined}>
+                {formatBadge(badge)}
+              </span>
+            )}
+          </Link>
+        ))}
+      </nav>
+
+      <div className="space-y-1 border-t border-base-300 p-3">
+        <Link
+          to="/change-password"
+          onClick={onCloseSidebar}
+          title={collapsed ? 'Change password' : undefined}
+          className={`shell-link ${location.pathname === '/change-password' ? 'shell-link-active' : ''}`}
+        >
+          <MdLockOutline className="h-[1.15rem] w-[1.15rem] shrink-0" />
+          <span className="shell-label">Change password</span>
+        </Link>
+        <button
+          type="button"
+          onClick={openLogoutPrompt}
+          title={collapsed ? 'Log out' : undefined}
+          className="shell-link w-full hover:!bg-error/10 hover:!text-error"
+        >
+          <FiLogOut className="h-[1.15rem] w-[1.15rem] shrink-0" />
+          <span className="shell-label">Log out</span>
+        </button>
+        <Link
+          to="/profile"
+          onClick={onCloseSidebar}
+          title={collapsed ? name : 'View profile'}
+          className="mt-2 flex items-center gap-3 overflow-hidden rounded-xl p-1.5 transition-colors hover:bg-base-200"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary/12 text-xs font-bold text-primary">
+            {photo ? <img src={photo} alt="" className="h-full w-full object-cover" /> : getInitials(user)}
+          </span>
+          <span className="shell-label min-w-0">
+            <span className="block truncate text-sm font-semibold capitalize text-base-content">{name}</span>
+            <span className="block truncate text-xs text-base-content/60">{getRoleLabel(user)}</span>
+          </span>
+        </Link>
+      </div>
+    </aside>
+  );
+};
+
+export default SidebarShell;

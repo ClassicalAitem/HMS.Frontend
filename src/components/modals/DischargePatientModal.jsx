@@ -132,7 +132,7 @@ const DischargePatientModal = ({
 
           {/* Doctor Clearance Status Card */}
           {isDoctorCleared ? (
-            <div className="bg-success/10 border border-success/30 rounded-2xl p-3.5 space-y-1.5 text-xs text-success-content">
+            <div className="bg-success/10 border border-success/30 rounded-2xl p-3.5 space-y-1.5 text-xs text-base-content">
               <div className="flex items-center gap-2 font-bold text-success">
                 <FaCheckCircle className="w-4 h-4 shrink-0" />
                 <span>Doctor Discharge Clearance Certified</span>
@@ -142,7 +142,7 @@ const DischargePatientModal = ({
               </p>
             </div>
           ) : (
-            <div className="bg-warning/10 border border-warning/30 rounded-2xl p-3.5 space-y-1 text-xs text-warning-content">
+            <div className="bg-warning/10 border border-warning/30 rounded-2xl p-3.5 space-y-1 text-xs text-base-content">
               <div className="flex items-center gap-2 font-bold text-warning">
                 <FaExclamationTriangle className="w-4 h-4 shrink-0" />
                 <span>Doctor Discharge Clearance Required</span>

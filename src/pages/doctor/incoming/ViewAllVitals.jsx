@@ -195,7 +195,7 @@ useEffect(() => {
    <DoctorLayout>
 
 
-      <div className="flex overflow-hidden flex-col flex-1 bg-base-300/20 min-w-0">
+      <div className="flex overflow-hidden flex-col flex-1 bg-base-200 min-w-0">
        
         <div className="flex overflow-y-auto flex-col p-2 py-1 h-full sm:p-6 sm:py-4">
           {/* Header */}

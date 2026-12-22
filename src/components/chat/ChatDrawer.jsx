@@ -2,6 +2,16 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAppSelector } from "@/store/hooks";
 import chatAPI from "@/services/api/chatAPI";
+import {
+  announceChatRead,
+  cacheConversations,
+  cacheMessages,
+  createPendingMessage,
+  getCachedConversations,
+  getCachedMessages,
+  mergeLoadedMessages,
+  mergeMessage,
+} from "@/utils/chatMessages";
 import { getSocket } from "@/services/socket";
 import StaffDirectoryModal from "./StaffDirectoryModal";
 import BroadcastModal from "./BroadcastModal";
@@ -166,7 +176,7 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
   const isManagementRole = MANAGEMENT_ROLES.has(userRole) || MANAGEMENT_ROLES.has(rawUserRole);
 
   const [activeTab, setActiveTab] = useState("all"); // 'all' | 'roles' | 'direct' | 'broadcast'
-  const [conversations, setConversations] = useState([]);
+  const [conversations, setConversations] = useState(() => getCachedConversations(currentUserId) || []);
   const [selectedConv, setSelectedConv] = useState(null);
   const [messages, setMessages] = useState([]);
   const [loadingConv, setLoadingConv] = useState(false);
@@ -196,15 +206,17 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
   const messagesEndRef = useRef(null);
   const messageInputRef = useRef(null);
   const typingTimeoutRef = useRef(null);
+  const openConversationRef = useRef(null);
 
   // Load conversations
   const loadConversations = async () => {
-    setLoadingConv(true);
+    setLoadingConv(!getCachedConversations(currentUserId));
     try {
       const res = await chatAPI.getConversations();
       const list = res?.data || [];
       const sanitized = isManagementRole ? list.filter((c) => c.type !== "direct") : list;
       setConversations(sanitized);
+      cacheConversations(currentUserId, sanitized);
     } catch (err) {
       console.error("Failed to load conversations:", err);
     } finally {
@@ -215,19 +227,23 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
   useEffect(() => {
     if (isOpen) {
       loadConversations();
+      if (selectedConv) loadMessages(selectedConv.id);
     }
   }, [isOpen]);
 
   // Load messages for selected conversation
   const loadMessages = async (convId) => {
-    setLoadingMessages(true);
+    openConversationRef.current = convId;
+    const cached = getCachedMessages(currentUserId, convId);
+    setMessages(cached || []);
+    setLoadingMessages(!cached);
+    getSocket().emit("chat:join", { conversationId: convId });
     try {
       const res = await chatAPI.getMessages(convId);
-      setMessages(res?.data?.messages || []);
-
-      // Join socket room
-      const socket = getSocket();
-      socket.emit("chat:join", { conversationId: convId });
+      // Another chat was opened while this one was loading
+      if (openConversationRef.current !== convId) return;
+      setMessages((prev) => mergeLoadedMessages(res?.data?.messages || [], prev));
+      announceChatRead();
 
       // Mark as read locally in conversation list
       setConversations((prev) =>
@@ -236,7 +252,7 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
     } catch (err) {
       console.error("Failed to load messages:", err);
     } finally {
-      setLoadingMessages(false);
+      if (openConversationRef.current === convId) setLoadingMessages(false);
     }
   };
 
@@ -249,6 +265,12 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
     setChatSearchQuery("");
     loadMessages(conv.id);
   };
+
+  useEffect(() => {
+    if (selectedConv && !loadingMessages && openConversationRef.current === selectedConv.id) {
+      cacheMessages(currentUserId, selectedConv.id, messages);
+    }
+  }, [messages, loadingMessages, selectedConv, currentUserId]);
 
   useEffect(() => {
     if (selectedConv) {
@@ -276,10 +298,11 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
 
       // Update active thread
       if (selectedConv && selectedConv.id === convId) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === newMsg.id)) return prev;
-          return [...prev, newMsg];
-        });
+        setMessages((prev) => mergeMessage(prev, newMsg));
+        // A closed drawer keeps its chat up to date but has not been read
+        if (isOpen && newMsg.senderId !== currentUserId && document.visibilityState === "visible") {
+          chatAPI.markAsRead(convId).then(announceChatRead).catch(() => {});
+        }
       }
 
       // Update conversations list snippet
@@ -294,7 +317,7 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
                 lastMessageText: newMsg.content,
                 lastMessageAt: newMsg.createdAt,
                 lastSenderName: newMsg.senderName,
-                isUnread: selectedConv?.id === convId ? false : true,
+                isUnread: !(isOpen && selectedConv?.id === convId),
               }
               : c
           );
@@ -385,7 +408,7 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
       socket.off("chat:typing", handleTyping);
       socket.off("chat:stop_typing", handleStopTyping);
     };
-  }, [selectedConv, currentUserId]);
+  }, [selectedConv, currentUserId, isOpen]);
 
   const handleToggleReaction = async (messageId, emoji) => {
     try {
@@ -499,34 +522,36 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
     setSelectedPatient(null);
     setReplyingTo(null);
     setShowMentionMenu(false);
-    setSending(true);
 
     if (messageInputRef.current) {
       messageInputRef.current.style.height = "auto";
     }
 
-    try {
-      const socket = getSocket();
-      socket.emit("chat:stop_typing", {
-        conversationId: selectedConv.id,
-        userId: currentUserId,
-      });
+    getSocket().emit("chat:stop_typing", {
+      conversationId: selectedConv.id,
+      userId: currentUserId,
+    });
 
-      // Extract @mentions
-      const mentionMatches = content.match(/@([a-zA-Z0-9_-]+)/g);
-      let mentionedUserIds = [];
-      if (mentionMatches && conversationMembers.length > 0) {
-        const tags = mentionMatches.map((m) => m.slice(1).toLowerCase());
-        mentionedUserIds = conversationMembers
-          .filter(
-            (m) =>
-              tags.includes(m.username?.toLowerCase()) ||
-              tags.includes(m.name?.toLowerCase().split(" ")[0])
-          )
-          .map((m) => m.id);
-      }
+    // Extract @mentions
+    const mentionMatches = content.match(/@([a-zA-Z0-9_-]+)/g);
+    let mentionedUserIds = [];
+    if (mentionMatches && conversationMembers.length > 0) {
+      const tags = mentionMatches.map((m) => m.slice(1).toLowerCase());
+      mentionedUserIds = conversationMembers
+        .filter(
+          (m) =>
+            tags.includes(m.username?.toLowerCase()) ||
+            tags.includes(m.name?.toLowerCase().split(" ")[0])
+        )
+        .map((m) => m.id);
+    }
 
-      const res = await chatAPI.sendMessage({
+    // Show it straight away; it is marked if the server does not accept it.
+    const pending = createPendingMessage({
+      user,
+      userId: currentUserId,
+      userRole,
+      payload: {
         conversationId: selectedConv.id,
         content,
         patientRefId: patientTag || undefined,
@@ -534,19 +559,38 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
         replyToSenderName: currentReply?.senderName || undefined,
         replyToContent: currentReply?.content || undefined,
         mentions: mentionedUserIds.length > 0 ? mentionedUserIds : undefined,
-      });
+      },
+    });
+    setMessages((prev) => [...prev, pending]);
+    deliverMessage(pending);
+  };
 
-      const sentMsg = res?.data?.message;
-      if (sentMsg) {
-        setMessages((prev) => {
-          if (prev.some((m) => m.id === sentMsg.id)) return prev;
-          return [...prev, sentMsg];
-        });
+  const deliverMessage = async (pending) => {
+    const updateOpenChat = (message) => {
+      if (openConversationRef.current === pending.conversationId) {
+        setMessages((prev) => mergeMessage(prev, message));
+        return;
       }
+      const cached = getCachedMessages(currentUserId, pending.conversationId);
+      if (cached) cacheMessages(currentUserId, pending.conversationId, mergeMessage(cached, message));
+    };
+
+    updateOpenChat({ ...pending, clientState: "sending" });
+    try {
+      const res = await chatAPI.sendMessage({
+        conversationId: pending.conversationId,
+        content: pending.content,
+        clientId: pending.clientId,
+        patientRefId: pending.patientRefId,
+        replyToMessageId: pending.replyToMessageId,
+        replyToSenderName: pending.replyToSenderName,
+        replyToContent: pending.replyToContent,
+        mentions: pending.mentions,
+      });
+      if (res?.data?.message) updateOpenChat(res.data.message);
     } catch (err) {
       console.error("Failed to send message:", err);
-    } finally {
-      setSending(false);
+      updateOpenChat({ ...pending, clientState: "failed" });
     }
   };
 
@@ -917,15 +961,15 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
                     const isMe = msg.senderId === currentUserId;
                     const msgAgeMinutes = (Date.now() - new Date(msg.createdAt).getTime()) / (1000 * 60);
                     const isWithin10Mins = msgAgeMinutes <= 10;
-                    const canEdit = (isMe || isPrivileged) && !msg.isDeleted && isWithin10Mins;
-                    const canDelete = (isMe || isPrivileged) && !msg.isDeleted && isWithin10Mins;
+                    const canEdit = !msg.clientState && (isMe || isPrivileged) && !msg.isDeleted && isWithin10Mins;
+                    const canDelete = !msg.clientState && (isMe || isPrivileged) && !msg.isDeleted && isWithin10Mins;
                     const isUrgent = msg.messageType === "urgent";
                     const isAnnouncement = msg.messageType === "announcement";
                     const prevMsg = idx > 0 ? messages[idx - 1] : null;
                     const showDateDivider = !prevMsg || isDifferentDay(prevMsg.createdAt, msg.createdAt);
 
                     return (
-                      <React.Fragment key={msg.id}>
+                      <React.Fragment key={msg.clientId || msg.id}>
                         {showDateDivider && (
                           <div className="flex items-center justify-center my-2.5 select-none">
                             <div className="flex-1 h-px bg-base-300/80" />
@@ -950,7 +994,7 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
                           )}
 
                           <div className="flex items-center gap-1.5 max-w-[85%] relative">
-                            {isMe && (
+                            {isMe && !msg.clientState && (
                               <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center gap-1 shrink-0 bg-base-100/95 backdrop-blur-md border border-base-300 shadow-md px-2 py-1 rounded-full">
                                 {!msg.isDeleted && (
                                   <button
@@ -1098,7 +1142,17 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
                                       <span className="italic opacity-70 text-[8px]">(edited)</span>
                                     )}
                                     <span>{formatTime(msg.createdAt)}</span>
-                                    {isMe && !msg.isDeleted && (
+                                    {msg.clientState === "sending" && <span>Sending</span>}
+                                  {msg.clientState === "failed" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => deliverMessage(msg)}
+                                      className="font-semibold underline cursor-pointer"
+                                    >
+                                      Not sent. Try again
+                                    </button>
+                                  )}
+                                  {isMe && !msg.isDeleted && !msg.clientState && (
                                       <button
                                         type="button"
                                         onClick={(e) => {

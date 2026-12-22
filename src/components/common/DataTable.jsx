@@ -152,7 +152,8 @@ const DataTable = ({
 
     // Apply sorting if sortable
     if (sortable && sortConfig.key) {
-      filtered.sort((a, b) => {
+      // Copy first: sorting in place would reorder the caller's own array
+      filtered = [...filtered].sort((a, b) => {
         const aValue = a[sortConfig.key];
         const bValue = b[sortConfig.key];
 
@@ -174,11 +175,13 @@ const DataTable = ({
     }
 
     return filtered;
-  }, [memoizedData, searchTerm, sortConfig, columns, searchable, sortable]);
+  }, [memoizedData, searchTerm, sortConfig, columns, searchable, sortable, searchFilter]);
 
   // Pagination logic
   const totalPages = Math.ceil(filteredAndSortedData.length / entriesPerPage);
-  const startIndex = (currentPage - 1) * entriesPerPage;
+  // Rows can disappear while someone is on a later page (live queues, filters)
+  const page = Math.min(currentPage, Math.max(totalPages, 1));
+  const startIndex = (page - 1) * entriesPerPage;
   const endIndex = startIndex + entriesPerPage;
   const currentData = paginated ? filteredAndSortedData.slice(startIndex, endIndex) : filteredAndSortedData;
 
@@ -213,9 +216,9 @@ const DataTable = ({
   };
 
   // Render cell content
-  const renderCell = (item, column) => {
+  const renderCell = (item, column, rowIndex) => {
     if (column.render) {
-      return column.render(item[column.key], item);
+      return column.render(item[column.key], item, rowIndex);
     }
     return item[column.key];
   };
@@ -225,15 +228,26 @@ const DataTable = ({
     const maxVisible = 5;
     if (totalPages <= maxVisible) return Array.from({ length: totalPages }, (_, i) => i + 1);
     let start, end;
-    if (currentPage <= 3) {
+    if (page <= 3) {
       start = 1; end = maxVisible;
-    } else if (currentPage >= totalPages - 2) {
+    } else if (page >= totalPages - 2) {
       start = totalPages - maxVisible + 1; end = totalPages;
     } else {
-      start = currentPage - 2; end = currentPage + 2;
+      start = page - 2; end = page + 2;
     }
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   };
+
+  const emptyMessage = searchable && searchTerm ? (
+    <>
+      <p className="text-base-content/70">Nothing matches “{searchTerm}”.</p>
+      <button type="button" onClick={() => handleTableSearchChange('')} className="mt-2 font-medium text-primary hover:underline">
+        Clear search
+      </button>
+    </>
+  ) : (
+    <p className="text-base-content/60">No records yet.</p>
+  );
 
   return (
     <div className={`w-full min-w-0 ${className}`}>
@@ -242,7 +256,7 @@ const DataTable = ({
         <div className="flex flex-col gap-3 items-stretch mb-4 sm:flex-row sm:items-center sm:justify-between">
           {/* Search */}
           <div className="relative w-full max-w-md sm:flex-1">
-            <div className="flex absolute inset-y-0 left-0 items-center pl-3 pointer-events-none">
+            <div className="flex absolute inset-y-0 left-0 z-10 items-center pl-3 pointer-events-none">
               <FaSearch className="w-4 h-4 text-base-content/50" />
             </div>
             <input
@@ -267,7 +281,7 @@ const DataTable = ({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border border-base-300/40 bg-base-100 w-full min-w-0">
+      <div className="overflow-hidden rounded-xl border border-base-300 bg-base-100 w-full min-w-0">
 
         {/* ---------- Mobile: stacked label/value cards (below sm) ---------- */}
         <div className={`sm:hidden overflow-auto ${maxHeight}`}>
@@ -289,7 +303,7 @@ const DataTable = ({
                           {column.title || column.key}
                         </span>
                         <span className={`text-right text-xs ${column.className || 'text-base-content/80'}`}>
-                          {renderCell(item, column)}
+                          {renderCell(item, column, startIndex + index)}
                         </span>
                       </div>
                     ))}
@@ -298,25 +312,24 @@ const DataTable = ({
               ))}
             </div>
           ) : (
-            <div className="px-4 py-8 text-center text-sm text-base-content/50">
-              No data found
-            </div>
+            <div className="px-4 py-10 text-center text-sm">{emptyMessage}</div>
           )}
         </div>
 
         {/* ---------- Desktop/tablet: table (sm and up) ---------- */}
         <div className={`hidden sm:block overflow-x-auto overflow-y-auto ${maxHeight}`}>
-          <table className="table w-full table-zebra">
+          <table className="table w-full">
             <thead className="sticky top-0 z-10 bg-base-200">
               <tr className="">
                 {columns.map((column) => (
                   <th
                     key={column.key}
-                    className={`border border-base-300 px-4 py-3 text-left text-xs font-medium 2xl:text-sm text-base-content/60 uppercase tracking-wider ${
+                    className={`border-b border-base-300 px-4 py-3 text-left text-xs font-semibold text-base-content/70 ${
                       sortable && column.sortable !== false
                         ? 'cursor-pointer hover:bg-base-300 transition-colors'
                         : ''
                     }`}
+                    aria-sort={sortConfig.key === column.key ? (sortConfig.direction === 'asc' ? 'ascending' : 'descending') : undefined}
                     onClick={() => column.sortable !== false && handleSort(column.key)}
                   >
                     <div className="flex gap-2 items-center">
@@ -332,8 +345,8 @@ const DataTable = ({
                 currentData.map((item, index) => (
                   <tr
                     key={item.id || index}
-                    className={`text-xs transition-colors hover:bg-base-200/50 ${
-                      onRowClick ? 'cursor-pointer hover:shadow-md' : ''
+                    className={`text-sm transition-colors hover:bg-base-200/60 ${
+                      onRowClick ? 'cursor-pointer' : ''
                     }`}
                     onClick={(e) => {
                       if (e.target.closest('button, a, input, select, textarea, [role="button"]')) return;
@@ -343,19 +356,19 @@ const DataTable = ({
                     {columns.map((column) => (
                       <td
                         key={column.key}
-                        className={`border border-base-300 px-4 2xl:py-3 py-2 2xl:text-sm text-xs ${column.className || 'text-base-content/70'} ${
+                        className={`border-b border-base-200 px-4 py-3 text-sm ${column.className || 'text-base-content/80'} ${
                           column.truncate ? 'max-w-xs truncate' : 'whitespace-nowrap'
                         }`}
                       >
-                        {renderCell(item, column)}
+                        {renderCell(item, column, startIndex + index)}
                       </td>
                     ))}
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={columns.length} className="px-4 py-8 text-center text-base-content/50">
-                    No data found
+                  <td colSpan={columns.length} className="px-4 py-12 text-center text-sm">
+                    {emptyMessage}
                   </td>
                 </tr>
               )}
@@ -368,7 +381,9 @@ const DataTable = ({
       {paginated && (
         <div className="flex flex-col gap-3 justify-between items-center px-2 mt-4 lg:flex-row">
           <div className="py-1 text-xs sm:text-sm text-base-content/70 text-center lg:text-left">
-            Showing {startIndex + 1} to {Math.min(endIndex, filteredAndSortedData.length)} of {filteredAndSortedData.length} entries
+            {filteredAndSortedData.length === 0
+              ? 'No entries'
+              : `Showing ${startIndex + 1} to ${Math.min(endIndex, filteredAndSortedData.length)} of ${filteredAndSortedData.length} entries`}
           </div>
 
           <div className="flex flex-col gap-3 items-center w-full sm:w-auto sm:flex-row sm:gap-4">
@@ -395,32 +410,32 @@ const DataTable = ({
             {totalPages > 1 && (
               <div className="flex gap-1 sm:gap-2 items-center flex-wrap justify-center">
                 <button
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1}
+                  onClick={() => handlePageChange(page - 1)}
+                  disabled={page === 1}
                   className="btn btn-xs sm:btn-sm btn-circle btn-ghost disabled:opacity-50"
                 >
                   <FaChevronLeft className="w-3 h-3" />
                 </button>
 
                 <div className="flex gap-1 items-center">
-                  {getVisiblePages().map((page) => (
+                  {getVisiblePages().map((number) => (
                     <button
-                      key={page}
-                      onClick={() => handlePageChange(page)}
+                      key={number}
+                      onClick={() => handlePageChange(number)}
                       className={`btn btn-xs sm:btn-sm ${
-                        currentPage === page
+                        page === number
                           ? 'btn-primary'
                           : 'btn-ghost'
                       }`}
                     >
-                      {page}
+                      {number}
                     </button>
                   ))}
                 </div>
 
                 <button
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
+                  onClick={() => handlePageChange(page + 1)}
+                  disabled={page === totalPages}
                   className="btn btn-xs sm:btn-sm btn-circle btn-ghost disabled:opacity-50"
                 >
                   <FaChevronRight className="w-3 h-3" />

@@ -7,7 +7,7 @@ import { getMetrics } from "@/services/api/metricsAPI";
 import { getPatients } from "@/services/api/patientsAPI";
 import { getDependants } from "@/services/api/dependantAPI";
 import { getVitalsByNurse } from "@/services/api/vitalsAPI";
-import KolakLoader from "@/components/common/KolakLoader";
+import { PageIntro, StatGrid } from "@/components/common/shell/PageParts";
 import {
   FaHeartbeat,
   FaBed,
@@ -141,7 +141,7 @@ const NurseDashboard = () => {
                   hour: "2-digit",
                   minute: "2-digit",
                 })
-              : "â€”",
+              : "—",
           }));
 
         const filteredDependants = dependants
@@ -159,7 +159,7 @@ const NurseDashboard = () => {
                   hour: "2-digit",
                   minute: "2-digit",
                 })
-              : "â€”",
+              : "—",
           }));
 
         const merged = [...filteredPatients, ...filteredDependants].sort((a, b) => {
@@ -216,10 +216,10 @@ const NurseDashboard = () => {
           return {
             headingTag: "Vital Signs Recorded",
             name: nameResolved,
-            patientId: pid || "â€”",
+            patientId: pid || "—",
             time: v?.createdAt
               ? new Date(v.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-              : "â€”",
+              : "—",
             status: v?.status || "Recorded",
           };
         });
@@ -268,36 +268,18 @@ const NurseDashboard = () => {
 
   return (
     <NurseLayout>
-      {tasksLoading && incomingLoading && <KolakLoader fullscreen />}
 
       <main className="space-y-5 min-w-0">
-          {/* Welcome & Shift Status Banner */}
-          <div className="bg-base-100 border border-base-200 shadow-sm rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-bold text-base-content">
-                  {greeting}, {nurseDisplayName} 👋
-                </h2>
-              </div>
-              <p className="text-xs sm:text-sm text-base-content/60 flex items-center gap-2">
-                <FaCalendarAlt className="w-3.5 h-3.5 text-primary" />
-                <span>{currentDateFormatted}</span>
-                <span>·</span>
-                <span>Nursing Care &amp; Clinical Triage Station</span>
-              </p>
-            </div>
-
-            {/* Quick Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                onClick={() => navigate("/dashboard/nurse/admitted")}
-                className="btn btn-sm btn-outline btn-primary rounded-xl font-semibold gap-1.5 shadow-sm"
-              >
-                <FaBed className="w-3.5 h-3.5" />
-                <span>Inpatient Ward</span>
-              </button>
-            </div>
-          </div>
+          <PageIntro
+            title={`${greeting}, ${nurseDisplayName}`}
+            subtitle={currentDateFormatted}
+            actions={
+              <>
+                <button onClick={() => navigate("/dashboard/nurse/admitted")} className="btn btn-outline btn-primary"><FaBed /> Inpatient ward</button>
+                <button onClick={() => navigate("/dashboard/nurse/incoming")} className="btn btn-primary"><FaHeartbeat /> See incoming patients</button>
+              </>
+            }
+          />
 
           {awaitingAdmissionCount > 0 && (
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-warning/30 bg-warning/10 p-4 sm:px-5">
@@ -319,84 +301,14 @@ const NurseDashboard = () => {
             </div>
           )}
 
-          {/* 4 KPI Summary Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Card 1: Today's Vitals Recorded */}
-            <div
-              onClick={() => navigate("/dashboard/nurse/incoming")}
-              className="bg-base-100 border border-base-200 hover:border-primary/40 shadow-sm rounded-2xl p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all hover:shadow-md"
-            >
-              <div className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-                  Vitals Recorded
-                </span>
-                <p className="text-2xl sm:text-3xl font-extrabold text-primary">
-                  {tasksLoading ? "—" : tasksCount}
-                </p>
-                <p className="text-[11px] text-base-content/50">Today&apos;s observations</p>
-              </div>
-              <div className="p-3.5 rounded-xl bg-primary/10 text-primary">
-                <FaClipboardCheck className="w-6 h-6" />
-              </div>
-            </div>
-
-            {/* Card 2: Incoming Queue Waiting */}
-            <div
-              onClick={() => navigate("/dashboard/nurse/incoming")}
-              className="bg-base-100 border border-base-200 hover:border-primary/40 shadow-sm rounded-2xl p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all hover:shadow-md"
-            >
-              <div className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-                  Incoming Queue
-                </span>
-                <p className="text-2xl sm:text-3xl font-extrabold text-base-content">
-                  {incomingLoading ? "—" : incomingTotalCount}
-                </p>
-                <p className="text-[11px] text-base-content/50">Awaiting nurse action</p>
-              </div>
-              <div className="p-3.5 rounded-xl bg-primary/10 text-primary">
-                <RiArrowLeftRightFill className="w-6 h-6" />
-              </div>
-            </div>
-
-            {/* Card 3: Admitted Inpatients */}
-            <div
-              onClick={() => navigate("/dashboard/nurse/admitted")}
-              className="bg-base-100 border border-base-200 hover:border-primary/40 shadow-sm rounded-2xl p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all hover:shadow-md"
-            >
-              <div className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-                  Admitted Patients
-                </span>
-                <p className="text-2xl sm:text-3xl font-extrabold text-base-content">
-                  {tasksLoading ? "—" : admittedCount}
-                </p>
-                <p className="text-[11px] text-base-content/50">Current bed occupancy</p>
-              </div>
-              <div className="p-3.5 rounded-xl bg-primary/10 text-primary">
-                <FaBed className="w-6 h-6" />
-              </div>
-            </div>
-
-            {/* Card 4: Recent Care Logs */}
-            <div
-              onClick={refreshActivity}
-              className="bg-base-100 border border-base-200 hover:border-primary/40 shadow-sm rounded-2xl p-4 sm:p-5 flex items-center justify-between cursor-pointer transition-all hover:shadow-md"
-            >
-              <div className="space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-                  Logged Actions
-                </span>
-                <p className="text-2xl sm:text-3xl font-extrabold text-base-content">
-                  {activityLoading ? "—" : recentActivity.length}
-                </p>
-                <p className="text-[11px] text-base-content/50">Recent nurse entries</p>
-              </div>
-              <div className="p-3.5 rounded-xl bg-primary/10 text-primary">
-                <FaHeartbeat className="w-6 h-6" />
-              </div>
-            </div>
-          </div>
+          <StatGrid
+            stats={[
+              { label: "Incoming patients", value: incomingTotalCount, hint: "Awaiting nurse action", icon: RiArrowLeftRightFill, to: "/dashboard/nurse/incoming", loading: incomingLoading, highlight: incomingTotalCount > 0 },
+              { label: "Vitals recorded", value: tasksCount, hint: "Today", icon: FaClipboardCheck, loading: tasksLoading },
+              { label: "Admitted patients", value: admittedCount, hint: "Currently on the ward", icon: FaBed, to: "/dashboard/nurse/admitted", loading: tasksLoading },
+              { label: "Recent entries", value: recentActivity.length, hint: "Logged by you", icon: FaHeartbeat, loading: activityLoading },
+            ]}
+          />
 
           {/* Section 1: Tasks Assigned & Incoming Queue Preview */}
           <TaskAssigned

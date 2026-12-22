@@ -26,6 +26,7 @@ import { getPatients } from '@/services/api/patientsAPI'
 import { getDependants } from '@/services/api/dependantAPI'
 import PrescriptionDetailsModal from '@/components/modals/PrescriptionDetailsModal'
 import { formatNigeriaDate, formatNigeriaDateTime } from '@/utils/formatDateTimeUtils'
+import StockAlerts from '@/components/pharmacist/dashboard/StockAlerts'
 import KolakLoader from '@/components/common/KolakLoader'
 import { toast } from 'react-hot-toast'
 
@@ -340,18 +341,6 @@ const PharmacistDashboard = () => {
     { name: 'Out Of Stock', value: pct(outOfStock), raw: outOfStock, color: '#ef4444' },
   ]
 
-  // Low stock medicine alerts
-  const lowStockMedicines = useMemo(() => {
-    return inventoryItems
-      .filter(item => {
-        const s = (item.status || '').toLowerCase()
-        const qty = Number(item.quantity ?? 0)
-        const reorder = Number(item.reorderLevel ?? 10)
-        return s === 'low_stock' || s === 'out_of_stock' || qty <= reorder
-      })
-      .slice(0, 5)
-  }, [inventoryItems])
-
   // Custom Chart Tooltip
   const CustomTooltip = ({ active, payload }) => {
     if (!active || !payload || !payload.length) return null
@@ -659,22 +648,7 @@ const PharmacistDashboard = () => {
               </div>
             </div>
 
-            {/* Low stock notice alert */}
-            {lowStockMedicines.length > 0 && (
-              <div className="pt-3 border-t border-base-200">
-                <div className="text-xs font-bold text-warning flex items-center gap-1.5 mb-2">
-                  <FaExclamationTriangle className="w-3.5 h-3.5" />
-                  <span>Low Stock Warnings ({lowStockMedicines.length})</span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {lowStockMedicines.map((m, idx) => (
-                    <span key={idx} className="badge badge-warning badge-outline text-[11px] gap-1 font-medium">
-                      {m.name || m.drugName || 'Medicine'} ({m.quantity ?? 0} left)
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
+            <StockAlerts />
           </div>
 
           {/* Right Column (7 cols): Live Pharmacy Queue Preview */}

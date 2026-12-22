@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppSelector } from '@/store/hooks';
 import { getAllWards } from '@/services/api/wardAPI';
 import { getAdmissions, getNursingStatistics } from '@/services/api/admissionApi';
+import { admittedName, admittedPerson, getWardOccupancy } from '@/utils/wardBeds';
 import { PacStatusBadge } from '@/components/common';
 import {
   FaBaby,
@@ -25,15 +26,6 @@ const unwrapList = (response, key) => {
   const data = response?.data?.data ?? response?.data ?? response;
   if (Array.isArray(data)) return data;
   return Array.isArray(data?.[key]) ? data[key] : [];
-};
-
-const admissionWardId = (admission) => {
-  const ward = admission?.ward;
-  return String(
-    admission?.wardId ||
-    (ward && typeof ward === 'object' ? ward.id || ward._id : ward) ||
-    ''
-  );
 };
 
 const toDateInputValue = (date) => {
@@ -87,6 +79,8 @@ const resolveDateRange = (preset, customStart, customEnd) => {
   };
 };
 
+const REFRESH_MS = 60_000;
+
 const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = [] }) => {
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
@@ -104,6 +98,8 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
   });
   const [customEnd, setCustomEnd] = useState(() => toDateInputValue(new Date()));
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(null);
   const [selectedWardId, setSelectedWardId] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const floorWardIdSet = useMemo(
@@ -114,42 +110,24 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
     () => resolveDateRange(datePreset, customStart, customEnd),
     [datePreset, customStart, customEnd]
   );
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async ({ background = false } = {}) => {
     try {
-      setLoading(true);
-      const [wardsRes, admissionsRes] = await Promise.allSettled([
+      if (!background) setLoading(true);
+      const [wardsRes, admissionsRes] = await Promise.all([
         getAllWards(),
-        getAdmissions(),
+        getAdmissions({ status: 'active' }, { background, skipErrorToast: true }),
       ]);
-
-      [wardsRes, admissionsRes].forEach((result) => {
-        if (result.status === 'rejected') {
-          console.error('WardBedBoard: Failed to load statistics data:', result.reason);
-        }
-      });
-
-      const wardsList = wardsRes.status === 'fulfilled' ? unwrapList(wardsRes.value, 'wards') : [];
-      const admList = admissionsRes.status === 'fulfilled'
-        ? unwrapList(admissionsRes.value, 'admissions')
-        : [];
-      const scopedAdmissions = admList.filter((admission) =>
-        floorWardIdSet.has(admissionWardId(admission))
+      setWards(
+        unwrapList(wardsRes, 'wards').filter((ward) => floorWardIdSet.has(String(ward.id || ward._id)))
       );
-      const scopedWardList = (Array.isArray(wardsList) ? wardsList : []).filter((ward) =>
-        floorWardIdSet.has(String(ward.id || ward._id))
+      setAdmissions(
+        unwrapList(admissionsRes, 'admissions').filter((admission) => admission.confirmedAt && !admission.dischargedAt)
       );
-
-      setWards(scopedWardList);
-      // Filter for active (not discharged) admissions with a confirmed bed
-      const activeConfirmed = scopedAdmissions.filter(
-        (a) =>
-          !['discharged', 'cancelled'].includes(String(a.status || '').toLowerCase()) &&
-          !a.dischargedAt &&
-          (a.confirmedAt || a.bedNumber)
-      );
-      setAdmissions(activeConfirmed);
+      setLoadedAt(new Date());
+      setLoadFailed(false);
     } catch (err) {
       console.error('WardBedBoard: Failed to load bed data:', err);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -192,9 +170,15 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
 
   useEffect(() => {
     loadData();
-    const handleRefresh = () => loadData();
-    window.addEventListener('fast-refresh-table', handleRefresh);
-    return () => window.removeEventListener('fast-refresh-table', handleRefresh);
+    const refresh = () => {
+      if (!document.hidden) loadData({ background: true });
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [loadData]);
 
   useEffect(() => {
@@ -209,37 +193,24 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
     const patientId = admission.patientId || admission.patient?.id;
     if (!patientId) return;
 
-    if (normalizedRole === 'doctor') {
-      navigate(`/dashboard/doctor/admitted/${patientId}`);
-    } else {
-      navigate(`/dashboard/nurse/admitted/${patientId}`);
-    }
+    const chart = admission.dependantId ? `${patientId}/dependant/${admission.dependantId}` : patientId;
+    const admissionId = encodeURIComponent(admission._id || admission.id || '');
+    navigate(`/dashboard/${normalizedRole === 'doctor' ? 'doctor' : 'nurse'}/admitted/${chart}?admissionId=${admissionId}`, {
+      state: { admission, dependantId: admission.dependantId, from: 'admitted' },
+    });
   };
 
-  // Map active admissions by ward and bed number
-  const wardBedMap = useMemo(() => {
-    const map = {};
-    admissions.forEach((adm) => {
-      const wId = adm.wardId || (adm.ward?.id ?? 'unassigned');
-      if (!map[wId]) map[wId] = {};
-      const rawBed = String(adm.bedNumber || '').trim();
-      const normBed = rawBed.toLowerCase().replace(/^bed\s*/i, '');
-      map[wId][normBed] = adm;
-      if (rawBed) map[wId][rawBed] = adm;
-    });
-    return map;
-  }, [admissions]);
-
-  // Overall Occupancy Stats
-  const totalCapacity = useMemo(() => {
-    return wards.reduce((sum, w) => sum + (Number(w.occupancy) || 0), 0);
-  }, [wards]);
-
-  const totalOccupied = admissions.length;
-  const vacantBeds = Math.max(0, totalCapacity - totalOccupied);
-  const totalDischargeReady = useMemo(() => {
-    return admissions.filter((a) => a.dischargeReady).length;
-  }, [admissions]);
+  const wardBeds = useMemo(
+    () => new Map(wards.map((ward) => [ward.id, getWardOccupancy(ward, admissions)])),
+    [wards, admissions]
+  );
+  const allBeds = [...wardBeds.values()];
+  const totalCapacity = allBeds.reduce((sum, ward) => sum + ward.capacity, 0);
+  const totalOccupied = allBeds.reduce((sum, ward) => sum + ward.occupied, 0);
+  const totalDischargeReady = allBeds.reduce(
+    (sum, ward) => sum + ward.slots.filter((slot) => slot.admission?.dischargeReady).length,
+    0
+  );
 
   const statisticValue = (key) =>
     statisticsLoading || statisticsError || !statisticsData ? '—' : statisticsData[key] ?? 0;
@@ -356,10 +327,9 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
           <h3 className="font-bold text-lg text-base-content flex items-center gap-2">
             <FaBed className="text-primary w-5 h-5" />
             Ward Bed Floor Map
-            <span className="badge badge-primary badge-sm">Live Status</span>
           </h3>
           <p className="text-xs text-base-content/70 mt-0.5">
-            Real-time visual map of all hospital beds, occupancy levels, and discharge clearances.
+            Beds on the floor you chose.{loadedAt ? ` Updated ${loadedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}, checked every minute.` : ''}
           </p>
         </div>
 
@@ -378,7 +348,7 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
             <span className="text-base-content/80">Discharge Ready ({totalDischargeReady})</span>
           </div>
           <button 
-            onClick={loadData} 
+            onClick={() => loadData()} 
             className="btn btn-ghost btn-circle btn-xs text-base-content/70"
             title="Refresh bed occupancy"
           >
@@ -386,6 +356,17 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
           </button>
         </div>
       </div>
+
+      {loadFailed && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-error bg-base-100 p-4 text-sm">
+          <span>
+            {loadedAt
+              ? 'The beds could not be updated, so what you see may be old.'
+              : 'The beds could not be loaded. Do not take any bed as free until they load.'}
+          </span>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => loadData()}>Try again</button>
+        </div>
+      )}
 
       {/* Ward Filter Pills & Search */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -401,7 +382,7 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
             All Wards ({totalOccupied}/{totalCapacity})
           </button>
           {wards.map((ward) => {
-            const wardAdmissions = admissions.filter((a) => (a.wardId || a.ward?.id) === ward.id);
+            const beds = wardBeds.get(ward.id);
             return (
               <button
                 key={ward.id}
@@ -412,7 +393,7 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
                     : 'btn-ghost text-base-content/70 hover:text-base-content'
                 }`}
               >
-                {ward.name} ({wardAdmissions.length}/{ward.occupancy || '—'})
+                {ward.name} ({beds.occupied}/{beds.capacity})
               </button>
             );
           })}
@@ -433,21 +414,8 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
       {/* Ward Cards & Bed Grids */}
       <div className="space-y-6">
         {filteredWards.map((ward) => {
-          const capacity = Number(ward.occupancy) || 10;
-          const wardAdms = wardBedMap[ward.id] || {};
-          const occupiedCount = Object.keys(wardAdms).length;
-          const pct = Math.min(100, Math.round((occupiedCount / Math.max(1, capacity)) * 100));
-
-          // Generate bed slots from 1 to capacity
-          const bedSlots = Array.from({ length: capacity }, (_, i) => {
-            const bedNumStr = String(i + 1);
-            const admission = wardAdms[bedNumStr] || wardAdms[`bed ${bedNumStr}`] || wardAdms[`Bed ${bedNumStr}`] || null;
-            return {
-              bedNumber: `Bed ${bedNumStr}`,
-              rawIndex: i + 1,
-              admission,
-            };
-          });
+          const { capacity, slots: bedSlots, problems, occupied: occupiedCount, available } = wardBeds.get(ward.id);
+          const pct = capacity ? Math.round((occupiedCount / capacity) * 100) : 0;
 
           // Filter by search query if present
           const displayedSlots = bedSlots.filter((slot) => {
@@ -455,8 +423,8 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
             const q = searchQuery.toLowerCase().trim();
             if (slot.bedNumber.toLowerCase().includes(q)) return true;
             if (slot.admission) {
-              const name = `${slot.admission.patient?.firstName || ''} ${slot.admission.patient?.lastName || ''}`.toLowerCase();
-              const hospId = (slot.admission.patient?.hospitalId || '').toLowerCase();
+              const name = admittedName(slot.admission).toLowerCase();
+              const hospId = (admittedPerson(slot.admission)?.hospitalId || '').toLowerCase();
               return name.includes(q) || hospId.includes(q);
             }
             return false;
@@ -480,7 +448,7 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
                       )}
                     </h4>
                     <span className="text-xs text-base-content/70">
-                      Capacity: {capacity} Beds • {occupiedCount} Occupied • {Math.max(0, capacity - occupiedCount)} Available
+                      Capacity: {capacity} Beds • {occupiedCount} Occupied • {available} Available
                     </span>
                   </div>
                 </div>
@@ -495,13 +463,32 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
                 </div>
               </div>
 
+              {capacity === 0 && (
+                <p className="text-sm text-base-content/70">The number of beds is not set for this ward. An admin can set it under Wards.</p>
+              )}
+              {problems.length > 0 && (
+                <div role="status" className="rounded-xl border border-warning px-4 py-3 text-sm">
+                  <p className="font-semibold">Needs correcting</p>
+                  {problems.map(({ admission, reason }) => (
+                    <button
+                      key={admission._id || admission.id}
+                      type="button"
+                      className="block text-left hover:underline"
+                      onClick={() => openPatientChart(admission)}
+                    >
+                      {admittedName(admission)}: {reason}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               {/* Grid of Beds */}
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
                 {displayedSlots.map((slot) => {
                   const isOccupied = Boolean(slot.admission);
                   const adm = slot.admission;
-                  const patient = adm?.patient;
-                  const fullName = patient ? `${patient.firstName || ''} ${patient.lastName || ''}`.trim() : 'Patient Admitted';
+                  const patient = admittedPerson(adm);
+                  const fullName = admittedName(adm);
                   const daysAdmitted = adm?.admittedAt
                     ? Math.max(1, Math.ceil((new Date() - new Date(adm.admittedAt)) / (1000 * 60 * 60 * 24)))
                     : 1;
@@ -548,7 +535,7 @@ const WardBedBoard = ({ onSelectAdmission, userRole = 'nurse', floorWardIds = []
                           {adm?.doctorId && (
                             <div className="flex items-center gap-1 text-[10px] text-base-content/60 truncate">
                               <FaUserMd className="w-2.5 h-2.5 shrink-0" />
-                              <span className="truncate">{adm.doctorName || 'Attending Doctor'}</span>
+                              <span className="truncate capitalize">{adm.doctorName || 'Attending Doctor'}</span>
                             </div>
                           )}
                           {adm?.pacCode && (

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { askAboutDrugWarnings } from '@/utils/drugWarnings';
 import toast from 'react-hot-toast';
 import { config } from '../../config/env';
 import { showErrorToast } from '../../utils/errorHandler';
@@ -14,13 +15,56 @@ const apiClient = axios.create({
   },
 });
 
+// Loading a page: give up on a stuck request after 15 seconds and try once more.
+const GET_TIMEOUT_MS = 15000;
+const RETRY_TIMEOUT_MS = 30000;
+
+// Several parts of a page often ask for the same thing at the same moment. Share that
+// one request instead of sending it again. Nothing is kept once it has been answered.
+const pendingGets = new Map();
+const sendGet = apiClient.get.bind(apiClient);
+
+apiClient.get = (url, options = {}) => {
+  if (options.signal || options.responseType) return sendGet(url, options);
+
+  const key = JSON.stringify([localStorage.getItem('token'), url, options]);
+  const pending = pendingGets.get(key);
+  if (pending) return pending;
+
+  const attempt = async () => {
+    try {
+      return await sendGet(url, { timeout: GET_TIMEOUT_MS, ...options, willRetry: true });
+    } catch (error) {
+      if (error?.code !== 'ECONNABORTED') throw error;
+      return sendGet(url, { ...options, timeout: RETRY_TIMEOUT_MS });
+    }
+  };
+  const request = attempt().finally(() => {
+    if (pendingGets.get(key) === request) pendingGets.delete(key);
+  });
+  pendingGets.set(key, request);
+  return request;
+};
+
+// After anything is saved, the next load must be a new request.
+const forgetPendingGets = (requestConfig) => {
+  if (String(requestConfig?.method || 'get').toLowerCase() !== 'get') pendingGets.clear();
+};
+
 // Request interceptor
 apiClient.interceptors.request.use(
   (config) => {
-    // User activity heartbeat: every API request confirms the session is in active use
-    try {
-      broadcastActivity();
-    } catch {}
+    forgetPendingGets(config);
+
+    // Requests a person causes keep the session alive. Automatic checks must not,
+    // or an unattended computer would never be logged out.
+    if (!config.background) {
+      try {
+        broadcastActivity();
+      } catch {
+        // Only the idle timer is affected.
+      }
+    }
 
     // Get token from localStorage
     const directToken = localStorage.getItem('token');
@@ -82,9 +126,18 @@ const handleExpiredSession = () => {
 
 // Response interceptor
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    forgetPendingGets(response.config);
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
+    forgetPendingGets(originalRequest);
+
+    // Timed out on the first try: it is tried again before anyone is told
+    if (originalRequest?.willRetry && error.code === 'ECONNABORTED') {
+      return Promise.reject(error);
+    }
 
     // Record diagnostics for failed requests (e.g. 4xx, 5xx)
     try {
@@ -138,6 +191,26 @@ apiClient.interceptors.response.use(
           return Promise.reject(refreshError);
         }
       }
+    }
+
+    // The shift ended: the lock screen explains it once instead of an error for every request
+    if (error.response?.data?.isShiftLocked) {
+      window.dispatchEvent(new CustomEvent('shift-locked', { detail: error.response.data }));
+      return Promise.reject(error);
+    }
+
+    // An allergy or drug clash: ask the prescriber, then send the same request again with the answer
+    if (error.response?.data?.isDrugWarning) {
+      const { warnings } = error.response.data;
+      const reason = await askAboutDrugWarnings(warnings);
+      if (reason) {
+        const body = typeof originalRequest.data === 'string' ? JSON.parse(originalRequest.data) : originalRequest.data;
+        return apiClient({
+          ...originalRequest,
+          data: { ...body, safetyOverride: { reason, keys: warnings.map((warning) => warning.key) } },
+        });
+      }
+      error.response.data.error = 'Not saved. Change the medicine, then save again.';
     }
 
     if (!error.config?.skipErrorToast && error.response?.status !== 401) {

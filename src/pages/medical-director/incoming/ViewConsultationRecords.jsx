@@ -189,7 +189,7 @@ const ViewConsultationRecords = () => {
         <Sidebar />
       </div>
 
-      <div className="flex overflow-hidden flex-col flex-1 bg-base-300/20">
+      <div className="flex overflow-hidden flex-col flex-1 bg-base-200">
         <Header onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)} />
 
         <div className="flex overflow-y-auto flex-col p-4 sm:p-6 space-y-6">

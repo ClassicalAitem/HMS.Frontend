@@ -1,12 +1,15 @@
-import React, { useState, useRef, useEffect } from "react";
-import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import React, { useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { FiMenu, FiMessageSquare, FiRefreshCw, FiSearch, FiSidebar } from "react-icons/fi";
 import { useAppSelector } from "@/store/hooks";
-import { FaBars, FaSearch, FaKeyboard, FaTimes, FaUserCircle, FaComments } from "react-icons/fa";
-import { SlRefresh } from "react-icons/sl";
-import ThemeSwitcher from "./ThemeSwitcher";
 import HospitalFavicon from "@/assets/images/favicon.svg";
 import useChatSocket from "@/hook/useChatSocket";
 import ChatDrawer from "@/components/chat/ChatDrawer";
+import { getRoleLabel } from "@/utils/rolePaths";
+import ThemeSwitcher from "./ThemeSwitcher";
+import CommandPalette from "./shell/CommandPalette";
+import { NotificationMenu, UserMenu } from "./shell/HeaderMenus";
+import { openCommandPalette, toggleRail, useShell } from "./shell/shellStore";
 
 export const getRolePatientsPath = (role = "") => {
   const norm = (role || "").toLowerCase().trim().replace(/_/g, "-");
@@ -42,6 +45,9 @@ export const getRolePatientsPath = (role = "") => {
       return "/dashboard/laboratory/patients";
     case "sonographer":
       return "/dashboard/sonographer/patients";
+    case "human-resource":
+    case "hr":
+      return "/dashboard/hr/patients";
     case "surgeon":
       return "/dashboard/surgeon/incoming";
     default:
@@ -49,281 +55,99 @@ export const getRolePatientsPath = (role = "") => {
   }
 };
 
-const Header = ({ onToggleSidebar }) => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [searchParams] = useSearchParams();
-  const { user } = useAppSelector((state) => state.auth);
-  const userRole = user?.role || user?.accountType || "";
+const SHARED_PAGES = [
+  ["/profile", "Profile"],
+  ["/messages", "Messages"],
+  ["/tickets", "Support and tickets"],
+  ["/change-password", "Change password"],
+];
 
-  const urlSearch = searchParams.get("search") || searchParams.get("q") || "";
-  const [headerSearch, setHeaderSearch] = useState(() => urlSearch || "");
-  const [isSearchExpanded, setIsSearchExpanded] = useState(() => Boolean(urlSearch));
+const Header = ({ onToggleSidebar }) => {
+  const { pathname } = useLocation();
+  const { user } = useAppSelector((state) => state.auth);
+  const nav = useShell("nav");
+  const collapsed = useShell("collapsed");
   const [isChatOpen, setIsChatOpen] = useState(false);
   const { unreadCount } = useChatSocket();
-  const inputRef = useRef(null);
 
-  // Sync with URL param if it changes
-  useEffect(() => {
-    if (urlSearch !== undefined) {
-      setHeaderSearch((prev) => (urlSearch !== prev ? urlSearch : prev));
-      if (urlSearch) setIsSearchExpanded(true);
-    }
-  }, [urlSearch]);
-
-  // Two-way sync: listen to updates typed directly in the table search box
-  useEffect(() => {
-    const handleSyncFromTable = (e) => {
-      const q = e?.detail?.query ?? "";
-      setHeaderSearch(q);
-      if (q) setIsSearchExpanded(true);
-    };
-    window.addEventListener("sync-header-search", handleSyncFromTable);
-    return () => window.removeEventListener("sync-header-search", handleSyncFromTable);
-  }, []);
-
-  // Allow global shortcut (Ctrl+K) to focus this header search input
-  useEffect(() => {
-    const handleFocusSearch = () => {
-      setIsSearchExpanded(true);
-      setTimeout(() => {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }, 50);
-    };
-    window.addEventListener("focus-header-search", handleFocusSearch);
-    return () => window.removeEventListener("focus-header-search", handleFocusSearch);
-  }, []);
-
-  // Handle route change: clear search when leaving patient list page, or focus only when entering via shortcut
-  useEffect(() => {
-    const targetPath = getRolePatientsPath(userRole);
-    const isOnPatientSearchPage = location.pathname === targetPath;
-
-    if (isOnPatientSearchPage && location.state?.focusSearch) {
-      setIsSearchExpanded(true);
-      const timer = setTimeout(() => {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }, 60);
-      window.history.replaceState({}, "");
-      return () => clearTimeout(timer);
-    }
-
-    if (!isOnPatientSearchPage) {
-      if (!urlSearch) {
-        setHeaderSearch("");
-        setIsSearchExpanded(false);
-        window.dispatchEvent(new CustomEvent("apply-table-search", { detail: { query: "" } }));
-      }
-    }
-  }, [location.pathname, location.state, userRole, urlSearch]);
-
-  const handleRefresh = () => {
-    window.location.reload();
-  };
-
-  // Real-time keystroke synchronization between Top Search and Table
-  const handleSearchChange = (val) => {
-    setHeaderSearch(val);
-
-    // Live broadcast to DataTable / active patient queues
-    window.dispatchEvent(new CustomEvent("apply-table-search", { detail: { query: val } }));
-
-    // If currently on a patient list page, update the browser URL search query without reloads
-    const isPatientPage = location.pathname.includes("/patient") || location.pathname.includes("/allPatients");
-    if (isPatientPage) {
-      const newUrl = new URL(window.location.href);
-      if (val.trim()) {
-        newUrl.searchParams.set("search", val.trim());
-      } else {
-        newUrl.searchParams.delete("search");
-      }
-      window.history.replaceState({}, "", newUrl.toString());
-    }
-  };
-
-  const handleClearSearch = () => {
-    handleSearchChange("");
-    inputRef.current?.focus();
-  };
-
-  const handleSearchSubmit = (e) => {
-    if (e) e.preventDefault();
-    const query = headerSearch.trim();
-    const targetPath = getRolePatientsPath(userRole);
-    const isOnTarget = location.pathname === targetPath;
-
-    if (!isOnTarget) {
-      if (query) {
-        navigate(`${targetPath}?search=${encodeURIComponent(query)}`);
-      } else {
-        navigate(targetPath);
-      }
-    }
-
-    // Ensure table receives the final search term
-    window.dispatchEvent(new CustomEvent("apply-table-search", { detail: { query } }));
-  };
-
-  const handleOpenShortcuts = () => {
-    if (typeof window.openShortcutsGuide === "function") {
-      window.openShortcutsGuide();
-    } else {
-      window.dispatchEvent(new CustomEvent("open-shortcuts-guide"));
-    }
-  };
+  const shared = SHARED_PAGES.find(([path]) => pathname.startsWith(path));
+  const current = shared ? null : nav.find((item) => item.active);
+  const title = shared?.[1] || current?.label || "Kolak Hospital";
+  const isSubPage = current && current.path !== pathname;
 
   return (
     <div className="h-16 shrink-0">
-      <header className="fixed inset-x-0 top-0 z-[60] h-16 border-b border-base-200 bg-base-100">
-        <div className="flex h-full items-center">
-          {/* Desktop Logo */}
-          <div className="hidden h-full w-64 shrink-0 items-center border-r border-base-200 px-4 lg:flex">
-            <div className="flex items-center gap-2">
-              <img src={HospitalFavicon} alt="Kolak Hospital" className="h-10 w-auto shrink-0" />
-              <div className="flex min-w-0 flex-col items-center">
-                <span className="text-xl font-bold text-base-content">Kolak</span>
-                <span className="text-xs text-base-content/70">- Hospital -</span>
-              </div>
-            </div>
+      <header className="fixed inset-x-0 top-0 z-[60] flex h-16 items-center border-b border-base-300 bg-base-100">
+        <div className="shell-brand hidden h-full shrink-0 items-center gap-2.5 overflow-hidden border-r border-base-300 px-4 lg:flex">
+          <img src={HospitalFavicon} alt="Kolak Hospital" className="h-9 w-auto shrink-0" />
+          <div className="shell-label leading-tight">
+            <span className="block text-lg font-bold text-base-content">Kolak</span>
+            <span className="block text-xs text-base-content/60">Hospital</span>
           </div>
+        </div>
 
-          {/* Mobile Menu & Logo */}
-          <div className="flex h-full items-center gap-2 px-3 lg:hidden">
-            <button
-              onClick={onToggleSidebar}
-              className="btn btn-ghost btn-circle btn-sm shrink-0"
-              title="Toggle Menu"
-              aria-label="Toggle menu"
-            >
-              <FaBars className="h-4 w-4" />
-            </button>
-            <img src={HospitalFavicon} alt="" className="h-9 w-auto shrink-0" />
-            <div className="flex flex-col">
-              <span className="text-base font-bold text-base-content">Kolak</span>
-              <span className="text-[10px] text-base-content/70">- Hospital -</span>
-            </div>
-          </div>
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-3 lg:px-4">
+          <button type="button" onClick={onToggleSidebar} className="header-icon lg:hidden" aria-label="Open menu">
+            <FiMenu className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            onClick={toggleRail}
+            className="header-icon hidden lg:inline-flex"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <FiSidebar className="h-[1.1rem] w-[1.1rem]" />
+          </button>
 
-          {/* Right Action Icons (with Expandable Search) */}
-          <div className="ml-auto flex shrink-0 items-center gap-1 px-3 sm:gap-2 lg:px-4">
-            {/* Expandable Search Input (Collapses to icon next to keyboard icon) */}
-            <div className="relative flex items-center">
-              {isSearchExpanded ? (
-                <form
-                  onSubmit={handleSearchSubmit}
-                  className="relative flex items-center transition-all duration-300 ease-in-out w-48 sm:w-64 md:w-80"
-                >
-                  <FaSearch className="absolute left-3 text-primary text-xs pointer-events-none" />
-                  <input
-                    ref={inputRef}
-                    id="header-patient-search"
-                    type="text"
-                    placeholder="Search patient... (Ctrl+K)"
-                    value={headerSearch}
-                    onChange={(e) => handleSearchChange(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape") {
-                        handleSearchChange("");
-                        setIsSearchExpanded(false);
-                      }
-                    }}
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="input input-sm w-full pl-9 pr-14 text-xs bg-base-200/90 border border-base-300 rounded-xl focus:bg-base-100 focus:border-primary transition-all text-base-content shadow-xs"
-                  />
-                  <div className="absolute right-1 flex items-center gap-0.5">
-                    {headerSearch && (
-                      <button
-                        type="button"
-                        onClick={handleClearSearch}
-                        className="btn btn-ghost btn-circle btn-xs text-base-content/50"
-                        title="Clear search"
-                      >
-                        <FaTimes className="w-2.5 h-2.5" />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        handleSearchChange("");
-                        setIsSearchExpanded(false);
-                      }}
-                      className="btn btn-ghost btn-circle btn-xs text-base-content/40 hover:text-base-content"
-                      title="Collapse search"
-                    >
-                      <FaTimes className="w-3 h-3" />
-                    </button>
-                  </div>
-                </form>
+          <div className="min-w-0 leading-tight">
+            <p className="hidden truncate text-xs text-base-content/60 sm:block">{getRoleLabel(user)}</p>
+            <p className="truncate text-sm font-semibold text-base-content sm:text-base">
+              {isSubPage ? (
+                <>
+                  <Link to={current.path} className="hover:text-primary hover:underline">{title}</Link>
+                  <span className="font-normal text-base-content/50"> / Details</span>
+                </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsSearchExpanded(true);
-                    setTimeout(() => inputRef.current?.focus(), 30);
-                  }}
-                  className="btn btn-ghost btn-circle btn-sm text-base-content/70 hover:text-base-content"
-                  title="Search patients (Ctrl+K)"
-                  aria-label="Open search"
-                >
-                  <FaSearch className="h-3.5 w-3.5" />
-                </button>
+                title
               )}
-            </div>
+            </p>
+          </div>
 
+          <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
             <button
-              onClick={handleOpenShortcuts}
-              className="btn btn-ghost btn-circle btn-sm text-base-content/70 hover:text-base-content"
-              title="Keyboard Shortcuts Cheat Sheet (Ctrl+/)"
-              aria-label="Shortcuts guide"
+              type="button"
+              onClick={openCommandPalette}
+              aria-label="Search patients and pages"
+              className="header-icon md:mr-2 md:w-60 md:justify-start md:gap-2 md:rounded-xl md:border md:border-base-300 md:bg-base-200/60 md:px-3 xl:w-80"
             >
-              <FaKeyboard className="h-4 w-4" />
+              <FiSearch className="h-[1.1rem] w-[1.1rem] shrink-0" />
+              <span className="hidden flex-1 truncate text-left text-sm font-normal md:inline">Search patients or pages</span>
+              <kbd className="kbd kbd-xs hidden md:inline-flex">Ctrl K</kbd>
             </button>
-            <ThemeSwitcher className="2xl:h-4 2xl:w-4" />
+            <NotificationMenu />
             <button
+              type="button"
               onClick={() => setIsChatOpen(true)}
-              className={`btn btn-ghost btn-circle btn-sm relative ${
-                location.pathname === '/messages'
-                  ? 'text-primary bg-primary/10'
-                  : 'text-base-content/70 hover:text-base-content'
-              }`}
-              title="Hospital Messages & Role Chats"
-              aria-label="Messages"
+              className="header-icon"
+              title="Messages"
+              aria-label={unreadCount ? `Messages, ${unreadCount} unread` : "Messages"}
             >
-              <FaComments className="h-4 w-4" />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-content shadow-xs animate-pulse">
-                  {unreadCount > 99 ? '99+' : unreadCount}
-                </span>
-              )}
+              <FiMessageSquare className="h-[1.1rem] w-[1.1rem]" />
+              {unreadCount > 0 && <span className="header-dot">{unreadCount > 9 ? "9+" : unreadCount}</span>}
             </button>
-            <button
-              onClick={() => navigate('/profile')}
-              className={`btn btn-ghost btn-circle btn-sm ${
-                location.pathname === '/profile'
-                  ? 'text-primary bg-primary/10'
-                  : 'text-base-content/70 hover:text-base-content'
-              }`}
-              title="My Profile"
-              aria-label="My Profile"
-            >
-              <FaUserCircle className="h-4 w-4" />
-            </button>
-            <button
-              onClick={handleRefresh}
-              className="btn btn-ghost btn-circle btn-sm"
-              title="Refresh page"
-              aria-label="Refresh page"
-            >
-              <SlRefresh className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-            </button>
+            <span className="hidden items-center gap-1 sm:flex">
+              <ThemeSwitcher />
+              <button type="button" onClick={() => window.location.reload()} className="header-icon" title="Refresh page" aria-label="Refresh page">
+                <FiRefreshCw className="h-4 w-4" />
+              </button>
+            </span>
+            <UserMenu />
           </div>
         </div>
       </header>
 
+      <CommandPalette patientsPath={getRolePatientsPath(user?.role || user?.accountType)} />
       <ChatDrawer isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
     </div>
   );

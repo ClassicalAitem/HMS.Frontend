@@ -31,6 +31,7 @@ export const useChatSocket = (activeConversationId = null) => {
   const { isAuthenticated, user } = useAppSelector((state) => state.auth);
   const [unreadCount, setUnreadCount] = useState(0);
   const activeConvRef = useRef(activeConversationId);
+  const seenMessagesRef = useRef(new Set());
 
   useEffect(() => {
     activeConvRef.current = activeConversationId;
@@ -65,8 +66,16 @@ export const useChatSocket = (activeConversationId = null) => {
       const msg = payload?.message;
       const convId = payload?.conversation?.id || msg?.conversationId;
 
+      // The same message can arrive for the chat, the person and the department
+      if (msg?.id) {
+        const seen = seenMessagesRef.current;
+        if (seen.has(msg.id)) return;
+        seen.add(msg.id);
+        if (seen.size > 500) seen.delete(seen.values().next().value);
+      }
+
       // If the user isn't currently viewing this exact conversation, trigger chime & increment unread
-      if (activeConvRef.current !== convId) {
+      if (msg?.senderId !== userId && activeConvRef.current !== convId) {
         playNotificationSound();
         setUnreadCount((c) => c + 1);
       }
@@ -101,6 +110,14 @@ export const useChatSocket = (activeConversationId = null) => {
       );
     };
 
+    // Give the read marks a moment to be saved, then correct the number on the icon
+    let readTimer;
+    const handleChatRead = () => {
+      clearTimeout(readTimer);
+      readTimer = setTimeout(refreshUnreadCount, 1500);
+    };
+    window.addEventListener("hms:chat-read", handleChatRead);
+
     socket.on("chat:new_message", handleNewMessage);
     socket.on("chat:message", handleNewMessage);
     socket.on("chat:message_edited", handleMessageEdited);
@@ -109,6 +126,8 @@ export const useChatSocket = (activeConversationId = null) => {
     socket.on("chat:messages_read", handleMessagesRead);
 
     return () => {
+      clearTimeout(readTimer);
+      window.removeEventListener("hms:chat-read", handleChatRead);
       socket.off("chat:new_message", handleNewMessage);
       socket.off("chat:message", handleNewMessage);
       socket.off("chat:message_edited", handleMessageEdited);

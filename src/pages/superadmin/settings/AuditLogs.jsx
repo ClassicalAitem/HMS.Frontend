@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SuperAdminLayout } from '@/layouts/superadmin';
 import {
@@ -108,6 +108,8 @@ const getStatusBadge = (status) => {
   }
 };
 
+const LOGS_PER_PAGE = 50;
+
 const AuditLogs = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -117,6 +119,7 @@ const AuditLogs = () => {
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedDate, setSelectedDate] = useState('');
   const [totalCount, setTotalCount] = useState(0);
+  const [page, setPage] = useState(1);
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('audit'); // 'audit' or 'attendance'
@@ -148,18 +151,25 @@ const AuditLogs = () => {
     }
   }, []);
 
+  const logFilters = useMemo(
+    () => ({
+      search: debouncedSearchTerm.trim() || undefined,
+      role: selectedRole !== 'all' ? selectedRole : undefined,
+      status: selectedStatus !== 'all' ? selectedStatus : undefined,
+      startDate: selectedDate || undefined,
+      endDate: selectedDate || undefined,
+    }),
+    [debouncedSearchTerm, selectedRole, selectedStatus, selectedDate]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [logFilters]);
+
   const fetchLogs = useCallback(async () => {
     try {
       setLoading(true);
-      const params = {
-        search: debouncedSearchTerm.trim() || undefined,
-        role: selectedRole !== 'all' ? selectedRole : undefined,
-        status: selectedStatus !== 'all' ? selectedStatus : undefined,
-        startDate: selectedDate || undefined,
-        endDate: selectedDate || undefined,
-      };
-
-      const res = await getAuditLogs(params);
+      const res = await getAuditLogs({ ...logFilters, page, limit: LOGS_PER_PAGE });
       const data = res?.data?.data ?? res?.data ?? res ?? {};
       setLogs(Array.isArray(data.logs) ? data.logs : []);
       setTotalCount(data.total || 0);
@@ -168,7 +178,7 @@ const AuditLogs = () => {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearchTerm, selectedRole, selectedStatus, selectedDate]);
+  }, [logFilters, page]);
 
   const fetchAttendance = useCallback(async () => {
     try {
@@ -213,7 +223,7 @@ const AuditLogs = () => {
     return () => clearTimeout(handler);
   }, [searchTerm]);
 
-  const handleExportLogs = () => {
+  const handleExportLogs = async () => {
     if (activeTab === 'audit') {
       if (!logs.length) {
         toast.error('No logs available to export.');
@@ -229,8 +239,15 @@ const AuditLogs = () => {
         // { key: 'description', label: 'Description' },
         { key: 'ipAddress', label: 'IP Address' },
       ];
-      exportRowsToCsv(logs, columns, `hospital_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`);
-      toast.success('Audit logs downloaded as CSV');
+      // The table shows one page; the download has every matching record.
+      try {
+        const res = await getAuditLogs(logFilters);
+        const data = res?.data?.data ?? res?.data ?? res ?? {};
+        exportRowsToCsv(data.logs || [], columns, `hospital_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`);
+        toast.success('Audit logs downloaded as CSV');
+      } catch (err) {
+        showErrorToast(err, 'Failed to download audit logs');
+      }
     } else {
       if (!attendanceLogs.length) {
         toast.error('No attendance logs available to export.');
@@ -598,8 +615,20 @@ const AuditLogs = () => {
               </table>
             </div>
 
-            <div className="p-4 border-t border-base-200 text-xs text-base-content/60">
-              Showing all {totalCount} matching audit entries
+            <div className="p-4 border-t border-base-200 text-xs text-base-content/60 flex flex-wrap items-center justify-between gap-3">
+              <span>
+                {totalCount === 0
+                  ? 'No matching entries'
+                  : `Showing ${(page - 1) * LOGS_PER_PAGE + 1} to ${Math.min(page * LOGS_PER_PAGE, totalCount)} of ${totalCount.toLocaleString()} entries`}
+              </span>
+              <div className="flex items-center gap-2">
+                <button type="button" className="btn btn-sm" disabled={page <= 1 || loading} onClick={() => setPage((p) => p - 1)}>
+                  Previous
+                </button>
+                <button type="button" className="btn btn-sm" disabled={page * LOGS_PER_PAGE >= totalCount || loading} onClick={() => setPage((p) => p + 1)}>
+                  Next
+                </button>
+              </div>
             </div>
           </div>
           ) : (

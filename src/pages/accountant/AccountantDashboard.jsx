@@ -194,7 +194,7 @@ const AccountantDashboard = () => {
               <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
                 Outstanding Bills
               </span>
-              <span className="p-2.5 rounded-xl bg-warning/15 text-warning-content">
+              <span className="p-2.5 rounded-xl bg-warning/15 text-base-content">
                 <FaFileInvoiceDollar className="w-4 h-4" />
               </span>
             </div>

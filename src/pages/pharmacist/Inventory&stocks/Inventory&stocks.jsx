@@ -19,6 +19,7 @@ import {
 } from 'react-icons/fa'
 import { RiRefreshLine } from 'react-icons/ri'
 import { GiMedicines } from 'react-icons/gi'
+import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
   getInventories,
@@ -71,7 +72,7 @@ const getExpiryStatus = (expiryDate) => {
     return { text: `Expired (${Math.abs(days)}d ago)`, badgeClass: 'bg-error text-white font-bold', days }
   }
   if (days <= 30) {
-    return { text: `Expiring in ${days}d`, badgeClass: 'bg-warning/20 text-warning-content border border-warning/40 font-bold', days }
+    return { text: `Expiring in ${days}d`, badgeClass: 'bg-warning/20 text-base-content border border-warning/40 font-bold', days }
   }
   if (days <= 90) {
     return { text: `${days} days left`, badgeClass: 'bg-info/15 text-info border border-info/30 font-medium', days }
@@ -90,9 +91,18 @@ const getStockStatus = (item) => {
     return { label: 'Out of Stock', badgeClass: 'bg-error/15 text-error border border-error/30 font-bold', level: 'out' }
   }
   if (stock <= reorder) {
-    return { label: `Low Stock (${stock})`, badgeClass: 'bg-warning/15 text-warning-content border border-warning/30 font-bold', level: 'low' }
+    return { label: `Low Stock (${stock})`, badgeClass: 'bg-warning/15 text-base-content border border-warning/30 font-bold', level: 'low' }
   }
   return { label: `In Stock (${stock})`, badgeClass: 'bg-success/15 text-success border border-success/30 font-semibold', level: 'ok' }
+}
+
+const TABS_FROM_LINK = ['expired', 'out', 'low', 'expiring']
+
+// The same rules as the dashboard alerts: only what is on the shelf can expire
+const isExpired = (i) => Number(i.stock) > 0 && i.expiryDate && new Date(i.expiryDate).getTime() < Date.now()
+const isExpiring = (i) => {
+  if (!(Number(i.stock) > 0) || !i.expiryDate || isExpired(i)) return false
+  return Math.ceil((new Date(i.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)) <= 90
 }
 
 const InventoryStocks = () => {
@@ -105,7 +115,8 @@ const InventoryStocks = () => {
   const [showCsvUpload, setShowCsvUpload] = useState(false)
   const [editing, setEditing] = useState(null)
   const [restockingFor, setRestockingFor] = useState(null)
-  const [activeTab, setActiveTab] = useState('all')
+  const [searchParams] = useSearchParams()
+  const [activeTab, setActiveTab] = useState(() => (TABS_FROM_LINK.includes(searchParams.get('show')) ? searchParams.get('show') : 'all'))
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
 
@@ -141,16 +152,8 @@ const InventoryStocks = () => {
   const inStockCount = useMemo(() => items.filter((i) => Number(i.stock) > 0).length, [items])
   const lowStockCount = useMemo(() => items.filter((i) => Number(i.stock) > 0 && Number(i.stock) <= Number(i.reorderLevel || 0)).length, [items])
   const outOfStockCount = useMemo(() => items.filter((i) => Number(i.stock) === 0).length, [items])
-  const expiringSoonCount = useMemo(() => {
-    return items.filter((i) => {
-      if (!i.expiryDate) return false
-      const diff = (new Date(i.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-      return diff <= 30 && diff >= 0
-    }).length
-  }, [items])
-  const expiredCount = useMemo(() => {
-    return items.filter((i) => i.expiryDate && new Date(i.expiryDate).getTime() < Date.now()).length
-  }, [items])
+  const expiringSoonCount = useMemo(() => items.filter(isExpiring).length, [items])
+  const expiredCount = useMemo(() => items.filter(isExpired).length, [items])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -170,19 +173,17 @@ const InventoryStocks = () => {
     } else if (activeTab === 'out') {
       list = list.filter((i) => Number(i.stock) === 0)
     } else if (activeTab === 'expiring') {
-      list = list.filter((i) => {
-        if (!i.expiryDate) return false
-        const diff = (new Date(i.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-        return diff <= 30 && diff >= 0
-      })
+      list = list.filter(isExpiring)
     } else if (activeTab === 'expired') {
-      list = list.filter((i) => i.expiryDate && new Date(i.expiryDate).getTime() < Date.now())
+      list = list.filter(isExpired)
     } else if (activeTab === 'recent') {
       list = list.slice().sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime())
     }
 
     if (activeTab !== 'recent') {
-      list = list.slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+      // Under "out", medicines the pharmacy normally keeps come before the rest of the catalogue
+      const kept = (i) => (activeTab === 'out' && Number(i.reorderLevel) > 0 ? 0 : 1)
+      list = list.slice().sort((a, b) => kept(a) - kept(b) || (a.name || '').localeCompare(b.name || ''))
     }
     return list
   }, [items, search, activeTab])
@@ -444,7 +445,7 @@ const InventoryStocks = () => {
                 </div>
               </div>
               <div className="mt-3 pt-2.5 border-t border-base-200/60 text-[11px] text-info font-medium flex items-center justify-between">
-                <span>Within 30 days</span>
+                <span>Within 90 days</span>
                 {activeTab === 'expiring' && <span className="badge badge-info badge-xs font-bold text-white">Active</span>}
               </div>
             </div>
@@ -559,7 +560,7 @@ const InventoryStocks = () => {
                               : danger
                                 ? 'bg-error/20 text-error'
                                 : warn
-                                  ? 'bg-warning/20 text-warning-content'
+                                  ? 'bg-warning/20 text-base-content'
                                   : info
                                     ? 'bg-info/20 text-info'
                                     : 'bg-base-300 text-base-content/60'
@@ -1167,7 +1168,7 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
             </div>
 
             {reducePacks && Number(reducePacks) > 0 && (
-              <div className={`p-2.5 rounded-xl text-xs font-medium ${isReduceOver ? 'bg-error/15 text-error border border-error/30' : 'bg-warning/15 text-warning-content border border-warning/30'}`}>
+              <div className={`p-2.5 rounded-xl text-xs font-medium ${isReduceOver ? 'bg-error/15 text-error border border-error/30' : 'bg-warning/15 text-base-content border border-warning/30'}`}>
                 {isReduceOver ? (
                   <span>⚠️ Cannot remove {reduceUnits} {unit}s. Available stock is only {currentStock} {unit}s.</span>
                 ) : (

@@ -398,7 +398,7 @@ const PatientDetails = () => {
       </div>
 
       {/* Main Content */}
-      <div className="flex overflow-hidden flex-col flex-1 bg-base-300/20">
+      <div className="flex overflow-hidden flex-col flex-1 bg-base-200">
         {/* Header */}
         <Header onToggleSidebar={toggleSidebar} />
 

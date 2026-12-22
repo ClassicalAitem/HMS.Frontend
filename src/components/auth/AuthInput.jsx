@@ -25,15 +25,12 @@ const AuthInput = (
   ref
 ) => {
 
-  //set text color based on theme
-  const textColorClass = theme === "dark" ? "text-white" : "text-gray-800";
-
   return (
     <div className={className}>
       <div className="relative">
         {/* Left Icon */}
         {Icon && (
-          <Icon className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400 text-sm" />
+          <Icon className="absolute left-4 top-1/2 transform -translate-y-1/2 text-base-content/50 text-sm" />
         )}
 
         {/* Input Field */}
@@ -46,11 +43,13 @@ const AuthInput = (
           placeholder={placeholder}
           disabled={disabled}
           {...register}
-          className={`w-full ${Icon ? "pl-12" : "pl-4"} pr-12 py-4 border-b-2 ${
-            error ? "border-red-500" : "border-gray-200"
-          } focus:border-green-500 focus:outline-none transition-colors bg-transparent text-gray-800 placeholder-gray-400 ${
+          aria-label={placeholder}
+          aria-invalid={error || undefined}
+          className={`h-12 w-full rounded-xl border bg-base-200/60 ${Icon ? "pl-11" : "pl-4"} pr-12 ${
+            error ? "border-error" : "border-base-300"
+          } text-base-content placeholder:text-base-content/50 transition-colors focus:border-primary focus:bg-base-100 focus:outline-none ${
             disabled ? "cursor-not-allowed opacity-50" : ""
-          } ${textColorClass}`}
+          }`}
         />
 
         {/* Right Icon or Clear Button */}
@@ -65,17 +64,18 @@ const AuthInput = (
             <button
               type="button"
               onClick={onClear}
-              className="text-gray-400 hover:text-gray-600 transition-colors"
+              className="text-base-content/50 hover:text-base-content transition-colors"
             >
               <FaTimes />
             </button>
           )}
 
-          {rightIcon && !error && !showClearButton && (
+          {rightIcon && !showClearButton && (
             <button
               type="button"
               onClick={onRightIconClick}
-              className="text-gray-400 hover:text-gray-600 transition-colors"
+              aria-label="Show or hide password"
+              className="text-base-content/50 hover:text-base-content transition-colors"
             >
               {rightIcon}
             </button>

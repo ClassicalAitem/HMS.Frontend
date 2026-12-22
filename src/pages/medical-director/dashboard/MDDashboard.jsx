@@ -5,7 +5,7 @@ import { getPatients } from "@/services/api/patientsAPI";
 import { getDependants } from "@/services/api/dependantAPI";
 import { getAdmissions } from "@/services/api/admissionApi";
 import { useAppSelector } from "@/store/hooks";
-import KolakLoader from "@/components/common/KolakLoader";
+import { PageIntro, StatGrid } from "@/components/common/shell/PageParts";
 import { MedicalDirectorLayout } from "@/layouts/medical-director";
 import { EmptyState, PatientStatusBadge } from "@/components/common";
 import { formatNigeriaDate } from "@/utils/formatDateTimeUtils";
@@ -216,106 +216,25 @@ const MDDashboard = () => {
 
   return (
     <MedicalDirectorLayout>
-      {loading && <KolakLoader fullscreen />}
-
+      
       <div className="space-y-6">
-        {/* Executive Clinical Welcome Banner */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary via-primary/90 to-primary/80 p-6 sm:p-8 text-primary-content shadow-lg">
-          <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="badge badge-sm bg-white/20 text-white border-none font-semibold flex items-center gap-1.5 px-3 py-1">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  Medical Director 
-                </span>
-                <span className="text-xs text-white/80 flex items-center gap-1">
-                  <FaCalendarAlt className="w-3 h-3" />
-                  {formatNigeriaDate(new Date())}
-                </span>
-              </div>
-            
-            </div>
+        <PageIntro
+          title={`${greeting}, ${doctorName}`}
+          subtitle={formatNigeriaDate(new Date())}
+          actions={
+            <>
+              <button onClick={() => navigate("/dashboard/medical-director/allPatients")} className="btn btn-ghost"><FaHospital /> Patient directory</button>
+              <button onClick={() => navigate("/dashboard/medical-director/labResults")} className="btn btn-ghost"><FaFlask /> Lab results</button>
+              <button onClick={() => navigate("/dashboard/medical-director/admitted")} className="btn btn-outline btn-primary"><FaBed /> Inpatient ward</button>
+              <button onClick={() => navigate("/dashboard/medical-director/incoming")} className="btn btn-primary"><FaStethoscope /> See incoming patients</button>
+            </>
+          }
+        />
 
-            {/* Quick Action Navigation Buttons */}
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                onClick={() => navigate("/dashboard/medical-director/incoming")}
-                className="btn btn-sm bg-white text-primary hover:bg-white/90 border-none font-semibold shadow-sm gap-1.5"
-              >
-                <FaStethoscope className="w-3.5 h-3.5" />
-                Consult Queue
-                {incomingTotal > 0 && (
-                  <span className="badge badge-xs badge-error text-white font-bold ml-1 animate-pulse">
-                    {incomingTotal}
-                  </span>
-                )}
-              </button>
-
-              <button
-                onClick={() => navigate("/dashboard/medical-director/admitted")}
-                className="btn btn-sm bg-white/15 text-white hover:bg-white/25 border-white/30 font-medium gap-1.5"
-              >
-                <FaBed className="w-3.5 h-3.5" />
-                Inpatient Ward
-              </button>
-
-              <button
-                onClick={() => navigate("/dashboard/medical-director/labResults")}
-                className="btn btn-sm bg-white/15 text-white hover:bg-white/25 border-white/30 font-medium gap-1.5"
-              >
-                <FaFlask className="w-3.5 h-3.5" />
-                Lab Diagnostics
-              </button>
-
-              <button
-                onClick={() => navigate("/dashboard/medical-director/allPatients")}
-                className="btn btn-sm bg-white/15 text-white hover:bg-white/25 border-white/30 font-medium gap-1.5"
-              >
-                <FaHospital className="w-3.5 h-3.5" />
-                Patient Directory
-              </button>
-            </div>
-          </div>
-
-          {/* Subtle Background Accent Pattern */}
-          <div className="absolute -right-10 -bottom-10 w-64 h-64 bg-white/5 rounded-full blur-2xl pointer-events-none" />
-        </div>
-
-        {/* 5 KPI Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-          {cards.map((card, idx) => {
-            const Icon = card.icon;
-            return (
-              <div
-                key={idx}
-                className={`card bg-base-100 border ${card.border} shadow-sm hover:shadow-md transition-all p-4 flex flex-col justify-between`}
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-xs font-semibold text-base-content/60 uppercase tracking-wider block">
-                      {card.label}
-                    </span>
-                    <h2 className="text-2xl sm:text-3xl font-bold text-base-content mt-1">
-                      {loading ? (
-                        <div className="skeleton h-8 w-14 rounded" />
-                      ) : (
-                        card.value.toLocaleString()
-                      )}
-                    </h2>
-                  </div>
-                  <div
-                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${card.tone}`}
-                  >
-                    <Icon className="w-5 h-5" />
-                  </div>
-                </div>
-                <div className="mt-2 text-[11px] text-base-content/50 font-medium">
-                  {card.subtext}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <StatGrid
+          loading={loading}
+          stats={cards.map((card) => ({ label: card.label, value: card.value, hint: card.subtext, icon: card.icon }))}
+        />
 
         {/* Consultation Queue Preview */}
         <div className="grid grid-cols-1 gap-6">

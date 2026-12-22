@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import CriticalAlertStatus from "@/components/critical/CriticalAlertStatus";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { Header } from "@/components/common";
 import LaboratorySidebar from "@/components/laboratory/dashboard/LaboratorySidebar";
@@ -537,6 +538,7 @@ const displayAttachments = () => {
               {displayField("Referral/Doctor", labResult?.form?.referral)}
 
               {/* Test Results Sections */}
+              <CriticalAlertStatus labResultId={labResult?._id || labResult?.id} />
               {displaySection("Haematology", labResult?.form?.haematology)}
               {displaySection("WBC Differential", labResult?.form?.wbcDifferential)}
               {displaySection("Serology", labResult?.form?.serology)}

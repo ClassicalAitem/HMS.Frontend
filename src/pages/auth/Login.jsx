@@ -11,6 +11,7 @@ import { useTheme } from "../../contexts/ThemeContext";
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import { loginUser, clearError, logoutUser } from "../../store/slices/authSlice";
 import shiftAccessAPI from "../../services/api/shiftAccessAPI";
+import { lagosDayAndTime } from "@/utils/shiftTimes";
 import toast from "react-hot-toast";
 import AuthTest from "../../components/common/AuthTest";
 import RouteProtectionTest from "../../components/common/RouteProtectionTest";
@@ -188,6 +189,7 @@ const Login = () => {
           message: result.payload.message,
           lockoutReason: payloadData?.lockoutReason || result.payload.message,
           nextAllowedLoginTime: payloadData?.nextAllowedLoginTime,
+          isOffDay: payloadData?.isOffDay,
           shift: payloadData?.shift,
           email: payloadData?.email || data.email,
         });
@@ -335,8 +337,8 @@ const Login = () => {
 
   return (
     <AuthLayout
-      title="Welcome Back 😊"
-      subtitle="Please log in into your account"
+      title="Welcome back"
+      subtitle="Sign in with your staff account"
       showCarousel={true}
     >
       {/* Login Form */}
@@ -345,8 +347,8 @@ const Login = () => {
         <AuthInput
           type="text"
           name="email"
-          autoComplete="off"
-          placeholder="Enter Your Email"
+          autoComplete="username"
+          placeholder="Email address"
           icon={FaUser}
           showClearButton={true}
           {...register("email")}
@@ -354,14 +356,14 @@ const Login = () => {
           theme={currentTheme}
           className="text-sm 2xl:text-base"
         />
-        <p className="mt-1 text-sm text-red-500">{errors.email?.message}</p>
+        <p className="-mt-4 min-h-0 text-sm text-error empty:hidden">{errors.email?.message}</p>
 
         {/* Password Field */}
         <AuthInput
           type={showPassword ? "text" : "password"}
           name="password"
-          autoComplete="off"
-          placeholder="Enter Your Password"
+          autoComplete="current-password"
+          placeholder="Password"
           icon={FaLock}
           {...register("password")}
           rightIcon={showPassword ? <FaEyeSlash /> : <FaEye />}
@@ -370,17 +372,13 @@ const Login = () => {
           theme={currentTheme}
           className="text-sm 2xl:text-base"
         />
-        <p className="mt-1 text-sm text-red-500">{errors.password?.message}</p>
+        <p className="-mt-4 min-h-0 text-sm text-error empty:hidden">{errors.password?.message}</p>
 
         {/* Submit Button */}
         <button
           type="submit"
           disabled={isLoading}
-          className={`w-full py-3 2xl:py-4 rounded-lg font-semibold text-white transition-all duration-200 ${
-            isLoading
-              ? "bg-gray-400 cursor-not-allowed"
-              : "bg-primary hover:bg-green-500 active:scale-95"
-          }`}
+          className="btn btn-primary h-12 w-full rounded-xl text-base"
         >
           {isLoading ? (
             <div className="flex justify-center items-center">
@@ -423,7 +421,7 @@ const Login = () => {
               </div>
 
               <h3 className="text-xl font-bold text-base-content mb-1">
-                Shift Access Restricted
+                {shiftLockData?.isOffDay ? 'Today is your off day' : 'Your shift has ended'}
               </h3>
               <p className="text-xs text-base-content/50 uppercase tracking-wider font-semibold mb-4">
                 Hospital Shift Schedule Policy
@@ -441,10 +439,7 @@ const Login = () => {
                   <div className="pt-2 border-t border-base-300 text-[11px] text-base-content/60 flex items-center justify-between">
                     <span>Next Allowed Login:</span>
                     <span className="font-semibold text-primary">
-                      {new Date(shiftLockData.nextAllowedLoginTime).toLocaleTimeString([], {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
+                      {lagosDayAndTime(shiftLockData.nextAllowedLoginTime)}
                     </span>
                   </div>
                 )}
@@ -460,7 +455,7 @@ const Login = () => {
                   className="w-full py-3 rounded-xl font-semibold text-xs text-white bg-warning hover:bg-warning/90 transition shadow-sm flex items-center justify-center gap-2"
                 >
                   <FaPaperPlane className="text-xs" />
-                  Request Emergency / Double Shift Access
+                  Ask for more time
                 </button>
 
                 <button

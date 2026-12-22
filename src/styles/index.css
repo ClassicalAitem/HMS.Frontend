@@ -19,156 +19,46 @@ html, body, #root {
     business, acid, lemonade, night, coffee, winter, dim, nord, sunset;
 }
 
-/* Note: Theme colors are now handled by DaisyUI themes in tailwind.config.js */
-/* Removed conflicting :root CSS variables that were overriding theme switching */
+/* Kolak brand themes. base-200 is the page canvas, base-300 the hairline border. */
 @plugin "daisyui/theme" {
   name: "light";
   default: true;
-  --color-primary: #00943c;
-  --color-secondary: #8cd5ab;
-  --color-accent: #00943c;
-  --color-neutral: #3d4451;
+  --color-primary: #00853a;
+  --color-primary-content: #ffffff;
+  --color-secondary: #3f7f63;
+  --color-secondary-content: #ffffff;
+  --color-accent: #00853a;
+  --color-neutral: #24332c;
+  --color-neutral-content: #f3f8f5;
   --color-base-100: #ffffff;
-  --color-base-300: #aeaaae;
-  --color-base-content: #1f2937;
+  --color-base-200: #f3f7f5;
+  --color-base-300: #dce5e0;
+  --color-base-content: #1b2923;
+  --color-info: #1671b8;
+  --color-info-content: #ffffff;
+  --color-success: #15803d;
+  --color-success-content: #ffffff;
+  --color-warning: #f2b233;
+  --color-warning-content: #3d2a00;
+  --color-error: #c9303a;
+  --color-error-content: #ffffff;
   --color-shadow: #d9d9d9;
 }
 
 @plugin "daisyui/theme" {
   name: "dark";
   default: false;
-  --color-primary: #00943c;
-  --color-secondary: #5b8574;
-  --color-accent: #00943c;
-  --color-neutral: #3d4451;
-  --color-base-100: #1f2937;
-  --color-base300: #aeaaae;
-  --color-base-content: #f9fafb;
-}
-
-* {
-  font-family: "Poppins", sans-serif;
-}
-
-body {
-  font-family: "Poppins", sans-serif;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: "Poppins", sans-serif;
-}
-
-.poppins-thin {
-  font-family: "Poppins", sans-serif;
-  font-weight: 100;
-  font-style: normal;
-}
-
-.poppins-extralight {
-  font-family: "Poppins", sans-serif;
-  font-weight: 200;
-  font-style: normal;
-}
-
-.poppins-light {
-  font-family: "Poppins", sans-serif;
-  font-weight: 300;
-  font-style: normal;
-}
-
-.poppins-regular {
-  font-family: "Poppins", sans-serif;
-  font-weight: 400;
-  font-style: normal;
-}
-
-.poppins-medium {
-  font-family: "Poppins", sans-serif;
-  font-weight: 500;
-  font-style: normal;
-}
-
-.poppins-semibold {
-  font-family: "Poppins", sans-serif;
-  font-weight: 600;
-  font-style: normal;
-}
-
-.poppins-bold {
-  font-family: "Poppins", sans-serif;
-  font-weight: 700;
-  font-style: normal;
-}
-
-.poppins-extrabold {
-  font-family: "Poppins", sans-serif;
-  font-weight: 800;
-  font-style: normal;
-}
-
-.poppins-black {
-  font-family: "Poppins", sans-serif;
-  font-weight: 900;
-  font-style: normal;
-}
-
-.poppins-thin-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 100;
-  font-style: italic;
-}
-
-.poppins-extralight-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 200;
-  font-style: italic;
-}
-
-.poppins-light-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 300;
-  font-style: italic;
-}
-
-.poppins-regular-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 400;
-  font-style: italic;
-}
-
-.poppins-medium-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 500;
-  font-style: italic;
-}
-
-.poppins-semibold-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 600;
-  font-style: italic;
-}
-
-.poppins-bold-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 700;
-  font-style: italic;
-}
-
-.poppins-extrabold-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 800;
-  font-style: italic;
-}
-
-.poppins-black-italic {
-  font-family: "Poppins", sans-serif;
-  font-weight: 900;
-  font-style: italic;
+  --color-primary: #17a34f;
+  --color-primary-content: #ffffff;
+  --color-secondary: #7fb89d;
+  --color-secondary-content: #0d1813;
+  --color-accent: #17a34f;
+  --color-neutral: #0e1613;
+  --color-neutral-content: #e6efea;
+  --color-base-100: #1a2521;
+  --color-base-200: #121b18;
+  --color-base-300: #2f3f38;
+  --color-base-content: #e8f0ec;
 }
 
 * {
@@ -302,12 +192,8 @@ h6 {
 
 /* ==========================================================================
    Universal Modal Stacking & Backdrop Blur System
-   Keeps header at z-20 (below all modals, drawers, and overlays)
    ========================================================================== */
 
-#app-header {
-  z-index: 20 !important;
-}
 
 /* Ensure all modals and dialogs sit above the header */
 .fixed.inset-0:is([class*="z-50"], [class*="z-[50]"], [class*="z-60"], [class*="z-[60]"], [class*="z-70"], [class*="z-[70]"], [class*="z-80"], [class*="z-[80]"], [class*="z-100"], [class*="z-[100]"], [class*="z-[9999]"]),
@@ -350,6 +236,57 @@ textarea,
   color: inherit;
 }
 
+/* ==========================================================================
+   App shell: shared header and sidebar
+   ========================================================================== */
+@utility shell-link {
+  @apply flex items-center gap-3 overflow-hidden rounded-xl px-3.5 py-2.5 text-left text-sm font-medium text-base-content/75 transition-colors hover:bg-base-200 hover:text-base-content;
+}
+.shell-link-active,
+.shell-link-active:hover {
+  background-color: var(--color-primary);
+  color: var(--color-primary-content);
+}
+.shell-label { white-space: nowrap; }
+@utility shell-badge {
+  @apply inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-error px-1.5 text-xs font-semibold text-error-content;
+}
+.shell-link-active .shell-badge {
+  background-color: var(--color-primary-content);
+  color: var(--color-primary);
+}
+@utility header-icon {
+  @apply relative inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-base-content/70 transition-colors hover:bg-base-200 hover:text-base-content;
+}
+@utility header-dot {
+  @apply absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 text-[0.65rem] font-semibold text-error-content;
+}
+.shell-brand { width: 16rem; }
 
+@media (min-width: 64rem) {
+  .shell-brand,
+  div:has(> [data-sidebar]) { transition: width 0.2s ease; }
+  /* Every page layout wraps the sidebar in one div, so this reaches all of them */
+  [data-rail="collapsed"] .shell-brand,
+  [data-rail="collapsed"] div:has(> [data-sidebar]) { width: 4.5rem !important; }
+  [data-rail="collapsed"] .shell-label { display: none; }
+  [data-rail="collapsed"] [data-sidebar] .shell-link { position: relative; justify-content: center; padding-inline: 0; }
+  [data-rail="collapsed"] [data-sidebar] .shell-badge { position: absolute; right: 0; top: 0; transform: scale(0.8); }
+}
 
+/* In the base layer so components can still set their own focus style */
+@layer base {
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+table { font-variant-numeric: tabular-nums; }
 
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

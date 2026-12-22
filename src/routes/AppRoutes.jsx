@@ -97,7 +97,8 @@ const MDAdmittedPatient = lazy(() => import("@/pages/medical-director/admitted/A
 // Admin Dashboard
 const AdminDashboard = lazy(() => import("@/pages/admin/dashboard/AdminDashboard"));
 const AdminDiscounts = lazy(() => import("@/pages/admin/discounts/AdminDiscounts"));
-const Schedule = lazy(() => import("@/pages/admin/schedule/Schedule"));
+const CriticalAlerts = lazy(() => import("@/pages/shared/CriticalAlerts"));
+const StaffRota = lazy(() => import("@/pages/shared/StaffRota"));
 const Stocks = lazy(() => import("@/pages/admin/stocks/Stocks"));
 const Users = lazy(() => import("@/pages/admin/users/Users"));
 const StaffList = lazy(() => import("@/pages/admin/users/StaffList"));
@@ -257,8 +258,8 @@ const HrPatientDetails = lazy(() => import("@/pages/hr/patients/HrPatientDetails
 const RouteLoader = () => (
   <div className="flex items-center justify-center min-h-[60vh] w-full">
     <div className="flex flex-col items-center gap-3">
-      <div className="w-8 h-8 border-3 border-teal-500 border-t-transparent rounded-full animate-spin"></div>
-      <span className="text-xs text-gray-500 font-medium">Loading module...</span>
+      <span className="loading loading-spinner loading-md text-primary" />
+      <span className="text-sm text-base-content/60">Loading…</span>
     </div>
   </div>
 );
@@ -968,13 +969,19 @@ const AppRoutes = () => {
           <AdminDiscounts />
         </ProtectedRoute>
       } />
-      <Route path="/dashboard/admin/schedule" element={
-        <ProtectedRoute allowedRoles={['admin']}>
-          <Schedule />
+      <Route path="/critical-results" element={
+        <ProtectedRoute allowedRoles={['super-admin', 'admin', 'medical-director']}>
+          <CriticalAlerts />
         </ProtectedRoute>
       } />
+      <Route path="/staff/rota" element={
+        <ProtectedRoute allowedRoles={['super-admin', 'admin', 'human-resource', 'hr']}>
+          <StaffRota />
+        </ProtectedRoute>
+      } />
+      <Route path="/dashboard/admin/schedule" element={<Navigate to="/staff/rota" replace />} />
       <Route path="/dashboard/admin/stocks" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <Stocks />
         </ProtectedRoute>
       } />
@@ -984,7 +991,7 @@ const AppRoutes = () => {
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/supplies" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminFinanceSupplies />
         </ProtectedRoute>
       } />
@@ -1014,37 +1021,37 @@ const AppRoutes = () => {
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/opd" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminOpd />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/admissions" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminAdmissions />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/surgeries" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminSurgeries />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/diagnostics" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminDiagnostics />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/antenatal" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminAntenatal />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/phototherapy" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminPhototherapy />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/admin/hmo-attendance" element={
-        <ProtectedRoute allowedRoles={['admin']}>
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminHmoAttendance />
         </ProtectedRoute>
       } />

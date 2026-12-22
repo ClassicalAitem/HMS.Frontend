@@ -8,6 +8,7 @@ import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import WardRoundPrescribeForm from '@/components/admitted/WardRoundPrescribeForm'
 import OrderInvestigationModal from '@/pages/doctor/incoming/modals/OrderInvestigationModal'
 import {
+  checkDrugSafety,
   createPrescriptionByWardRound,
   getPrescriptionsByWardRound,
   updatePrescription,
@@ -376,7 +377,11 @@ const WardRoundTab = ({
     setSaving(true)
     setShowDischargeConfirm(false)
     try {
-    
+      // Before the round is saved, so going back never leaves half a round behind
+      const safety = inlineMedications.length > 0
+        ? await checkDrugSafety({ patientId, dependantId, medications: inlineMedications })
+        : {}
+
       const resolvedWardId =
         typeof admission?.wardId === 'object'
           ? admission.wardId?._id || admission.wardId?.id
@@ -411,6 +416,7 @@ const WardRoundTab = ({
             consultationId: effectiveConsultationId,
             admissionId: admissionId || undefined,
             medications: inlineMedications,
+            ...safety,
             status: 'pending',
           })
         } catch (rxErr) {

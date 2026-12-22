@@ -906,10 +906,10 @@ const UserProfile = () => {
                               onClick={() => handleReviewRequest(req.id, 'approved')}
                               disabled={reviewingId === req.id}
                               className="btn btn-success btn-xs text-white gap-1"
-                              title="Approve access"
+                              title="Approve access for 8 hours"
                             >
                               <FaCheck className="w-2.5 h-2.5" />
-                              <span>Approve</span>
+                              <span>Approve 8 hours</span>
                             </button>
                             <button
                               type="button"

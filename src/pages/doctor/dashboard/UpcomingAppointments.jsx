@@ -121,27 +121,25 @@ const UpcomingAppointments = () => {
         <table className="table w-full text-xs sm:text-sm">
           <thead className="bg-base-200/50 text-base-content/60 text-xs font-bold uppercase tracking-wider">
             <tr>
-              <th className="py-3 px-4">Date</th>
-              <th className="py-3 px-4">Time</th>
-              <th className="py-3 px-4">Patient Name</th>
-              <th className="py-3 px-4">Appointment Type</th>
-              <th className="py-3 px-4 text-center">Status</th>
+              <th className="py-3 px-2">When</th>
+              <th className="py-3 px-2">Patient Name</th>
+              <th className="py-3 px-2">Type</th>
+              <th className="py-3 px-2 text-center">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-base-200">
             {loading ? (
               Array.from({ length: 4 }).map((_, idx) => (
                 <tr key={idx} className="animate-pulse">
-                  <td className="py-4 px-4"><div className="skeleton h-4 w-20" /></td>
-                  <td className="py-4 px-4"><div className="skeleton h-4 w-16" /></td>
-                  <td className="py-4 px-4"><div className="skeleton h-4 w-36" /></td>
-                  <td className="py-4 px-4"><div className="skeleton h-4 w-28" /></td>
-                  <td className="py-4 px-4 text-center"><div className="skeleton h-6 w-20 rounded-full mx-auto" /></td>
+                  <td className="py-4 px-2"><div className="skeleton h-4 w-20" /></td>
+                  <td className="py-4 px-2"><div className="skeleton h-4 w-36" /></td>
+                  <td className="py-4 px-2"><div className="skeleton h-4 w-28" /></td>
+                  <td className="py-4 px-2 text-center"><div className="skeleton h-6 w-20 rounded-full mx-auto" /></td>
                 </tr>
               ))
             ) : pageItems.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-12 text-center">
+                <td colSpan={4} className="py-12 text-center">
                   <EmptyState
                     title="No upcoming appointments"
                     description="No future patient appointments scheduled at this time."
@@ -169,26 +167,24 @@ const UpcomingAppointments = () => {
                     key={index}
                     className="hover:bg-base-200/30 transition-colors"
                   >
-                    <td className="py-3.5 px-4 font-medium text-base-content">
-                      {dateStr}
+                    <td className="py-3.5 px-2 font-medium text-base-content">
+                      <span className="block whitespace-nowrap">{dateStr}</span>
+                      <span className="block whitespace-nowrap text-xs font-normal text-base-content/65">{timeStr}</span>
                     </td>
-                    <td className="py-3.5 px-4 text-base-content/70">
-                      {timeStr}
-                    </td>
-                    <td className="py-3 px-4">
+                    <td className="py-3 px-2">
                       <div className="flex flex-col">
                         <span className="font-semibold text-base-content text-sm sm:text-base whitespace-nowrap">
                           {patientName}
                         </span>
                         <span className="text-[10px] sm:text-xs text-base-content/50 font-mono">
-                          ID: {a.dependantId || a.patientId || "—"}
+                          {a.dependant?.hospitalId || a.patient?.hospitalId || ""}
                         </span>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-base-content/80 capitalize">
+                    <td className="py-3.5 px-2 text-base-content/80 capitalize">
                       {type}
                     </td>
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3.5 px-2 text-center">
                       <span className="badge badge-outline badge-success badge-sm font-semibold capitalize px-3 py-1">
                         Scheduled
                       </span>

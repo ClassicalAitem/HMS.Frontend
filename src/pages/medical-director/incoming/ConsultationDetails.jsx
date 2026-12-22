@@ -5,6 +5,7 @@ import Sidebar from "@/components/medical-director/dashboard/Sidebar";
 import PatientSummaryCard from "@/components/doctor/patient/PatientSummaryCard";
 import { getConsultationById } from "@/services/api/consultationAPI";
 import { getPatientById } from "@/services/api/patientsAPI";
+import { formatNigeriaDate, formatNigeriaTime } from "@/utils/formatDateTimeUtils";
 
 const ConsultationDetails = () => {
   const { patientId, consultationId } = useParams();
@@ -60,7 +61,7 @@ const ConsultationDetails = () => {
         <Sidebar />
       </div>
 
-      <div className="flex overflow-hidden flex-col flex-1 bg-base-300/20">
+      <div className="flex overflow-hidden flex-col flex-1 bg-base-200">
         <Header onToggleSidebar={toggleSidebar} />
 
         <div className="flex overflow-y-auto flex-col p-2 py-1 h-full sm:p-6 sm:py-4">

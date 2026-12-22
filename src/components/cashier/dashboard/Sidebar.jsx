@@ -1,50 +1,17 @@
-/* eslint-disable no-unused-vars */
-import React, { useState } from 'react';
+import React from 'react';
 import { MdOutlineDashboard } from "react-icons/md";
 import { GoArrowDownLeft, GoPerson, GoCreditCard } from "react-icons/go";
 import { IoReceiptOutline } from "react-icons/io5";
 import { FaUserInjured, FaBed } from "react-icons/fa";
-import { Link, useLocation } from 'react-router-dom';
-import { LogoutModal } from '@/components/modals';
-import { useAppSelector } from '@/store/hooks';
-import HospitalFavicon from "@/assets/images/favicon.svg"
+import { useLocation } from 'react-router-dom';
 import { useNotifications } from '@/contexts/NotificationContext';
-import NotificationBadge from '@/components/common/NotificationBadge';
+import SidebarShell from "@/components/common/shell/SidebarShell";
 
 const Sidebar = ({ onCloseSidebar }) => {
   const location = useLocation();
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
-  const { user } = useAppSelector((state) => state.auth);
   const { incomingCount } = useNotifications();
 
-  // Function to generate initials from first and last name
-  const generateInitials = (firstName, lastName) => {
-    if (!firstName && !lastName) return 'U';
-    const firstInitial = firstName ? firstName.charAt(0).toUpperCase() : '';
-    const lastInitial = lastName ? lastName.charAt(0).toUpperCase() : '';
-    return firstInitial + lastInitial;
-  };
 
-  // Function to format role for display
-  const formatRole = (role) => {
-    switch (role) {
-      case 'super-admin':
-        return 'Super Admin';
-      case 'admin':
-        return 'Admin';
-      case 'doctor':
-        return 'Doctor';
-      case 'nurse':
-        return 'Nurse';
-      case 'frontdesk':
-      case 'front-desk':
-        return 'Front Desk';
-      case 'cashier':
-        return 'Cashier';
-      default:
-        return role || 'User';
-    }
-  };
 
   const isOnIncoming = location.pathname === '/cashier/incoming' || location.pathname.startsWith('/cashier/patient-details');
 
@@ -94,108 +61,7 @@ const Sidebar = ({ onCloseSidebar }) => {
     }
   ];
 
-  const MenuItem = ({ icon: Icon, label, path, active, badge }) => (
-    <Link
-      to={path}
-      onClick={onCloseSidebar}
-      className={`flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${
-        active
-          ? 'bg-primary text-primary-content'
-          : 'text-base-content/70 hover:bg-base-200 hover:text-base-content'
-      }`}
-    >
-      <Icon className="w-5 h-5 shrink-0" />
-      <span className="flex-1 text-sm">{label}</span>
-      <NotificationBadge count={badge} />
-    </Link>
-  );
-
-  return (
-    <div data-sidebar="true" className="flex flex-col w-full h-full bg-base-100 border-r border-base-200 pt-16">
-      {/* Logo */}
-      <div className="hidden h-20 shrink-0 items-center justify-center border-b border-base-200 px-4">
-        <div className="flex justify-center items-center">
-        
-        </div>
-      </div>
-
-      {/* Navigation Menu */}
-      <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-1.5">
-        {menuItems.map((item, index) => (
-          <MenuItem
-            key={index}
-            icon={item.icon}
-            label={item.label}
-            path={item.path}
-            active={item.active}
-            badge={item.badge}
-          />
-        ))}
-      </nav>
-
-      {/* Bottom Actions */}
-      <div className="p-3 space-y-1.5 border-t border-base-200">
-        <Link
-          to="/change-password"
-          onClick={onCloseSidebar}
-          className={`flex items-center gap-3 w-full px-4 py-3 text-sm font-medium rounded-lg transition-colors ${
-            location.pathname === '/change-password'
-              ? 'bg-primary text-primary-content'
-              : 'text-base-content/70 hover:bg-base-200 hover:text-base-content'
-          }`}
-        >
-          <svg className="w-4 h-4 2xl:w-5 2xl:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-          </svg>
-          <span className="text-sm">Change Password</span>
-        </Link>
-
-        <button
-          onClick={() => setIsLogoutModalOpen(true)}
-          className="flex items-center gap-3 w-full px-4 py-3 text-sm font-medium text-left rounded-lg transition-colors text-base-content/70 hover:bg-base-200 hover:text-base-content"
-        >
-          <svg className="w-4 h-4 2xl:w-5 2xl:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-          </svg>
-          <span className="text-sm">Log Out</span>
-        </button>
-      </div>
-
-      {/* User Profile */}
-      <div className="p-4 border-t border-base-200">
-        <div className="flex items-center gap-3">
-          <div className="flex justify-center items-center w-10 h-10 rounded-full bg-primary/10">
-            {user?.profilePicture ? (
-              <img
-                src={user.profilePicture}
-                alt={`${user.firstName} ${user.lastName}`}
-                className="object-cover w-10 h-10 rounded-full"
-              />
-            ) : (
-              <span className="text-sm font-semibold text-primary">
-                {generateInitials(user?.firstName, user?.lastName)}
-              </span>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-base-content">
-              {user?.firstName && user?.lastName
-                ? `${user.firstName} ${user.lastName}`
-                : 'User'
-              }
-            </p>
-            <p className="text-xs text-primary">{formatRole(user?.role)}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Logout Modal */}
-      <LogoutModal
-        isOpen={isLogoutModalOpen}
-        onClose={() => setIsLogoutModalOpen(false)}
-      />
-    </div>
-  );
+  return <SidebarShell items={menuItems} onCloseSidebar={onCloseSidebar} />;
 };
 
 export default Sidebar;

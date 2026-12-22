@@ -651,7 +651,7 @@ const WritePrescription = () => {
                               )}
 
                               {watch(`medications.${index}.drugName`) && selectedDrug && (
-                                <div className="mt-2 p-3 bg-info/10 border border-info/30 rounded text-sm text-info-content">
+                                <div className="mt-2 p-3 bg-info/10 border border-info/30 rounded text-sm text-base-content">
                                   <p className="font-medium">
                                     Available: {selectedDrug?.form || 'N/A'} {selectedDrug?.strength ? `- ${selectedDrug.strength}` : ''}
                                   </p>

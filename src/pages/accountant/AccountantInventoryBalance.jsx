@@ -28,7 +28,11 @@ const AccountantInventoryBalance = () => {
     else setLoading(true);
     try {
       const res = await accountantAPI.getInventoryBalance();
-      if (res?.data) setInventoryData(res.data);
+      if (res?.data) {
+        const { shelf = [], store = [] } = res.data;
+        const all = res.data.all ?? [...shelf, ...store].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+        setInventoryData({ ...res.data, shelf, store, all });
+      }
     } catch (err) {
       console.error(err);
       toast.error("Failed to load drugs & consumables balance");

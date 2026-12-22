@@ -108,10 +108,11 @@ const ThemeSwitcher = () => {
       {/* Theme Button */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 text-gray-400 transition-colors hover:text-gray-600 btn btn-ghost btn-circle"
+        aria-label="Change theme"
+        className="header-icon"
         title="Change Theme"
       >
-        <IoIosColorPalette className="w-5 h-5 2xl:w-7 2xl:h-7" />
+        <IoIosColorPalette className="w-5 h-5" />
       </button>
 
       {/* Theme Selector Modal */}

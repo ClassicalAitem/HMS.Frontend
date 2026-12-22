@@ -905,6 +905,19 @@ const getDispenseInfo = (med) => {
 
         {isOpen && (
           <div className="p-3 space-y-3 border-t border-base-200">
+            {p.safetyOverride?.warnings?.length > 0 && (
+              <div role="note" className="rounded-lg border border-warning px-4 py-3 text-sm">
+                <p className="font-semibold">Prescribed despite a warning</p>
+                {p.safetyOverride.warnings.map((w) => (
+                  <p key={w.key}>
+                    {w.drug}{w.against ? (w.type === 'allergy' ? `, allergy to ${w.against}` : ` with ${w.against}`) : ''}. {w.reason}
+                  </p>
+                ))}
+                <p className="mt-1">
+                  Reason{p.safetyOverride.byName ? ` from ${p.safetyOverride.byName}` : ''}: <strong>{p.safetyOverride.reason}</strong>
+                </p>
+              </div>
+            )}
             {medRows.map((m) => renderMedCard(m, isHistory))}
 
             <div className="flex items-center justify-between p-3 bg-base-200/80 rounded-lg border border-base-300 font-semibold">

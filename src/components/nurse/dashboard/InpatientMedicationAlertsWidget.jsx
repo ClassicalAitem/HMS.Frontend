@@ -224,7 +224,7 @@ const InpatientMedicationAlertsWidget = () => {
                     alert.isAdministered
                       ? 'bg-success/15 text-success'
                       : alert.isDue
-                      ? 'bg-warning/20 text-warning-content animate-pulse'
+                      ? 'bg-warning/20 text-base-content animate-pulse'
                       : 'bg-primary/10 text-primary'
                   }`}
                 >

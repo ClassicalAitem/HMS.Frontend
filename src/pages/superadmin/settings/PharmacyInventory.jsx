@@ -94,7 +94,7 @@ const getExpiryStatus = (expiryDate) => {
     return { text: `Expired (${Math.abs(days)}d ago)`, badgeClass: 'bg-error text-white font-bold', days }
   }
   if (days <= 30) {
-    return { text: `Expiring in ${days}d`, badgeClass: 'bg-warning/20 text-warning-content border border-warning/40 font-bold', days }
+    return { text: `Expiring in ${days}d`, badgeClass: 'bg-warning/20 text-base-content border border-warning/40 font-bold', days }
   }
   if (days <= 90) {
     return { text: `${days} days left`, badgeClass: 'bg-info/15 text-info border border-info/30 font-medium', days }
@@ -113,7 +113,7 @@ const getStockStatus = (item) => {
     return { label: 'Out of Stock', badgeClass: 'bg-error/15 text-error border border-error/30 font-bold', level: 'out' }
   }
   if (stock <= reorder) {
-    return { label: `Low Stock (${stock})`, badgeClass: 'bg-warning/15 text-warning-content border border-warning/30 font-bold', level: 'low' }
+    return { label: `Low Stock (${stock})`, badgeClass: 'bg-warning/15 text-base-content border border-warning/30 font-bold', level: 'low' }
   }
   return { label: `In Stock (${stock})`, badgeClass: 'bg-success/15 text-success border border-success/30 font-semibold', level: 'ok' }
 }
@@ -609,7 +609,7 @@ const InventoryStocks = () => {
                             : danger
                               ? 'bg-error/20 text-error'
                               : warn
-                                ? 'bg-warning/20 text-warning-content'
+                                ? 'bg-warning/20 text-base-content'
                                 : info
                                   ? 'bg-info/20 text-info'
                                   : 'bg-base-300 text-base-content/60'
@@ -1340,7 +1340,7 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
             </div>
 
             {packs && Number(packs) > 0 && (
-              <div className="p-2.5 rounded-lg text-xs bg-success/10 text-success-content border border-success/30">
+              <div className="p-2.5 rounded-lg text-xs bg-success/10 text-base-content border border-success/30">
                 This adds <span className="font-semibold">{restockUnits} {unit}</span> to stock ({currentStock} → <span className="font-semibold">{currentStock + restockUnits} {unit}</span>).
               </div>
             )}
@@ -1423,7 +1423,7 @@ function RestockModal({ item, onClose, onSubmit, onReduce }) {
             </div>
 
             {reducePacks && Number(reducePacks) > 0 && (
-              <div className={`p-2.5 rounded-lg text-xs ${isReduceOver ? 'bg-error/15 text-error border border-error/30' : 'bg-warning/15 text-warning-content border border-warning/30'}`}>
+              <div className={`p-2.5 rounded-lg text-xs ${isReduceOver ? 'bg-error/15 text-error border border-error/30' : 'bg-warning/15 text-base-content border border-warning/30'}`}>
                 {isReduceOver ? (
                   <span>⚠️ Cannot remove {reduceUnits} {unit}. Available stock is only {currentStock} {unit}.</span>
                 ) : (

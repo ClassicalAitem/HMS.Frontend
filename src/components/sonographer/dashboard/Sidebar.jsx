@@ -1,133 +1,26 @@
-import React, { useState } from "react";
+import React from "react";
 import { FaInbox, FaThLarge, FaUsers, FaBed } from "react-icons/fa";
-import { FaSuitcaseMedical } from "react-icons/fa6";
-import { MdLockOutline } from "react-icons/md";
-import { FaSignOutAlt } from "react-icons/fa";
 import { FaHistory } from "react-icons/fa";
-import { Link, useLocation } from "react-router-dom";
-import { LogoutModal } from "@/components/modals";
-import { useAppSelector } from "@/store/hooks";
-import HospitalFavicon from "@/assets/images/favicon.svg";
-import NotificationBadge from "@/components/common/NotificationBadge";
+import { useLocation } from "react-router-dom";
 import { useNotifications } from "@/contexts/NotificationContext";
+import SidebarShell from "@/components/common/shell/SidebarShell";
 
 const Sidebar = ({ onCloseSidebar }) => {
   const location = useLocation();
   const { incomingCount } = useNotifications();
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
-  const { user } = useAppSelector((state) => state.auth);
-
-  const generateInitials = (firstName, lastName) => {
-    if (!firstName && !lastName) return "U";
-    const fi = firstName ? firstName.charAt(0).toUpperCase() : "";
-    const li = lastName ? lastName.charAt(0).toUpperCase() : "";
-    return fi + li;
-  };
-
-  const formatRole = (role) => {
-    switch (role) {
-      case "sonographer":
-        return "Sonographer";
-      default:
-        return role || "User";
-    }
-  };
 
   const isOnIncoming = location.pathname.startsWith('/dashboard/sonographer/incoming');
   const isOnPatients = location.pathname === '/dashboard/sonographer/patients';
 
   const menuItems = [
-    { icon: FaThLarge, label: "Dashboard", path: "/dashboard/sonographer" },
+    { icon: FaThLarge, label: "Dashboard", path: "/dashboard/sonographer", active: location.pathname === "/dashboard/sonographer" },
     { icon: FaInbox, label: "Incoming", path: "/dashboard/sonographer/incoming", active: isOnIncoming, badge: incomingCount },
     { icon: FaUsers, label: "Patients", path: "/dashboard/sonographer/patients", active: isOnPatients },
-    { icon: FaBed, label: "Admitted", path: "/dashboard/sonographer/admitted" },
-    { icon: FaHistory, label: "Scan History", path: "/dashboard/sonographer/scan-history" },
+    { icon: FaBed, label: "Admitted", path: "/dashboard/sonographer/admitted", active: location.pathname.startsWith("/dashboard/sonographer/admitted") },
+    { icon: FaHistory, label: "Scan History", path: "/dashboard/sonographer/scan-history", active: location.pathname.startsWith("/dashboard/sonographer/scan-history") },
   ];
 
-  const MenuItem = ({ icon: Icon, label, path, active, badge }) => (
-    <Link
-      to={path}
-      onClick={onCloseSidebar}
-      className={`flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-lg transition-colors ${
-        active
-          ? "bg-primary text-primary-content"
-          : "text-base-content/70 hover:bg-base-200 hover:text-base-content"
-      }`}
-    >
-      <Icon className="w-5 h-5 shrink-0" />
-      <span className="flex-1 text-sm">{label}</span>
-      <NotificationBadge count={badge} />
-    </Link>
-  );
-
-  return (
-    <div data-sidebar="true" className="flex flex-col w-64 h-full border-r border-base-200 bg-base-100 pt-16">
-    
-
-      {/* Navigation Menu */}
-      <nav className="flex-1 min-h-0 overflow-y-auto px-3 py-4 space-y-1.5">
-        {menuItems.map((item, index) => (
-          <MenuItem
-            key={index}
-            icon={item.icon}
-            label={item.label}
-            path={item.path}
-            active={
-              item.path === "/dashboard/sonographer"
-                ? location.pathname === item.path
-                : location.pathname.startsWith(item.path)
-            }
-          />
-        ))}
-      </nav>
-
-      {/* Bottom Actions */}
-      <div className="p-3 space-y-1.5 border-t border-base-200">
-        <Link
-          to="/change-password"
-          onClick={onCloseSidebar}
-          className="flex items-center gap-3 w-full px-4 py-3 text-sm font-medium rounded-lg transition-colors text-base-content/70 hover:bg-base-200 hover:text-base-content"
-        >
-          <MdLockOutline className="w-5 h-5" />
-          <span>Change Password</span>
-        </Link>
-
-        <button
-          onClick={() => setIsLogoutModalOpen(true)}
-          className="flex items-center gap-3 px-4 py-3 w-full text-sm font-medium text-left rounded-lg transition-colors text-base-content/70 hover:bg-base-200 hover:text-base-content"
-        >
-          <FaSignOutAlt className="w-5 h-5" />
-          <span>Log Out</span>
-        </button>
-      </div>
-
-      {/* User Profile */}
-      <div className="p-4 border-t border-base-200">
-        <div className="flex items-center gap-3 min-h-[58px]">
-          <div className="flex justify-center items-center w-10 h-10 rounded-full bg-primary/10">
-            {user?.profileImage ? (
-              <img
-                src={user.profileImage}
-                alt={`${user?.firstName || ""} ${user?.lastName || ""}`}
-                className="object-cover w-10 h-10 rounded-full"
-              />
-            ) : (
-              <div className="flex justify-center items-center w-10 h-10 text-sm font-semibold rounded-full bg-primary text-primary-content">
-                {generateInitials(user?.firstName, user?.lastName)}
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-base-content">
-              {user ? `${user.firstName} ${user.lastName}` : "User"}
-            </p>
-            <p className="text-xs text-primary">{formatRole(user?.role)}</p>
-          </div>
-        </div>
-      </div>
-      <LogoutModal isOpen={isLogoutModalOpen} onClose={() => setIsLogoutModalOpen(false)} />
-    </div>
-  );
+  return <SidebarShell items={menuItems} onCloseSidebar={onCloseSidebar} />;
 };
 
 export default Sidebar;

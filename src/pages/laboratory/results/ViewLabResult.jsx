@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import CriticalAlertStatus from "@/components/critical/CriticalAlertStatus";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import LaboratoryLayout from "@/layouts/laboratory";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -879,6 +880,7 @@ const handleComplete = async () => {
               {displayField("Referral/Doctor", labResult?.form?.referral)}
 
               {/* Test Results Sections */}
+              <CriticalAlertStatus labResultId={labResult?._id || labResult?.id} />
               {displaySection("Haematology", labResult?.form?.haematology)}
               {displaySection("WBC Differential", labResult?.form?.wbcDifferential)}
               {displaySection("Serology", labResult?.form?.serology)}

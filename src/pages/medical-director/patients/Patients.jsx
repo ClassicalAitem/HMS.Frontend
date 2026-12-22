@@ -309,7 +309,7 @@ const { mappedPatients, mappedDependants } = useMemo(() => {
 
       <MedicalDirectorLayout>
       {/* Main Content */}
-      <div className="flex overflow-hidden flex-col flex-1 bg-base-300/20">
+      <div className="flex overflow-hidden flex-col flex-1 bg-base-200">
    
         {/* Page Content */}
         <div className="flex overflow-y-auto flex-col p-2 py-1 h-full sm:p-6 sm:py-4">

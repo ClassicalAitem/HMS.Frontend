@@ -14,7 +14,7 @@ const DeveloperLayout = ({ children }) => {
   };
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-base-300/20">
+    <div className="flex h-screen w-full overflow-hidden bg-base-200">
       {isSidebarOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/60 lg:hidden backdrop-blur-xs"
@@ -30,7 +30,7 @@ const DeveloperLayout = ({ children }) => {
         <DeveloperSidebar onCloseSidebar={closeSidebar} />
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-base-300/20">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-base-200">
         <Header onToggleSidebar={toggleSidebar} />
 
         <main className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto p-2 py-1 sm:p-4 lg:p-6">

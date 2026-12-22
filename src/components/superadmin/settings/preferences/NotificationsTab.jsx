@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { FaSave, FaUndo } from 'react-icons/fa';
 import toast from 'react-hot-toast';
+import apiClient from '@/services/api/apiClient';
 import { getSystemPreferences, updateSystemPreferences } from '@/services/api/settingsAPI';
 
 const NotificationsTab = () => {
@@ -16,8 +17,13 @@ const NotificationsTab = () => {
   const [systemMaintenance, setSystemMaintenance] = useState(true);
   const [reportGeneration, setReportGeneration] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [sms, setSms] = useState(null);
 
   useEffect(() => {
+    apiClient
+      .get('/appointment/sms/status', { skipErrorToast: true })
+      .then((res) => setSms(res.data?.data))
+      .catch(() => {});
     const load = async () => {
       try {
         const res = await getSystemPreferences();
@@ -74,7 +80,7 @@ const NotificationsTab = () => {
     setSecurityAlerts(true);
     setSystemMaintenance(true);
     setReportGeneration(false);
-    toast.info('Settings reset to default values');
+    toast('Settings reset to default values');
   };
 
   return (
@@ -102,8 +108,16 @@ const NotificationsTab = () => {
 
             <div className="flex items-center justify-between">
               <div>
-                <h5 className="font-medium text-base-content">SMS Notifications</h5>
-                <p className="text-sm text-base-content/70">Receive notifications via SMS</p>
+                <h5 className="font-medium text-base-content">SMS to patients</h5>
+                <p className="text-sm text-base-content/70">Tell patients when an appointment is booked, moved or cancelled. Results and bills are never sent.</p>
+                {sms && !sms.connected && (
+                  <p className="text-sm text-warning">The SMS account is not connected yet, so nothing is sent.</p>
+                )}
+                {sms?.connected && (
+                  <p className="text-sm text-base-content/70">
+                    Last 30 days: {sms.sent} sent, {sms.failed} not sent{sms.lastFailure?.error ? `. Last problem: ${sms.lastFailure.error}` : ''}
+                  </p>
+                )}
               </div>
               <input
                 type="checkbox"
@@ -152,7 +166,7 @@ const NotificationsTab = () => {
             <div className="flex items-center justify-between">
               <div>
                 <h5 className="font-medium text-base-content">Appointment Reminders</h5>
-                <p className="text-sm text-base-content/70">Remind about upcoming appointments</p>
+                <p className="text-sm text-base-content/70">SMS to the patient the day before. Needs SMS to patients turned on.</p>
               </div>
               <input
                 type="checkbox"

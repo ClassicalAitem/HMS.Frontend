@@ -100,24 +100,14 @@ export const ThemeProvider = ({ children }) => {
   const applyTheme = (theme) => {
     // Set theme on HTML element - this is how DaisyUI expects it
     document.documentElement.setAttribute('data-theme', theme);
-    
-    // Debug log to see if theme is being applied
-    console.log('Theme applied:', theme, 'HTML data-theme:', document.documentElement.getAttribute('data-theme'));
   };
 
   // Change theme function
   const changeTheme = (newTheme) => {
     if (AVAILABLE_THEMES.includes(newTheme)) {
-      console.log('Changing theme from', currentTheme, 'to', newTheme);
       setCurrentTheme(newTheme);
       applyTheme(newTheme);
       localStorage.setItem('hms-theme', newTheme);
-      
-      // Double-check that the theme was applied
-      setTimeout(() => {
-        const appliedTheme = document.documentElement.getAttribute('data-theme');
-        console.log('Theme verification - Expected:', newTheme, 'Actual:', appliedTheme);
-      }, 100);
     } else {
       console.error('Theme not available:', newTheme, 'Available themes:', AVAILABLE_THEMES);
     }

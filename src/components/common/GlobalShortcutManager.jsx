@@ -10,6 +10,7 @@ import {
 } from '@/utils/textTransformShortcuts';
 import { getRolePatientsPath } from './Header';
 import toast from 'react-hot-toast';
+import { openCommandPalette } from './shell/shellStore';
 
 const GlobalShortcutManager = () => {
   const navigate = useNavigate();
@@ -44,6 +45,14 @@ const GlobalShortcutManager = () => {
     return () => {
       delete window.openShortcutsGuide;
     };
+  }, [isLoggedIn]);
+
+  // Lets the sidebar, user menu and command palette share one logout prompt
+  useEffect(() => {
+    if (!isLoggedIn) return undefined;
+    const open = () => setIsLogoutModalOpen(true);
+    window.addEventListener('open-logout-prompt', open);
+    return () => window.removeEventListener('open-logout-prompt', open);
   }, [isLoggedIn]);
 
   const getDashboardPath = useCallback(() => {
@@ -164,20 +173,13 @@ const GlobalShortcutManager = () => {
       }
 
       // =========================================================================
-      // 3. Ctrl + K (Fast Patient Search: Instantly focus search on Patient Search page)
+      // 3. Ctrl + K (Search patients, pages and actions)
       // =========================================================================
       if (isCtrlOrCmd && !e.shiftKey && (key === 'k' || code === 'KeyK')) {
         e.preventDefault();
         e.stopPropagation();
 
-        const patientsRoute = getRolePatientsPath(normalizedRole);
-        const isOnPatientsPage = location.pathname === patientsRoute;
-
-        if (!isOnPatientsPage) {
-          navigate(patientsRoute, { state: { focusSearch: true } });
-        } else {
-          window.dispatchEvent(new CustomEvent('focus-header-search'));
-        }
+        openCommandPalette();
         return;
       }
 

@@ -3,7 +3,7 @@ import apiClient from './apiClient';
 export const shiftAccessAPI = {
   // Get current user's shift status, lock state, and active overrides
   getShiftStatus: async () => {
-    const response = await apiClient.get('/shift-access/status');
+    const response = await apiClient.get('/shift-access/status', { background: true, skipErrorToast: true });
     return response;
   },
 
@@ -24,6 +24,13 @@ export const shiftAccessAPI = {
     const response = await apiClient.get('/shift-access/my-requests');
     return response;
   },
+
+  // HR / Admin / Super Admin: waiting requests, open grants and shift settings
+  getOverview: async () => (await apiClient.get('/shift-access/overview'))?.data?.data,
+
+  updateSettings: async (data) => apiClient.put('/shift-access/settings', data),
+
+  grantAccess: async (data) => apiClient.post('/shift-access/grant', data),
 
   // Record end of shift
   recordShiftEnd: async () => {

@@ -107,6 +107,19 @@ export const createPrescription = async (data, contextId, contextType = 'consult
   }
 }
 
+/**
+ * For screens that save something else before the prescription. Ask first, then pass the
+ * result on with the prescription. Throws when the prescriber goes back to change it.
+ */
+export const checkDrugSafety = async ({ patientId, dependantId, medications }) => {
+  const response = await apiClient.post('/prescription/safety-check', {
+    patientId,
+    dependantId: dependantId || undefined,
+    medications: medications.map(({ drugName }) => ({ drugName })),
+  })
+  return response.data?.data ?? {}
+}
+
 export const createPrescriptionByWardRound = async (wardRoundId, data) => {
   try {
     if (!wardRoundId) throw new Error('Ward round ID is required')

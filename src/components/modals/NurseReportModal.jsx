@@ -353,7 +353,7 @@ ${roundsSection}
 
         {/* Doctor Discharge Clearance Banner (if doctor flagged it) */}
         {summaryData?.admission?.dischargeReady && (
-          <div className="bg-warning/15 border-b border-warning/30 px-4 py-2.5 flex items-center justify-between gap-2 text-warning-content">
+          <div className="bg-warning/15 border-b border-warning/30 px-4 py-2.5 flex items-center justify-between gap-2 text-base-content">
             <div className="flex items-center gap-2 text-xs font-semibold">
               <span className="badge badge-warning badge-sm font-bold animate-pulse">
                 Doctor Cleared
@@ -767,7 +767,7 @@ ${roundsSection}
                             </div>
                             <p className="text-base-content/90 font-mono text-[11px]">{r.note}</p>
                             {r.dischargeNote && (
-                              <p className="text-warning-content bg-warning/10 p-1.5 rounded text-[11px]">
+                              <p className="text-base-content bg-warning/10 p-1.5 rounded text-[11px]">
                                 <strong>Discharge Instruction:</strong> {r.dischargeNote}
                               </p>
                             )}

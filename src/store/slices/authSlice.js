@@ -82,7 +82,7 @@ export const loginUser = createAsyncThunk(
             typeof errorPayload === 'object'
               ? errorPayload.message || errorPayload.lockoutReason || 'Your shift has ended.'
               : errorPayload || 'Your shift has ended.',
-          shiftData: errorPayload,
+          shiftData: error.response.data,
         });
       }
       

@@ -171,7 +171,7 @@ const PatientHmoHistoryFull = () => {
     if (status === 'approved') return 'badge-success text-white';
     if (status === 'partial') return 'badge-warning';
     if (status === 'rejected') return 'badge-error text-white';
-    if (status === 'pending') return 'bg-warning/20 text-warning-content border-warning/50 font-medium';
+    if (status === 'pending') return 'bg-warning/20 text-base-content border-warning/50 font-medium';
     return 'badge-neutral';
   };
 

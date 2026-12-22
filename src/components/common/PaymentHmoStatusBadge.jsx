@@ -29,7 +29,7 @@ const PaymentHmoStatusBadge = ({
 
   // HMO Badge configuration
   let hmoLabel = 'Pending Decision';
-  let hmoBadgeClass = 'bg-warning/20 text-warning-content border-warning/40';
+  let hmoBadgeClass = 'bg-warning/20 text-base-content border-warning/40';
   let HmoIcon = FaClock;
 
   if (normHmo === 'approved') {
@@ -46,7 +46,7 @@ const PaymentHmoStatusBadge = ({
     HmoIcon = FaClock;
   } else if (normHmo === 'pending') {
     hmoLabel = 'HMO: Pending';
-    hmoBadgeClass = 'bg-warning/20 text-warning-content border-warning/50 font-medium';
+    hmoBadgeClass = 'bg-warning/20 text-base-content border-warning/50 font-medium';
     HmoIcon = FaClock;
   }
 

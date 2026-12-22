@@ -9,6 +9,9 @@ import { store, persistor } from './store';
 import AppRoutes from './routes/AppRoutes';
 import AutoLogoutHandler from './components/common/AutoLogoutHandler';
 import GlobalShortcutManager from './components/common/GlobalShortcutManager';
+import CriticalAlertManager from './components/critical/CriticalAlertManager';
+import DrugWarningDialog from './components/common/DrugWarningDialog';
+import ShiftGuard from './components/common/ShiftGuard';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { NurseMedicationAlertManager } from './components/nurse';
 import { ProfileCompletionModal } from './components/modals';
@@ -25,11 +28,14 @@ function App() {
       <PersistGate loading={<div>Loading...</div>} persistor={persistor}>
         <ThemeProvider>
           <Router>
+            <ShiftGuard>
             <NotificationProvider>
               <div className="App">
                 <GlobalShortcutManager />
                 <AutoLogoutHandler />
                 <NurseMedicationAlertManager />
+                <CriticalAlertManager />
+                <DrugWarningDialog />
                 <ProfileCompletionModal />
                 <ErrorBoundary>
                   <AppRoutes />
@@ -67,6 +73,7 @@ function App() {
 
               </div>
             </NotificationProvider>
+            </ShiftGuard>
           </Router>
         </ThemeProvider>
       </PersistGate>
