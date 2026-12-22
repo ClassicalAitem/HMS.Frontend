@@ -10,6 +10,12 @@ import apiClient from '@/services/api/apiClient';
 import { HmoStatusBadge } from './ConsultationDetailModal';
 import { normalizeAntenatalComplaints } from '@/utils/antenatalComplaints';
 import {
+  billLineStatus,
+  findAdmissionItemBillLine,
+  findMedicationBillLine,
+  findTestBillLine,
+} from '@/utils/billLineMatch';
+import {
   FiUser,
   FiClock,
   FiCalendar,
@@ -231,59 +237,12 @@ const AntenatalDetailModal = ({
     (typeof window !== 'undefined' && window.location.pathname.includes('/hmo'))
   );
 
-  const effectiveHmoStatus = (() => {
-    const ptStatus = String(patientDetails?.status || '').toLowerCase();
-    if (ptStatus === 'hmo_approved') return 'approved';
-    if (ptStatus === 'hmo_rejected') return 'rejected';
-    if (ptStatus === 'awaiting_hmo') return 'pending';
-    return hasHmoCoverage ? 'pending' : 'none';
-  })();
-
-  const getMedHmoStatus = (med, pres) => {
-    if (!hasHmoCoverage) return null;
-    if (med?.hmoStatus && String(med.hmoStatus).toLowerCase() !== 'pending') return med.hmoStatus;
-    if (med?.hmoApprovalStatus && String(med.hmoApprovalStatus).toLowerCase() !== 'pending') return med.hmoApprovalStatus;
-
-    const pId = String(pres?.id || pres?._id || '');
-    const medName = String(med?.drugName || med?.name || '').trim().toLowerCase();
-    for (const bill of billingsData) {
-      for (const item of bill.itemDetails || []) {
-        const desc = String(item.description || '').trim().toLowerCase();
-        const nameMatch = medName && (desc.includes(medName) || medName.includes(desc));
-        const idMatch = item.prescriptionId && pId && String(item.prescriptionId) === pId;
-        if (idMatch || nameMatch) {
-          const st = String(item.hmoStatus || item.hmoApprovalStatus || '').toLowerCase();
-          if (st && st !== 'pending') return st;
-          if (item.isClaimed || item.paymentStatus === 'paid' || item.isCleared || bill?.isCleared) return 'approved';
-        }
-      }
-    }
-    return med?.hmoStatus || pres?.hmoStatus || pres?.hmoApprovalStatus || effectiveHmoStatus || 'pending';
-  };
-
-  const getTestHmoStatus = (test, inv) => {
-    if (!hasHmoCoverage) return null;
-    if (typeof test === 'object') {
-      if (test.hmoStatus && String(test.hmoStatus).toLowerCase() !== 'pending') return test.hmoStatus;
-      if (test.hmoApprovalStatus && String(test.hmoApprovalStatus).toLowerCase() !== 'pending') return test.hmoApprovalStatus;
-    }
-
-    const invId = String(inv?.id || inv?._id || '');
-    const tName = (typeof test === 'string' ? test : test?.name || test?.testName || '').trim().toLowerCase();
-    for (const bill of billingsData) {
-      for (const item of bill.itemDetails || []) {
-        const desc = String(item.description || '').trim().toLowerCase();
-        const nameMatch = tName && (desc.includes(tName) || tName.includes(desc));
-        const idMatch = item.investigationId && invId && String(item.investigationId) === invId;
-        if (idMatch || nameMatch) {
-          const st = String(item.hmoStatus || item.hmoApprovalStatus || '').toLowerCase();
-          if (st && st !== 'pending') return st;
-          if (item.isClaimed || item.paymentStatus === 'paid' || item.isCleared || bill?.isCleared) return 'approved';
-        }
-      }
-    }
-    return (typeof test === 'object' && test?.hmoStatus) || inv?.hmoStatus || inv?.hmoApprovalStatus || effectiveHmoStatus || 'pending';
-  };
+  // Each item's badge comes only from its own bill line (see utils/billLineMatch.js).
+  // No bill line -> "Not billed". Never the patient's or the prescription's overall status.
+  const getMedHmoStatus = (med, pres) => billLineStatus(findMedicationBillLine(pres, med, billingsData));
+  const getTestHmoStatus = (test, inv) => billLineStatus(findTestBillLine(inv, test, billingsData));
+  const getAdmissionItemHmoStatus = (item, admission) =>
+    billLineStatus(findAdmissionItemBillLine(admission, item?.name, billingsData));
 
   const getLabResultForRequest = (inv) => {
     if (!inv) return null;
@@ -742,13 +701,7 @@ const AntenatalDetailModal = ({
                                     )}
                                   </div>
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    {hasHmoCoverage ? (
-                                      <HmoStatusBadge status={getMedHmoStatus(med, pres)} size="xs" />
-                                    ) : (
-                                      <span className={`badge ${med.isPaid || med.paymentStatus === 'paid' ? 'badge-success text-white' : 'badge-warning text-warning-content'} badge-xs capitalize font-medium`}>
-                                        {med.isPaid || med.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
-                                      </span>
-                                    )}
+                                    <HmoStatusBadge status={getMedHmoStatus(med, pres)} size="xs" />
                                     {isMedDispensed && (
                                       <span className="badge badge-success badge-outline badge-xs capitalize font-medium">
                                         Dispensed
@@ -867,13 +820,7 @@ const AntenatalDetailModal = ({
                                 )}
                               </div>
                               <div className="flex items-center gap-2 flex-wrap">
-                                {hasHmoCoverage ? (
-                                  <HmoStatusBadge status={getTestHmoStatus(t, inv)} size="xs" />
-                                ) : (
-                                  <span className={`badge ${t.isPaid || t.paymentStatus === 'paid' ? 'badge-success text-white' : 'badge-warning text-warning-content'} badge-xs capitalize font-medium`}>
-                                    {t.isPaid || t.paymentStatus === 'paid' ? 'Paid' : 'Pending'}
-                                  </span>
-                                )}
+                                <HmoStatusBadge status={getTestHmoStatus(t, inv)} size="xs" />
                                 {t.sampleType && (
                                   <span className="text-xs text-base-content/60">{t.sampleType}</span>
                                 )}
@@ -989,9 +936,7 @@ const AntenatalDetailModal = ({
                                       <span className="text-base-content/60">
                                         {Math.max(1, Number(item.coverageDays ?? admission.initialCoverageDays) || 1)} day(s)
                                       </span>
-                                      {hasHmoCoverage && (
-                                        <HmoStatusBadge status={effectiveHmoStatus} size="xs" />
-                                      )}
+                                      <HmoStatusBadge status={getAdmissionItemHmoStatus(item, admission)} size="xs" />
                                     </div>
                                     {!hasHmoCoverage && item.amount != null && (
                                       <span className="font-mono text-base-content/80">
