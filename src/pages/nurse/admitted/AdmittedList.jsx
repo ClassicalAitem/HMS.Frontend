@@ -48,9 +48,6 @@ const getPendingStep = (item) => {
   if (waiverStatus === 'approved') {
     return { tone: 'success', status: 'Approved without payment', action: 'Admit patient', primary: true }
   }
-  if (item.admission?.pharmacyCheckStatus === 'pending') {
-    return { tone: 'warning', status: 'With pharmacist · checking prices', action: 'View', primary: false }
-  }
   if (paymentInfo.status === 'partial') {
     return {
       tone: 'warning',

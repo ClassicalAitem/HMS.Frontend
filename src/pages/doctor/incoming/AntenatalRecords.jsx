@@ -129,7 +129,10 @@ useEffect(() => {
     const fetchLatestVital = async () => {
       try {
         const res = await getVitalsByPatient(patientId);
-        const list = normalizeVitalsResponse(res);
+        // The parent's list also holds dependants' vitals, so keep only this person's.
+        const list = normalizeVitalsResponse(res).filter((vital) =>
+          incomingDependantId ? vital.dependantId === incomingDependantId : !vital.dependantId
+        );
         const latest = getLatestVital(list);
         if (mounted) setLatestVital(latest);
       } catch (err) {
@@ -143,7 +146,7 @@ useEffect(() => {
     }
 
     return () => { mounted = false; };
-  }, [patientId]);
+  }, [patientId, incomingDependantId]);
 
   useEffect(() => {
     let mounted = true;

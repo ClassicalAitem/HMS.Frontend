@@ -650,3 +650,15 @@ export function parseMedicationString(medStr) {
 
   return result;
 }
+
+/** The stock item for a prescribed medicine: the linked item first, then a match by name. */
+export const findMedicineStock = (stock, medication) => {
+  const list = Array.isArray(stock) ? stock : [];
+  const linkedId = String(medication?.inventoryId?._id || medication?.inventoryId || '');
+  const name = String(medication?.drugName || '').toLowerCase();
+  return (
+    (linkedId && list.find((item) => String(item._id || item.id) === linkedId)) ||
+    (name && list.find((item) => String(item.name || '').toLowerCase() === name)) ||
+    undefined
+  );
+};

@@ -58,9 +58,6 @@ const getRowStatus = (item) => {
       : { tone: 'done', label: 'Paid · waiting for the nurse to admit', rank: 3 }
   }
   // Not billed yet
-  if (admission?.pharmacyCheckStatus === 'pending') {
-    return { tone: 'wait', label: 'With pharmacist · checking prices', rank: 2 }
-  }
   if (item.isFinalAdmission) {
     return { tone: 'done', label: 'No bill yet', note: waiverApproved ? 'Admitted without payment' : null, rank: 5 }
   }

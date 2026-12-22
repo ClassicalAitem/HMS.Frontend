@@ -132,7 +132,7 @@ const DRAdmittedPatient = () => {
         dep.fullName ||
         `${dep.firstName || ''} ${dep.lastName || ''}`.trim() ||
         'Dependant',
-      hospitalId: patient?.hospitalId,
+      hospitalId: dep.hospitalId || patient?.hospitalId,
       cardType: patient?.cardType,
       familyName: patient?.familyName,
       companyName: patient?.companyName,
@@ -261,6 +261,9 @@ const DRAdmittedPatient = () => {
     age && age !== '—' ? age : null,
     summarySubject?.gender ? String(summarySubject.gender).replace(/^\w/, (c) => c.toUpperCase()) : null,
     summarySubject?.hospitalId ? `ID ${summarySubject.hospitalId}` : null,
+    isViewingDependant && patient?.firstName
+      ? `Dependant of ${patient.firstName} ${patient.lastName || ''}`.trim()
+      : null,
   ].filter(Boolean)
 
   const statusPill = isDischarged

@@ -5,6 +5,7 @@ import { getPatientById } from "@/services/api/patientsAPI";
 import { IoIosCloseCircleOutline } from "react-icons/io";
 import { Sidebar } from '@/components/medical-director/dashboard';
 import { Header } from '@/components/common';
+import KolakLoader from '@/components/common/KolakLoader';
 import {
   FaUserMd, FaHistory, FaSyringe, FaAllergies,
   FaUsers, FaHeartbeat, FaCalendarAlt, FaChevronDown, FaChevronUp, FaFileMedical

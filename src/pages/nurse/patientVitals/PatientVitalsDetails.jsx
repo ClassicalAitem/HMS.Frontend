@@ -25,6 +25,7 @@ import { TbHeartbeat } from "react-icons/tb";
 import { LuActivity, LuDroplet, LuThermometer } from "react-icons/lu";
 import { GiBodyHeight, GiWeightLiftingUp } from "react-icons/gi";
 import InjectionModals from "../incoming/modals/InjectionModals";
+import SamplingModals from '@/pages/nurse/incoming/modals/SamplingModals';
 import { getAllDependantsForPatient, updateDependantStatus, getDependantById } from "@/services/api/dependantAPI";
 import CreateBillModal from "@/components/modals/CreateBillModal";
 import DoctorBillModal from "@/components/modals/DoctorBillModal";

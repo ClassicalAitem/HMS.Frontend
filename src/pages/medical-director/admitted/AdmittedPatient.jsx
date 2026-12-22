@@ -24,6 +24,8 @@ import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import toast from 'react-hot-toast'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import {
+  FaClipboardList,
+  FaSignOutAlt,
   FaHeartbeat,
   FaNotesMedical,
   FaTint,
@@ -139,7 +141,7 @@ const MDAdmittedPatient = () => {
         dep.fullName ||
         `${dep.firstName || ''} ${dep.lastName || ''}`.trim() ||
         'Dependant',
-      hospitalId: patient?.hospitalId,
+      hospitalId: dep.hospitalId || patient?.hospitalId,
       cardType: patient?.cardType,
       familyName: patient?.familyName,
       companyName: patient?.companyName,

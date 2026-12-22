@@ -158,7 +158,7 @@ const resultRows = useMemo(() => (
                   patientSnapshot: patient,
                   dependantId,
                   dependantSnapshot: isViewingDependant
-                    ? (dependantCache[dependantId] || dependantSnapshot)
+                    ? dependantSnapshot
                     : null,
                 }
               })}

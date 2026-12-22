@@ -167,7 +167,17 @@ const AdmittedPatient = () => {
         patientId,
         dependantId ? { dependantId } : {}
       )
-      const list = normalizeVitalsResponse(res)
+      // The parent's list also holds dependants' vitals, so keep only this person's.
+      const list = normalizeVitalsResponse(res).filter((vital) => {
+        const dependant = vital?.dependantId || vital?.dependant
+        const vitalDependantId =
+          typeof dependant === 'object'
+            ? dependant?.id || dependant?._id || ''
+            : dependant || ''
+        return dependantId
+          ? String(vitalDependantId) === String(dependantId)
+          : !vitalDependantId
+      })
       setVitals(list)
     } catch (err) {
       console.warn('Failed to load vitals', err)
@@ -197,7 +207,7 @@ const AdmittedPatient = () => {
         dep.fullName ||
         `${dep.firstName || ''} ${dep.lastName || ''}`.trim() ||
         'Dependant',
-      hospitalId: patient?.hospitalId,
+      hospitalId: dep.hospitalId || patient?.hospitalId,
     }
   }, [dependantSnapshot, isViewingDependant, patient, subject])
 
@@ -267,6 +277,9 @@ const AdmittedPatient = () => {
     age && age !== '—' ? age : null,
     summarySubject?.gender ? String(summarySubject.gender).replace(/^\w/, (c) => c.toUpperCase()) : null,
     summarySubject?.hospitalId ? `ID ${summarySubject.hospitalId}` : null,
+    isViewingDependant && patient?.firstName
+      ? `Dependant of ${patient.firstName} ${patient.lastName || ''}`.trim()
+      : null,
   ].filter(Boolean)
 
   const statusPill = isDischarged

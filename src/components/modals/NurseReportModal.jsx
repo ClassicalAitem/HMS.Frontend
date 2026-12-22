@@ -120,8 +120,15 @@ const NurseReportModal = ({
     const pName = dep
       ? `${dep.firstName || ''} ${dep.lastName || ''}`.trim() || patientName
       : `${patient.firstName || ''} ${patient.lastName || ''}`.trim() || patientName
-    const hospId = patient.hospitalId || 'N/A'
-    const ward = adm.ward || adm.wardId || wardName
+    const parentName = `${patient.firstName || ''} ${patient.lastName || ''}`.trim()
+    // Most dependants share the family's ID, so the report also says whose dependant they are.
+    const hospId = dep
+      ? dep.hospitalId || (patient.hospitalId ? `${patient.hospitalId} (family ID)` : 'N/A')
+      : patient.hospitalId || 'N/A'
+    const dependantLine = dep
+      ? `\nDependant of: ${parentName || 'Main patient'}`
+      : ''
+    const ward = wardName || adm.wardName || 'Not Assigned'
     const bed = adm.bedNumber || bedNumber || 'Not Assigned'
     const admDate = adm.admittedAt ? formatNigeriaDateTimeShort(adm.admittedAt) : 'N/A'
     const nowStr = formatNigeriaDateTimeShort(new Date())
@@ -134,11 +141,7 @@ const NurseReportModal = ({
       )
       const latest = sorted[0]
       const parts = []
-      if (latest.bloodPressure || (latest.systolic && latest.diastolic)) {
-        parts.push(
-          `BP: ${latest.bloodPressure || `${latest.systolic}/${latest.diastolic}`} mmHg`
-        )
-      }
+      if (latest.bp) parts.push(`BP: ${latest.bp} mmHg`)
       if (latest.temperature) parts.push(`Temp: ${latest.temperature}°C`)
       if (latest.pulse || latest.heartRate) parts.push(`Pulse: ${latest.pulse || latest.heartRate} bpm`)
       if (latest.respiratoryRate) parts.push(`RR: ${latest.respiratoryRate} cpm`)
@@ -207,7 +210,7 @@ const NurseReportModal = ({
 INPATIENT NURSING REPORT & HANDOVER
 ========================================
 Patient Name: ${pName}
-Hospital ID: ${hospId}
+Hospital ID: ${hospId}${dependantLine}
 Ward: ${ward} | Bed: ${bed}
 Admitted: ${admDate}
 Report Shift: ${shift}
@@ -696,7 +699,7 @@ ${roundsSection}
                             className="text-xs p-2 bg-base-200/40 rounded-lg flex items-center justify-between"
                           >
                             <span>
-                              BP: {v.bloodPressure || `${v.systolic || '--'}/${v.diastolic || '--'}`}{' '}
+                              BP: {v.bp || '--'}{' '}
                               | Temp: {v.temperature || '--'}°C | Pulse:{' '}
                               {v.pulse || v.heartRate || '--'} bpm | SpO2:{' '}
                               {v.spo2 || v.oxygenSaturation || '--'}%

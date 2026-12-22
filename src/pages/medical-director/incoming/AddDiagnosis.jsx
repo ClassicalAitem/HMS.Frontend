@@ -304,7 +304,7 @@ const isFemale = useMemo(() => {
 
     loadVitals();
     return () => { mounted = false; };
-  }, [patientId]);
+  }, [patientId, incomingDependantId]);
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
   const closeSidebar = () => setIsSidebarOpen(false);

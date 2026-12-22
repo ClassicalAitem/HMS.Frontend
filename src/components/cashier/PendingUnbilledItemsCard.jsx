@@ -10,7 +10,7 @@ import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { getSurgeryByPatientId } from '@/services/api/surgeryAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import { getInventories } from '@/services/api/inventoryAPI';
-import { calculatePrescriptionLine, isSingleUnitDispense } from '@/utils/prescriptionsCalculator';
+import { calculatePrescriptionLine, isSingleUnitDispense, findMedicineStock } from '@/utils/prescriptionsCalculator';
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
 import { getAdmissionChargeDays } from '@/utils/admissionBilling';
 import { getErrorMessage } from '@/utils/errorHandler';
@@ -320,11 +320,7 @@ const PendingUnbilledItemsCard = ({
             let qty = Number(m.billedQuantity || m.prescribedQuantity || 1);
             let unitPrice = Number(m.unitPrice || 0);
 
-            const invMatch = pharmacyInventories.find(
-              (i) =>
-                (m.inventoryId && (i._id === m.inventoryId || i.id === m.inventoryId)) ||
-                (i.name && m.drugName && String(i.name).toLowerCase() === String(m.drugName).toLowerCase())
-            );
+            const invMatch = findMedicineStock(pharmacyInventories, m);
             const line = invMatch
               ? calculatePrescriptionLine({
                   medicationType: m.medicationType,

@@ -285,7 +285,7 @@ const isFemale = useMemo(() => {
         const allVitals = Array.isArray(list) ? list : [];
         const filteredVitals = incomingDependantId
           ? allVitals.filter((v) => v.dependantId === incomingDependantId)
-          : allVitals;
+          : allVitals.filter((v) => !v.dependantId);
 
         const sorted = [...filteredVitals].sort(
           (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
@@ -302,7 +302,7 @@ const isFemale = useMemo(() => {
 
     loadVitals();
     return () => { mounted = false; };
-  }, [patientId]);
+  }, [patientId, incomingDependantId]);
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
   const closeSidebar = () => setIsSidebarOpen(false);

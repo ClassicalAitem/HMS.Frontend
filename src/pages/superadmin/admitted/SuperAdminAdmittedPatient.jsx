@@ -139,7 +139,7 @@ const SuperAdminAdmittedPatient = () => {
           dep.fullName ||
           `${dep.firstName || ''} ${dep.lastName || ''}`.trim() ||
           'Dependant',
-        hospitalId: patient?.hospitalId,
+        hospitalId: dep.hospitalId || patient?.hospitalId,
       }
     }, [dependantSnapshot, isViewingDependant, patient, subject])
   

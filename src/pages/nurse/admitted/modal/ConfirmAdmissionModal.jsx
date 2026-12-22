@@ -10,7 +10,7 @@ import {
 } from '@/services/api/admissionApi';
 import { getAllWards } from '@/services/api/wardAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
-import { getPrescriptionByPatientId, getPrescriptionsByAntenatalId } from '@/services/api/prescriptionsAPI';
+import { getPrescriptionsByAntenatalId } from '@/services/api/prescriptionsAPI';
 import { getInvestigationsByAntenatalId } from '@/services/api/investigationRequestAPI';
 import { getAnteNatalRecordByPatientId } from '@/services/api/anteNatalAPI';
 import { usersAPI } from '@/services/api/usersAPI';
@@ -148,7 +148,6 @@ const ConfirmAdmissionModal = ({
   const [isCancelling, setIsCancelling] = useState(false);
   const [emergencyReason, setEmergencyReason] = useState('');
   // Medicines from the doctor's prescription that go into the first deposit.
-  const [depositMeds, setDepositMeds] = useState({ count: 0, unconfirmed: 0 });
   // 'form' is the normal screen; 'cancel' and 'emergency' replace it with a single focused task.
   const [mode, setMode] = useState('form');
   const [cancellationReasonCode, setCancellationReasonCode] = useState('');
@@ -171,8 +170,6 @@ const ConfirmAdmissionModal = ({
   const hasPlacement = Boolean(item?.admission?.placementConfirmedAt);
   const waiver = item?.admission?.paymentWaiver || null;
   const waiverApproved = waiver?.status === 'approved';
-  const pharmacyStatus = item?.admission?.pharmacyCheckStatus;
-  const withPharmacy = !isProc && pharmacyStatus === 'pending';
   // Where this admission is in the nurse's job:
   // setup   -> pick services + bed and send to cashier
   // waiting -> sent, waiting for the deposit to be paid
@@ -187,55 +184,8 @@ const ConfirmAdmissionModal = ({
         : isPaid || waiverApproved
           ? 'ready'
           : 'waiting';
-  // Admissions with medicines go to the pharmacist before the cashier.
-  const needsPharmacy = !isProc && (
-    pharmacyStatus === 'pending' ||
-    pharmacyStatus === 'confirmed' ||
-    (stage === 'setup' && depositMeds.unconfirmed > 0)
-  );
   // Once the cashier has billed (or the deposit is paid) the services can no longer change.
   const servicesLocked = Boolean(item?.admission?.isBilled || item?.admission?.billId || isPaid);
-
-  useEffect(() => {
-    const admission = item?.admission;
-    if (!isOpen || editMode || isProc || !admission?.patientId) {
-      setDepositMeds({ count: 0, unconfirmed: 0 });
-      return undefined;
-    }
-    let active = true;
-    const relId = (value) => String(value?._id || value?.id || value || '');
-    const links = {
-      admissionId: relId(admission._id || admission.id),
-      consultationId: relId(admission.consultationId),
-      antenatalId: relId(admission.antenatalId),
-    };
-    getPrescriptionByPatientId(admission.patientId)
-      .then((response) => {
-        const raw = response?.data ?? response ?? [];
-        const list = Array.isArray(raw) ? raw : raw?.prescriptions ?? [];
-        const linked = list.filter((p) => {
-          if (String(p.dependantId || '') !== String(admission.dependantId || '')) return false;
-          if (p.wardRoundId || p.surgeryId || p.isBilled) return false;
-          if (String(p.status || '').toLowerCase() === 'cancelled') return false;
-          if (!Array.isArray(p.medications) || !p.medications.length) return false;
-          return (
-            (links.admissionId && relId(p.admissionId) === links.admissionId) ||
-            (links.consultationId && relId(p.consultationId) === links.consultationId) ||
-            (links.antenatalId && relId(p.antenatalId) === links.antenatalId)
-          );
-        });
-        if (active) {
-          setDepositMeds({
-            count: linked.reduce((sum, p) => sum + p.medications.length, 0),
-            unconfirmed: linked.filter((p) => !p.pharmacistId).length,
-          });
-        }
-      })
-      .catch(() => active && setDepositMeds({ count: 0, unconfirmed: 0 }));
-    return () => {
-      active = false;
-    };
-  }, [isOpen, editMode, isProc, item?.admission]);
 
   useEffect(() => {
     if (!isOpen || editMode || isProcedureLinked) {
@@ -788,14 +738,11 @@ const ConfirmAdmissionModal = ({
         return;
       }
 
-      const saved = await sendPlacement(bedNumber);
-      const sentToPharmacy = (saved?.data ?? saved)?.pharmacyCheckStatus === 'pending';
+      await sendPlacement(bedNumber);
       toast.success(
         isProc
           ? `Bed saved for ${item.name}. Admit after the procedure is paid.`
-          : sentToPharmacy
-            ? `Sent to the pharmacy to confirm medicine prices: ${wardName}, Bed ${bedNumber}.`
-            : `Sent to cashier: ${wardName}, Bed ${bedNumber}.`
+          : `Sent to cashier: ${wardName}, Bed ${bedNumber}.`
       );
       onConfirmed?.();
       onClose();
@@ -885,13 +832,11 @@ const ConfirmAdmissionModal = ({
 
   const steps = isProc
     ? ['Choose bed', 'Procedure paid', 'Admit']
-    : needsPharmacy
-      ? ['Services & bed', 'Pharmacy check', 'Cashier payment', 'Admit']
-      : ['Services & bed', 'Cashier payment', 'Admit'];
+    : ['Services & bed', 'Cashier payment', 'Admit'];
   const lastStep = steps.length - 1;
   const currentStep = {
     setup: 0,
-    waiting: withPharmacy ? 1 : needsPharmacy ? 2 : 1,
+    waiting: 1,
     ready: lastStep,
     direct: lastStep,
   }[stage] ?? 0;
@@ -900,12 +845,8 @@ const ConfirmAdmissionModal = ({
     edit: 'Change the admission reason.',
     setup: isProc
       ? 'Choose a bed for after the procedure.'
-      : needsPharmacy
-        ? 'Choose the services and days, pick a bed, then send to the pharmacy.'
-        : 'Choose the services and days, pick a bed, then send to the cashier.',
-    waiting: withPharmacy
-      ? 'Waiting for the pharmacist to confirm the medicine prices.'
-      : 'Waiting for the patient to pay at the cashier.',
+      : 'Choose the services and days, pick a bed, then send to the cashier.',
+    waiting: 'Waiting for the patient to pay at the cashier.',
     ready: isPaid ? 'Deposit paid. You can admit the patient now.' : 'Approved without payment. You can admit the patient now.',
     direct: 'Procedure is paid. Choose a bed and admit.',
   }[stage];
@@ -935,13 +876,6 @@ const ConfirmAdmissionModal = ({
       return (
         <StatusNote tone="success" title="Deposit paid">
           {paymentInfo.totalAmount > 0 ? `${formatNaira(paymentInfo.totalAmount)} received.` : null}
-        </StatusNote>
-      );
-    }
-    if (stage === 'waiting' && withPharmacy) {
-      return (
-        <StatusNote tone="neutral" title="With the pharmacist">
-          The pharmacist is confirming the medicine quantities and prices. The cashier bills after that.
         </StatusNote>
       );
     }
@@ -1441,12 +1375,6 @@ const ConfirmAdmissionModal = ({
     return (
       <div className="space-y-3">
         {renderPaymentNote()}
-        {stage === 'setup' && depositMeds.unconfirmed > 0 && (
-          <StatusNote tone="neutral" title={`${depositMeds.count} medicine${depositMeds.count === 1 ? '' : 's'} in the deposit`}>
-            The pharmacist confirms the prices before the cashier.
-          </StatusNote>
-        )}
-
         <Section
           id="request"
           title="Doctor's request"
@@ -1561,7 +1489,7 @@ const ConfirmAdmissionModal = ({
           {closeButton}
           <button type="submit" className="btn btn-primary" disabled={busy || placementBlocked}>
             {isSubmitting && spinner}
-            {stage === 'direct' ? 'Admit patient' : isProc ? 'Save bed' : needsPharmacy ? 'Send to pharmacy' : 'Send to cashier'}
+            {stage === 'direct' ? 'Admit patient' : isProc ? 'Save bed' : 'Send to cashier'}
           </button>
         </>
       );

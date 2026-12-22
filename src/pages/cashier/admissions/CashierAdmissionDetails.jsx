@@ -682,13 +682,6 @@ const CashierAdmissionDetails = () => {
           </section>
         )}
 
-        {admission?.pharmacyCheckStatus === 'pending' && (
-          <section className="mb-4 rounded-xl border border-base-200 bg-base-100 px-4 py-3 text-sm">
-            <p className="font-semibold">Waiting for the pharmacist</p>
-            <p className="text-base-content/70">The medicine prices must be confirmed before you can bill this admission.</p>
-          </section>
-        )}
-
         {admission?.paymentWaiver?.status === 'approved' && (
           <section className="mb-4 rounded-xl border border-success/30 bg-success/5 px-4 py-3 text-sm">
             <p className="font-semibold">Approved to admit without payment</p>

@@ -8,7 +8,7 @@ import toast from 'react-hot-toast';
 import { createBilling } from '@/services/api/billingAPI';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import { getInventories } from '@/services/api/inventoryAPI';
-import { calculatePrescriptionLine, isSingleUnitDispense } from '@/utils/prescriptionsCalculator';
+import { calculatePrescriptionLine, isSingleUnitDispense, findMedicineStock } from '@/utils/prescriptionsCalculator';
 import { updatePatientStatus } from '@/services/api/patientsAPI';
 import { PATIENT_STATUS } from '@/constants/patientStatus';
 import { updateSubjectStatus } from '@/utils/statusHelper';
@@ -342,7 +342,7 @@ const SendToHmoModal = ({
                 let unitPrice = Number(m.unitPrice || 0);
 
                 const pharmacyInvList = Array.isArray(pharmacyInventories) ? pharmacyInventories : [];
-                const invMatch = pharmacyInvList.find(i => (m.inventoryId && (i._id === m.inventoryId || i.id === m.inventoryId)) || (i.name && m.drugName && String(i.name).toLowerCase() === String(m.drugName).toLowerCase()));
+                const invMatch = findMedicineStock(pharmacyInvList, m);
 
                 if (invMatch) {
                   const line = calculatePrescriptionLine({
