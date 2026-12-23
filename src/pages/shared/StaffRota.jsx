@@ -37,6 +37,18 @@ const addDays = (date, days) => {
   d.setDate(d.getDate() + days);
   return d;
 };
+const startOfMonth = (date) => {
+  const d = new Date(date);
+  d.setHours(12, 0, 0, 0);
+  d.setDate(1);
+  return d;
+};
+const daysInMonth = (date) => new Date(new Date(date).getFullYear(), new Date(date).getMonth() + 1, 0).getDate();
+const addMonths = (date, n) => {
+  const d = startOfMonth(date);
+  d.setMonth(d.getMonth() + n);
+  return d;
+};
 const showDate = (value) =>
   new Date(`${dayKey(value)}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const errorText = (error, fallback) => error?.response?.data?.message || fallback;
@@ -52,11 +64,19 @@ const StaffRota = () => {
   const [overview, setOverview] = useState(null);
   const [cell, setCell] = useState(null);
   const [grant, setGrant] = useState(null);
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
+  const [view, setView] = useState('week');
+  const [anchor, setAnchor] = useState(() => new Date());
   const [search, setSearch] = useState('');
   const [leaveForm, setLeaveForm] = useState(null);
 
-  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
+  const rangeStart = useMemo(
+    () => (view === 'month' ? startOfMonth(anchor) : startOfWeek(anchor)),
+    [view, anchor]
+  );
+  const days = useMemo(() => {
+    const count = view === 'month' ? daysInMonth(anchor) : 7;
+    return Array.from({ length: count }, (_, i) => addDays(rangeStart, i));
+  }, [view, anchor, rangeStart]);
   const week = useMemo(() => days.map(toKey), [days]);
 
   const loadPeople = useCallback(async () => {
@@ -71,9 +91,9 @@ const StaffRota = () => {
     setOverview(access);
   }, []);
 
-  // Only the week on screen, so a long rota never hides the newest shifts.
+  // Only the range on screen (a week or a whole month), so a long rota never hides the newest shifts.
   const loadWeek = useCallback(async (dates) => {
-    const rota = await getSchedules({ date: dates.join(','), limit: 2000 });
+    const rota = await getSchedules({ date: dates.join(','), limit: 'all' });
     setSchedules(Array.isArray(rota) ? rota : []);
   }, []);
 
@@ -196,15 +216,23 @@ const StaffRota = () => {
         ) : tab === 'rota' ? (
           <section className="rounded-2xl border border-base-300 bg-base-100">
             <div className="flex flex-col gap-3 border-b border-base-300 p-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-2">
-                <button type="button" className="btn btn-ghost btn-sm btn-square" aria-label="Previous week" onClick={() => setWeekStart((w) => addDays(w, -7))}>
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn btn-ghost btn-sm btn-square" aria-label={view === 'month' ? 'Previous month' : 'Previous week'} onClick={() => setAnchor((a) => (view === 'month' ? addMonths(a, -1) : addDays(a, -7)))}>
                   <FaChevronLeft />
                 </button>
-                <span className="text-sm font-medium">{showDate(days[0])} to {showDate(days[6])}</span>
-                <button type="button" className="btn btn-ghost btn-sm btn-square" aria-label="Next week" onClick={() => setWeekStart((w) => addDays(w, 7))}>
+                <span className="text-sm font-medium">
+                  {view === 'month'
+                    ? rangeStart.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+                    : `${showDate(days[0])} to ${showDate(days[days.length - 1])}`}
+                </span>
+                <button type="button" className="btn btn-ghost btn-sm btn-square" aria-label={view === 'month' ? 'Next month' : 'Next week'} onClick={() => setAnchor((a) => (view === 'month' ? addMonths(a, 1) : addDays(a, 7)))}>
                   <FaChevronRight />
                 </button>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setWeekStart(startOfWeek(new Date()))}>This week</button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAnchor(new Date())}>{view === 'month' ? 'This month' : 'This week'}</button>
+                <div role="tablist" className="tabs tabs-box tabs-sm ml-1">
+                  <button type="button" role="tab" aria-selected={view === 'week'} className={`tab ${view === 'week' ? 'tab-active' : ''}`} onClick={() => setView('week')}>Week</button>
+                  <button type="button" role="tab" aria-selected={view === 'month'} className={`tab ${view === 'month' ? 'tab-active' : ''}`} onClick={() => setView('month')}>Month</button>
+                </div>
               </div>
               <input
                 type="search"
