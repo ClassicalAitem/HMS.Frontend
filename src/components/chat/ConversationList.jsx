@@ -19,18 +19,12 @@ export const ChatAvatar = ({ conv, className = "h-10 w-10" }) => (
 
 /** "New chat" for staff; a short menu for people who can also make groups and broadcasts. */
 export const NewChatButton = ({ canDirect, canManage, onNewChat, onNewGroup, onBroadcast }) => {
-  if (!canManage) {
-    return canDirect ? (
-      <button type="button" onClick={onNewChat} className="btn btn-primary btn-sm">
-        <FaPlus className="text-xs" /> New chat
-      </button>
-    ) : null;
-  }
-
   const pick = (action) => () => {
     document.activeElement?.blur();
     action();
   };
+  // Every staff member can start a group chat. Direct chats are hidden for roles
+  // that cannot DM, and broadcasts stay limited to privileged roles.
   return (
     <div className="dropdown dropdown-end">
       <button type="button" tabIndex={0} className="btn btn-primary btn-sm" aria-haspopup="menu">
@@ -52,11 +46,13 @@ export const NewChatButton = ({ canDirect, canManage, onNewChat, onNewGroup, onB
             <FaUsers className="text-base-content/60" /> Group chat
           </button>
         </li>
-        <li>
-          <button type="button" onClick={pick(onBroadcast)}>
-            <FaBullhorn className="text-base-content/60" /> Broadcast
-          </button>
-        </li>
+        {canManage && (
+          <li>
+            <button type="button" onClick={pick(onBroadcast)}>
+              <FaBullhorn className="text-base-content/60" /> Broadcast
+            </button>
+          </li>
+        )}
       </ul>
     </div>
   );
