@@ -2,32 +2,24 @@ import React, { useState, useEffect, useRef } from "react";
 import chatAPI from "@/services/api/chatAPI";
 import { getPatients } from "@/services/api/patientsAPI";
 import { getDependants } from "@/services/api/dependantAPI";
-import {
-  FaBullhorn,
-  FaTimes,
-  FaExclamationTriangle,
-  FaPaperPlane,
-  FaSpinner,
-  FaSearch,
-  FaHospitalUser,
-  FaUsers,
-  FaUser,
-} from "react-icons/fa";
+import Dialog from "@/components/common/Dialog";
+import { PatientLine } from "./PatientTagSelector";
+import { FaSearch, FaTimes } from "react-icons/fa";
 import { toast } from "react-hot-toast";
 
 const TARGET_ROLE_OPTIONS = [
-  { value: "all", label: "Hospital-wide (All Staff)" },
-  { value: "doctor", label: "Doctors Department" },
-  { value: "nurse", label: "Nurses Department" },
-  { value: "pharmacist", label: "Pharmacy Department" },
-  { value: "front-desk", label: "Front Desk & Reception" },
-  { value: "cashier", label: "Cashier & Accounts" },
-  { value: "medical-laboratory", label: "Laboratory Department" },
-  { value: "sonographer", label: "Sonography / Radiology" },
-  { value: "surgeon", label: "Surgical Team" },
-  { value: "hmo", label: "HMO & Insurance Desk" },
-  { value: "human-resource", label: "Human Resources" },
-  { value: "admin", label: "Hospital Administration" },
+  { value: "all", label: "All staff" },
+  { value: "doctor", label: "Doctors" },
+  { value: "nurse", label: "Nurses" },
+  { value: "pharmacist", label: "Pharmacy" },
+  { value: "front-desk", label: "Front desk" },
+  { value: "cashier", label: "Cashier and accounts" },
+  { value: "medical-laboratory", label: "Laboratory" },
+  { value: "sonographer", label: "Scan" },
+  { value: "surgeon", label: "Surgeons" },
+  { value: "hmo", label: "HMO" },
+  { value: "human-resource", label: "Human resources" },
+  { value: "admin", label: "Administration" },
 ];
 
 export const BroadcastModal = ({ isOpen, onClose, onBroadcastSent }) => {
@@ -82,7 +74,7 @@ export const BroadcastModal = ({ isOpen, onClose, onBroadcastSent }) => {
                   name: fullName,
                   hospitalId: hospId,
                   tag: `${fullName} (${hospId})`,
-                  badgeLabel: "Principal Patient",
+                  badgeLabel: "Patient",
                   detail: `Hospital ID: ${hospId}`,
                 };
               })
@@ -113,7 +105,7 @@ export const BroadcastModal = ({ isOpen, onClose, onBroadcastSent }) => {
             principalName,
             hospitalId: principalHospId,
             tag: `${depName} (DEP: ${relationship} of ${principalName || "Principal"}${principalHospId ? ` - ${principalHospId}` : ""})`,
-            badgeLabel: `Dependant • ${relationship}`,
+            badgeLabel: relationship,
             detail: `Principal: ${principalName || "Unknown"} (${principalHospId || "No ID"})`,
           };
         });
@@ -163,7 +155,7 @@ export const BroadcastModal = ({ isOpen, onClose, onBroadcastSent }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!content.trim()) {
-      toast.error("Please enter announcement text");
+      toast.error("Write the message first");
       return;
     }
 
@@ -180,8 +172,8 @@ export const BroadcastModal = ({ isOpen, onClose, onBroadcastSent }) => {
 
       toast.success(
         targetRole === "all"
-          ? "Global announcement dispatched to all staff"
-          : `Announcement sent to ${targetRole} department`
+          ? "Broadcast sent to all staff"
+          : `Broadcast sent to ${TARGET_ROLE_OPTIONS.find((o) => o.value === targetRole)?.label}`
       );
 
       setContent("");
@@ -191,248 +183,130 @@ export const BroadcastModal = ({ isOpen, onClose, onBroadcastSent }) => {
       onBroadcastSent?.();
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.message || err?.message || "Failed to send announcement");
+      toast.error(err?.response?.data?.message || err?.message || "Could not send the broadcast");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="w-full max-w-lg rounded-2xl bg-base-100 shadow-2xl border border-base-300 overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-base-300 p-4 bg-primary/5">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center">
-              <FaBullhorn />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-base-content">Create Management Broadcast</h3>
-              <p className="text-[11px] text-base-content/60">
-                Send global announcements or department-targeted directives
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="btn btn-ghost btn-circle btn-xs text-base-content/60 hover:text-base-content"
-          >
-            <FaTimes />
+    <Dialog
+      title="New broadcast"
+      subtitle="Staff can read it but cannot reply."
+      size="lg"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" onClick={onClose} disabled={loading} className="btn btn-ghost btn-sm">
+            Cancel
           </button>
+          <button
+            type="submit"
+            form="broadcast-form"
+            disabled={loading || !content.trim()}
+            className="btn btn-primary btn-sm"
+          >
+            {loading ? "Sending..." : "Send broadcast"}
+          </button>
+        </>
+      }
+    >
+      <form id="broadcast-form" onSubmit={handleSubmit} className="space-y-4">
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Send to</span>
+          <select value={targetRole} onChange={(e) => setTargetRole(e.target.value)} className="select w-full">
+            {TARGET_ROLE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Message</span>
+          <textarea
+            rows={4}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            className="textarea w-full"
+            required
+          />
+        </label>
+
+        <div ref={searchContainerRef} className="relative">
+          <span className="mb-1 block text-sm font-medium">
+            Patient <span className="font-normal text-base-content/60">(optional)</span>
+          </span>
+          {selectedPatient ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-base-300 px-3 py-2">
+              <PatientLine item={selectedPatient} />
+              <button
+                type="button"
+                onClick={handleRemovePatientTag}
+                className="btn btn-ghost btn-circle btn-sm"
+                aria-label="Remove patient"
+              >
+                <FaTimes />
+              </button>
+            </div>
+          ) : (
+            <>
+              <label className="input w-full">
+                <FaSearch className="text-sm text-base-content/50" />
+                <input
+                  type="search"
+                  placeholder="Search by name or hospital ID"
+                  aria-label="Search patients"
+                  value={patientSearchQuery}
+                  onChange={(e) => {
+                    setPatientSearchQuery(e.target.value);
+                    setPatientRefId(e.target.value);
+                    setIsDropdownOpen(true);
+                  }}
+                  onFocus={() => {
+                    if (patientSearchQuery.trim()) setIsDropdownOpen(true);
+                  }}
+                />
+                {isSearchingPatient && <span className="loading loading-spinner loading-xs" />}
+              </label>
+              {isDropdownOpen && patientSearchQuery.trim() && (
+                <div className="mt-1 max-h-52 overflow-y-auto rounded-xl border border-base-300 p-1.5">
+                  {patientResults.length === 0 ? (
+                    <p className="px-2 py-3 text-sm text-base-content/60">
+                      {isSearchingPatient
+                        ? "Searching..."
+                        : `No patient found. "${patientSearchQuery}" will be sent as you typed it.`}
+                    </p>
+                  ) : (
+                    patientResults.map((p) => (
+                      <button
+                        key={`${p.type}-${p.id}`}
+                        type="button"
+                        onClick={() => handleSelectPatient(p)}
+                        className="block w-full rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-base-200"
+                      >
+                        <PatientLine item={p} />
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </>
+          )}
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-4 space-y-3.5 text-xs">
-          <div>
-            <label className="block font-semibold text-base-content mb-1">Target Audience</label>
-            <select
-              value={targetRole}
-              onChange={(e) => setTargetRole(e.target.value)}
-              className="select select-sm w-full bg-base-200/80 border border-base-300 rounded-xl"
-            >
-              {TARGET_ROLE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2 p-2.5 rounded-xl bg-warning/10 border border-warning/20">
-            <input
-              type="checkbox"
-              id="is-urgent"
-              checked={isUrgent}
-              onChange={(e) => setIsUrgent(e.target.checked)}
-              className="checkbox checkbox-sm checkbox-warning"
-            />
-            <label htmlFor="is-urgent" className="flex items-center gap-1.5 cursor-pointer font-medium text-warning-content text-xs">
-              <FaExclamationTriangle className="text-warning text-sm" /> Mark as High Priority / Urgent Alert
-            </label>
-          </div>
-
-          <div>
-            <label className="block font-semibold text-base-content mb-1">
-              Announcement Message
-            </label>
-            <textarea
-              rows={4}
-              placeholder="Type your official announcement or directive..."
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              className="textarea w-full bg-base-200/80 border border-base-300 rounded-xl text-xs p-3 focus:bg-base-100 focus:border-primary"
-              required
-            />
-          </div>
-
-          {/* Patient Reference & Tagging Section */}
-          <div ref={searchContainerRef} className="relative">
-            <label className="block font-semibold text-base-content mb-1">
-              Patient Reference & Tag (Optional)
-            </label>
-
-            {selectedPatient ? (
-              <div className={`flex items-center justify-between p-2.5 rounded-xl border ${
-                selectedPatient.type === "dependant"
-                  ? "bg-secondary/15 border-secondary/30 text-secondary"
-                  : "bg-primary/10 border-primary/30 text-primary"
-              }`}>
-                <div className="flex items-center gap-2">
-                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs ${
-                    selectedPatient.type === "dependant"
-                      ? "bg-secondary/20 text-secondary"
-                      : "bg-primary/20 text-primary"
-                  }`}>
-                    {selectedPatient.type === "dependant" ? <FaUsers /> : <FaHospitalUser />}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-bold text-xs">{selectedPatient.name}</span>
-                      <span className={`badge badge-2xs text-[8px] font-semibold uppercase ${
-                        selectedPatient.type === "dependant"
-                          ? "badge-secondary badge-outline"
-                          : "badge-primary badge-outline"
-                      }`}>
-                        {selectedPatient.badgeLabel || (selectedPatient.type === "dependant" ? "Dependant" : "Principal")}
-                      </span>
-                    </div>
-                    <div className="text-[10px] text-base-content/70 font-mono">
-                      {selectedPatient.detail || `Hospital ID: ${selectedPatient.hospitalId || "N/A"}`}
-                    </div>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleRemovePatientTag}
-                  className="btn btn-ghost btn-circle btn-xs text-base-content/60 hover:text-error"
-                  title="Remove tag"
-                >
-                  <FaTimes />
-                </button>
-              </div>
-            ) : (
-              <div className="relative">
-                <div className="relative flex items-center">
-                  <FaSearch className="absolute left-3 text-base-content/40 text-xs" />
-                  <input
-                    type="text"
-                    placeholder="Search by name or Hospital ID to tag patient or dependant..."
-                    value={patientSearchQuery}
-                    onChange={(e) => {
-                      setPatientSearchQuery(e.target.value);
-                      setPatientRefId(e.target.value);
-                      setIsDropdownOpen(true);
-                    }}
-                    onFocus={() => {
-                      if (patientSearchQuery.trim()) setIsDropdownOpen(true);
-                    }}
-                    className="input input-sm w-full pl-8 pr-8 bg-base-200/80 border border-base-300 rounded-xl text-xs focus:bg-base-100 focus:border-primary"
-                  />
-                  {isSearchingPatient ? (
-                    <FaSpinner className="absolute right-3 animate-spin text-primary text-xs" />
-                  ) : patientSearchQuery ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPatientSearchQuery("");
-                        setPatientRefId("");
-                        setPatientResults([]);
-                        setIsDropdownOpen(false);
-                      }}
-                      className="absolute right-2.5 text-base-content/40 hover:text-base-content text-xs"
-                    >
-                      <FaTimes />
-                    </button>
-                  ) : null}
-                </div>
-
-                {/* Dropdown search results */}
-                {isDropdownOpen && patientSearchQuery.trim() && (
-                  <div className="absolute left-0 right-0 top-full mt-1 rounded-xl bg-base-100 shadow-xl border border-base-300 p-1.5 z-50 max-h-52 overflow-y-auto space-y-1">
-                    {patientResults.length === 0 ? (
-                      <div className="py-3 px-2 text-center text-xs text-base-content/50">
-                        {isSearchingPatient
-                          ? "Searching hospital records..."
-                          : `No patient or dependant found for "${patientSearchQuery}". Manual reference will be used.`}
-                      </div>
-                    ) : (
-                      patientResults.map((p) => {
-                        const isDep = p.type === "dependant";
-                        return (
-                          <button
-                            key={`${p.type}-${p.id}`}
-                            type="button"
-                            onClick={() => handleSelectPatient(p)}
-                            className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-base-200/80 transition text-left group gap-2"
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <div className={`w-6 h-6 rounded-md flex items-center justify-center text-xs shrink-0 ${
-                                isDep
-                                  ? "bg-secondary/15 text-secondary border border-secondary/30"
-                                  : "bg-primary/10 text-primary border border-primary/20"
-                              }`}>
-                                {isDep ? <FaUsers /> : <FaHospitalUser />}
-                              </div>
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="text-xs font-semibold text-base-content group-hover:text-primary transition truncate">
-                                    {p.name}
-                                  </span>
-                                  <span className={`badge badge-2xs text-[8px] font-semibold uppercase ${
-                                    isDep ? "badge-secondary badge-outline" : "badge-primary badge-outline"
-                                  }`}>
-                                    {p.badgeLabel}
-                                  </span>
-                                </div>
-                                <div className="text-[10px] text-base-content/60 truncate font-mono mt-0.5">
-                                  {p.detail}
-                                </div>
-                              </div>
-                            </div>
-                            <span className="badge badge-xs badge-ghost text-[9px] group-hover:badge-primary transition shrink-0">
-                              Select
-                            </span>
-                          </button>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Action buttons */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-base-200">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="btn btn-sm btn-ghost rounded-xl"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className={`btn btn-sm rounded-xl gap-2 text-white font-bold ${
-                isUrgent ? "btn-warning" : "btn-primary"
-              }`}
-            >
-              {loading ? (
-                <>
-                  <FaSpinner className="animate-spin" /> Broadcasting...
-                </>
-              ) : (
-                <>
-                  <FaPaperPlane className="text-xs" /> Broadcast Message
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+        <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-base-300 px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={isUrgent}
+            onChange={(e) => setIsUrgent(e.target.checked)}
+            className="checkbox checkbox-warning checkbox-sm"
+          />
+          <span className="text-sm">Mark as urgent</span>
+        </label>
+      </form>
+    </Dialog>
   );
 };
 

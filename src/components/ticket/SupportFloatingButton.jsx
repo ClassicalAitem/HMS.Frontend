@@ -7,7 +7,6 @@ import {
   FaListUl,
   FaTimes,
   FaComments,
-  FaSpinner,
 } from 'react-icons/fa';
 import QuickReportModal from './QuickReportModal';
 import chatAPI from '@/services/api/chatAPI';
@@ -27,8 +26,10 @@ const SupportFloatingButton = () => {
     location.pathname.startsWith('/login') ||
     location.pathname.startsWith('/forgot-password') ||
     location.pathname.startsWith('/change-password');
+  // It would cover the Send button there, and that page has its own "Chat with support"
+  const isMessagesPage = location.pathname.startsWith('/messages');
 
-  if (!isAuthenticated || isAuthPage) {
+  if (!isAuthenticated || isAuthPage || isMessagesPage) {
     return null;
   }
 
@@ -57,82 +58,52 @@ const SupportFloatingButton = () => {
     }
   };
 
+  const menuItems = [
+    { label: 'Report a problem', icon: FaPlus, onClick: () => { setIsMenuOpen(false); setIsModalOpen(true); } },
+    {
+      label: isOpeningSupportChat ? 'Opening chat...' : 'Chat with support',
+      icon: FaComments,
+      onClick: handleOpenSupportChat,
+      disabled: isOpeningSupportChat,
+    },
+    { label: 'My tickets', icon: FaListUl, onClick: () => { setIsMenuOpen(false); navigate('/tickets'); } },
+  ];
+
   return (
     <>
-      <div className="fixed bottom-5 right-5 z-[80] flex flex-col items-end gap-2 group pointer-events-none">
-        
-        {/* Expanded mini-menu */}
+      {isMenuOpen && <div className="fixed inset-0 z-[79]" onClick={() => setIsMenuOpen(false)} aria-hidden="true" />}
+      <div className="pointer-events-none fixed bottom-5 right-5 z-[80] flex flex-col items-end gap-2">
         {isMenuOpen && (
-          <div className="flex flex-col items-end gap-2 mb-1 animate-fadeIn pointer-events-auto">
-            <button
-              onClick={() => {
-                setIsMenuOpen(false);
-                navigate('/tickets');
-              }}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-base-100 text-base-content border border-base-200 shadow-lg hover:bg-base-200 transition-all text-xs font-semibold"
-            >
-              <FaListUl className="w-3.5 h-3.5 text-primary" />
-              <span>Support & Tickets Hub</span>
-            </button>
-
-            <button
-              onClick={handleOpenSupportChat}
-              disabled={isOpeningSupportChat}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-base-100 text-base-content border border-base-200 shadow-lg hover:bg-base-200 transition-all text-xs font-semibold disabled:opacity-60"
-            >
-              {isOpeningSupportChat ? (
-                <FaSpinner className="w-3.5 h-3.5 animate-spin text-primary" />
-              ) : (
-                <FaComments className="w-3.5 h-3.5 text-primary" />
-              )}
-              <span>{isOpeningSupportChat ? 'Opening support chat...' : 'Chat with Developer Support'}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setIsMenuOpen(false);
-                setIsModalOpen(true);
-              }}
-              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-primary text-primary-content shadow-lg hover:brightness-110 transition-all text-xs font-bold"
-            >
-              <FaPlus className="w-3.5 h-3.5" />
-              <span>Report Issue Now</span>
-            </button>
+          <div className="pointer-events-auto w-56 rounded-xl border border-base-300 bg-base-100 p-1.5 shadow-lg">
+            {menuItems.map(({ label, icon: Icon, onClick, disabled }) => (
+              <button
+                key={label}
+                type="button"
+                onClick={onClick}
+                disabled={disabled}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors hover:bg-base-200 disabled:opacity-60"
+              >
+                <Icon className="text-base-content/60" />
+                {label}
+              </button>
+            ))}
           </div>
         )}
-
-        {/* Floating Trigger Button */}
-        <div className="flex items-center gap-2 pointer-events-auto">
-          {/* Quick hover pill */}
-          <span className="hidden sm:inline-block px-2.5 py-1 rounded-lg bg-base-100 border border-base-200 text-xs font-medium text-base-content shadow-md opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-            Report Issue / Tickets
-          </span>
-
-          <button
-            onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="relative flex items-center justify-center w-12 h-12 rounded-full bg-gradient-to-tr from-primary to-primary/80 text-primary-content shadow-xl hover:scale-105 active:scale-95 transition-all duration-200 focus:outline-hidden ring-4 ring-primary/20"
-            title="Help & Issue Reporting"
-            aria-label="Help & Issue Reporting"
-          >
-            {isMenuOpen ? (
-              <FaTimes className="w-5 h-5 transition-transform rotate-90" />
-            ) : (
-              <FaLifeRing className="w-5 h-5 animate-pulse" />
-            )}
-
-          </button>
-        </div>
-
+        <button
+          type="button"
+          onClick={() => setIsMenuOpen(!isMenuOpen)}
+          className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary text-xl text-primary-content shadow-lg transition-[filter] hover:brightness-95"
+          title="Help"
+          aria-label="Help"
+          aria-expanded={isMenuOpen}
+        >
+          {isMenuOpen ? <FaTimes /> : <FaLifeRing />}
+        </button>
       </div>
 
-      {/* Quick Report Modal */}
-      <QuickReportModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-      />
+      <QuickReportModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
     </>
   );
 };
 
 export default SupportFloatingButton;
-

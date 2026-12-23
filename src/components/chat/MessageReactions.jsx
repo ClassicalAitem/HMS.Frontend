@@ -31,12 +31,9 @@ export const MessageReactionPicker = ({
   return (
     <div
       ref={pickerRef}
-      className={`absolute z-50 flex items-center gap-2 p-2 bg-base-100 rounded-full shadow-2xl border border-base-300 animate-in fade-in zoom-in-95 duration-150 max-w-[calc(100vw-2.5rem)] select-none ${
-        position === "top" ? "bottom-full mb-2" : "top-full mt-2"
+      className={`absolute z-20 flex rounded-full border border-base-300 bg-base-100 p-1 shadow-lg ${
+        position === "top" ? "bottom-full mb-1" : "top-full mt-1"
       } ${align === "end" ? "right-0" : "left-0"}`}
-      style={{
-        boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.15)",
-      }}
     >
       {QUICK_EMOJIS.map((emoji) => (
         <button
@@ -47,7 +44,8 @@ export const MessageReactionPicker = ({
             onSelectEmoji(emoji);
             onClose();
           }}
-          className="w-11 h-11 flex items-center justify-center text-2xl rounded-full hover:bg-base-200 hover:scale-125 active:scale-110 transition cursor-pointer shrink-0"
+          aria-label={`React with ${emoji}`}
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xl transition-colors hover:bg-base-200"
         >
           {emoji}
         </button>
@@ -101,7 +99,7 @@ export const MessageReactionBadges = ({
 
   return (
     <div
-      className={`flex flex-wrap items-center gap-1.5 mt-1.5 ${
+      className={`flex flex-wrap items-center gap-1 mt-1 ${
         align === "end" ? "justify-end" : "justify-start"
       }`}
     >
@@ -116,14 +114,14 @@ export const MessageReactionBadges = ({
               onToggleReaction(group.emoji);
             }}
             title={tooltip}
-            className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer select-none shadow-sm hover:scale-105 active:scale-95 ${
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-sm transition-colors ${
               group.hasReacted
-                ? "bg-primary/20 border-primary/60 text-primary ring-1 ring-primary/40 shadow-xs"
-                : "bg-base-200/90 border-base-300 text-base-content hover:bg-base-300"
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-base-300 bg-base-100 text-base-content hover:bg-base-200"
             }`}
           >
-            <span className="text-xl leading-none">{group.emoji}</span>
-            <span className="text-xs leading-none font-black">{group.count}</span>
+            <span>{group.emoji}</span>
+            <span className="text-xs font-semibold">{group.count}</span>
           </button>
         );
       })}
@@ -134,8 +132,9 @@ export const MessageReactionBadges = ({
             e.stopPropagation();
             onOpenPicker();
           }}
-          className="w-8 h-8 flex items-center justify-center text-base-content/60 hover:text-primary hover:bg-base-200/90 rounded-full border border-base-300 transition cursor-pointer shadow-xs"
+          className="flex h-6 w-6 items-center justify-center rounded-full border border-base-300 bg-base-100 text-base-content/60 transition-colors hover:bg-base-200"
           title="Add reaction"
+          aria-label="Add reaction"
         >
           <FaPlus className="text-xs" />
         </button>

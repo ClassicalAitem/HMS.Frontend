@@ -1,7 +1,19 @@
 import React, { useState, useEffect, useRef } from "react";
 import { getPatients } from "@/services/api/patientsAPI";
 import { getDependants } from "@/services/api/dependantAPI";
-import { FaHospitalUser, FaUsers, FaUser, FaTimes, FaSearch, FaSpinner } from "react-icons/fa";
+import { FaHospitalUser, FaSearch, FaTimes } from "react-icons/fa";
+
+/** Name on the first line, then the ID, or whose dependant it is. */
+export const PatientLine = ({ item }) => (
+  <span className="block min-w-0">
+    <span className="block truncate text-sm font-medium text-base-content">{item.name}</span>
+    <span className="block truncate text-sm text-base-content/60">
+      {item.type === "dependant"
+        ? `${item.badgeLabel} of ${item.principalName || "unknown"}${item.hospitalId ? `, ${item.hospitalId}` : ""}`
+        : item.hospitalId}
+    </span>
+  </span>
+);
 
 export const PatientTagSelector = ({ selectedPatient, onSelectPatient }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -46,7 +58,7 @@ export const PatientTagSelector = ({ selectedPatient, onSelectPatient }) => {
                   name: fullName,
                   hospitalId: hospId,
                   tag: `${fullName} (${hospId})`,
-                  badgeLabel: "Principal Patient",
+                  badgeLabel: "Patient",
                   detail: `Hospital ID: ${hospId}`,
                 };
               })
@@ -77,7 +89,7 @@ export const PatientTagSelector = ({ selectedPatient, onSelectPatient }) => {
             principalName,
             hospitalId: principalHospId,
             tag: `${depName} (DEP: ${relationship} of ${principalName || "Principal"}${principalHospId ? ` - ${principalHospId}` : ""})`,
-            badgeLabel: `Dependant • ${relationship}`,
+            badgeLabel: relationship,
             detail: `Principal: ${principalName || "Unknown"} (${principalHospId || "No ID"})`,
           };
         });
@@ -106,104 +118,66 @@ export const PatientTagSelector = ({ selectedPatient, onSelectPatient }) => {
   };
 
   return (
-    <div ref={wrapperRef} className="relative inline-block">
+    <div ref={wrapperRef} className="relative min-w-0">
       {selectedPatient ? (
-        <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border ${
-          selectedPatient.type === "dependant"
-            ? "bg-secondary/15 border-secondary/35 text-secondary"
-            : "bg-primary/10 border-primary/30 text-primary"
-        }`}>
-          {selectedPatient.type === "dependant" ? (
-            <FaUsers className="text-secondary text-xs" />
-          ) : (
-            <FaHospitalUser className="text-primary text-xs" />
-          )}
-          <span className="truncate max-w-[240px] font-semibold">
-            {selectedPatient.tag || selectedPatient.name}
-          </span>
+        <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-primary/10 py-1 pl-2.5 pr-1 text-sm font-medium text-primary">
+          <FaHospitalUser className="shrink-0" />
+          <span className="truncate">{selectedPatient.tag || selectedPatient.name}</span>
           <button
             type="button"
             onClick={handleClear}
-            className="hover:text-error transition ml-1 cursor-pointer"
-            title="Remove tagged patient / dependant"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-primary/20"
+            aria-label="Remove patient"
           >
-            <FaTimes className="text-[10px]" />
+            <FaTimes className="text-xs" />
           </button>
-        </div>
+        </span>
       ) : (
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className="btn btn-xs btn-ghost border border-base-300 rounded-xl text-base-content/70 hover:text-primary hover:border-primary gap-1.5 text-[11px]"
+          aria-expanded={isOpen}
+          className="btn btn-ghost btn-sm font-normal text-base-content/70"
         >
-          <FaHospitalUser className="text-xs" />
-          Tag Patient / Dependant
+          <FaHospitalUser /> Tag patient
         </button>
       )}
 
-      {/* Dropdown Menu */}
       {isOpen && (
-        <div className="absolute bottom-full left-0 mb-2 w-80 sm:w-96 rounded-2xl bg-base-100 shadow-2xl border border-base-300 p-2.5 z-30">
-          <div className="flex items-center gap-2 px-2.5 py-1.5 bg-base-200/80 rounded-xl border border-base-300 mb-2">
-            <FaSearch className="text-base-content/40 text-xs shrink-0" />
+        <div className="absolute bottom-full left-0 z-30 mb-2 w-80 max-w-[calc(100vw-3rem)] rounded-xl border border-base-300 bg-base-100 p-2 shadow-lg">
+          <label className="input input-sm w-full">
+            <FaSearch className="text-xs text-base-content/50" />
             <input
-              type="text"
-              placeholder="Search patient or dependant name, Hospital ID..."
+              type="search"
+              placeholder="Name or hospital ID"
+              aria-label="Search patients"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                // This box sits inside the message form, where Enter would send the message
+                if (e.key === "Enter") e.preventDefault();
+                if (e.key === "Escape") setIsOpen(false);
+              }}
               autoFocus
-              className="bg-transparent border-none outline-hidden text-xs w-full text-base-content placeholder:text-base-content/50"
             />
-            {loading && <FaSpinner className="animate-spin text-primary text-xs shrink-0" />}
-          </div>
-
-          <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
+            {loading && <span className="loading loading-spinner loading-xs" />}
+          </label>
+          <div className="mt-1.5 max-h-56 overflow-y-auto">
             {results.length === 0 ? (
-              <div className="py-5 text-center text-xs text-base-content/50">
-                {query.trim()
-                  ? "No matching patients or dependants found"
-                  : "Type to search patients and family dependants..."}
-              </div>
+              query.trim() && !loading && (
+                <p className="px-2 py-4 text-center text-sm text-base-content/60">No patient found.</p>
+              )
             ) : (
-              results.map((item) => {
-                const isDep = item.type === "dependant";
-                return (
-                  <button
-                    key={`${item.type}-${item.id}`}
-                    type="button"
-                    onClick={() => handleSelect(item)}
-                    className="w-full flex items-center justify-between p-2 rounded-xl hover:bg-base-200/80 transition text-left group gap-2"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-xs ${
-                        isDep
-                          ? "bg-secondary/15 text-secondary border border-secondary/30"
-                          : "bg-primary/15 text-primary border border-primary/30"
-                      }`}>
-                        {isDep ? <FaUsers /> : <FaUser />}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-semibold text-base-content group-hover:text-primary transition truncate">
-                            {item.name}
-                          </span>
-                          <span className={`badge badge-2xs text-[8px] font-semibold tracking-wide uppercase ${
-                            isDep ? "badge-secondary badge-outline" : "badge-primary badge-outline"
-                          }`}>
-                            {item.badgeLabel}
-                          </span>
-                        </div>
-                        <div className="text-[10px] text-base-content/60 truncate font-mono mt-0.5">
-                          {item.detail}
-                        </div>
-                      </div>
-                    </div>
-                    <span className="badge badge-xs badge-ghost text-[9px] group-hover:badge-primary transition shrink-0">
-                      Select
-                    </span>
-                  </button>
-                );
-              })
+              results.map((item) => (
+                <button
+                  key={`${item.type}-${item.id}`}
+                  type="button"
+                  onClick={() => handleSelect(item)}
+                  className="block w-full rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-base-200"
+                >
+                  <PatientLine item={item} />
+                </button>
+              ))
             )}
           </div>
         </div>
