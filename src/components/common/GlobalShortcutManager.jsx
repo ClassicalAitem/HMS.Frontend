@@ -10,7 +10,6 @@ import {
 } from '@/utils/textTransformShortcuts';
 import { getRolePatientsPath } from './Header';
 import toast from 'react-hot-toast';
-import { openCommandPalette } from './shell/shellStore';
 
 const GlobalShortcutManager = () => {
   const navigate = useNavigate();
@@ -175,13 +174,16 @@ const GlobalShortcutManager = () => {
       }
 
       // =========================================================================
-      // 3. Ctrl + K (Search patients, pages and actions)
+      // 3. Ctrl + K (Jump to the role's patient list — the familiar shortcut)
       // =========================================================================
       if (isCtrlOrCmd && !e.shiftKey && (key === 'k' || code === 'KeyK')) {
         e.preventDefault();
         e.stopPropagation();
-
-        openCommandPalette();
+        const patientsPath = getRolePatientsPath(normalizedRole);
+        if (patientsPath && location.pathname !== patientsPath) {
+          navigate(patientsPath);
+          toast.success('Opened patient list', { id: 'sc-patients', duration: 1500 });
+        }
         return;
       }
 

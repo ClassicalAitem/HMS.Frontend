@@ -143,7 +143,6 @@ const Header = ({ onToggleSidebar }) => {
             >
               <FiSearch className="h-[1.1rem] w-[1.1rem] shrink-0" />
               <span className="hidden flex-1 truncate text-left text-sm font-normal md:inline">Search patients or pages</span>
-              <kbd className="kbd kbd-xs hidden md:inline-flex">Ctrl K</kbd>
             </button>
             {isNurse && (
               <button
