@@ -21,6 +21,7 @@ export const EXEMPT_INJECTION_IDS = new Set([
   '6accee22b9b47d4ff44adc46', // Vitamin B- COMPLEX
   '69e735e654bcf5acd5e9a5d6', // Chloroquine (production)
   '6ae24e45d94eb5a3cd3a0b58', // Chloroquine (development/test)
+  '69e735f654bcf5acd5e9a930', // TT
 ]);
 
 export function isExemptInjection(inventory) {
