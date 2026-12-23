@@ -1304,7 +1304,7 @@ useEffect(() => {
                   </div>
                   <div>
                     <label className="block mb-1 text-sm text-base-content/70">Weight</label>
-                    <input type="number" placeholder="62" className="input input-bordered w-full"
+                    <input type="number" step="any" placeholder="62" className="input input-bordered w-full"
                       value={recordForm.weight}
                       onChange={(e) => setRecordForm((f) => ({ ...f, weight: e.target.value }))}
                     />
