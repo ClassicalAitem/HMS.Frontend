@@ -48,6 +48,16 @@ export const accountantAPI = {
     return response.data;
   },
 
+  getPendingExpenses: async () => {
+    const response = await apiClient.get('/accountant/expenses/pending');
+    return response.data;
+  },
+
+  decideExpense: async (id, decision, note = '') => {
+    const response = await apiClient.post(`/accountant/expenses/${id}/decision`, { decision, note });
+    return response.data;
+  },
+
   deleteExpense: async (id) => {
     const response = await apiClient.delete(`/accountant/expenses/${id}`);
     return response.data;

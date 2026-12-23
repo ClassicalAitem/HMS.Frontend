@@ -19,6 +19,19 @@ const EXPENSE_CATEGORIES = [
   { value: "other", label: "Other Expenses" },
 ];
 
+const STATUS_META = {
+  pending: { label: "Pending approval", badge: "badge-warning" },
+  approved: { label: "Approved", badge: "badge-success" },
+  recorded: { label: "Recorded", badge: "badge-success" },
+  rejected: { label: "Rejected", badge: "badge-error" },
+  voided: { label: "Voided", badge: "badge-ghost" },
+};
+
+const StatusBadge = ({ status }) => {
+  const meta = STATUS_META[status] || { label: status || "Approved", badge: "badge-ghost" };
+  return <span className={`badge badge-sm ${meta.badge}`}>{meta.label}</span>;
+};
+
 const AccountantExpenses = () => {
   const { user } = useAppSelector((state) => state.auth);
   const accountantName = user
@@ -92,10 +105,15 @@ const AccountantExpenses = () => {
 
   const expensesPagination = usePagination(filteredExpenses, 15);
 
+  // Only approved / recorded expenses count toward the books; pending and
+  // rejected requests are excluded from the running total.
+  const countsForTotal = (status) =>
+    status !== "voided" && status !== "pending" && status !== "rejected";
+
   const totalAmount = useMemo(
     () =>
       filteredExpenses
-        .filter((e) => e.status !== "voided")
+        .filter((e) => countsForTotal(e.status))
         .reduce((sum, e) => sum + Number(e.amount || 0), 0),
     [filteredExpenses]
   );
@@ -108,11 +126,11 @@ const AccountantExpenses = () => {
     }
     setSubmitting(true);
     try {
-      await accountantAPI.createExpense({
+      const res = await accountantAPI.createExpense({
         ...form,
         amount: Number(form.amount),
       });
-      toast.success("Expense recorded");
+      toast.success(res?.message || "Expense recorded");
       setShowModal(false);
       setForm({
         title: "",
@@ -223,6 +241,7 @@ const AccountantExpenses = () => {
                 <th>Category</th>
                 <th>Vendor</th>
                 <th>Channel</th>
+                <th>Status</th>
                 <th>Date</th>
                 <th className="text-right">Amount</th>
                 <th className="text-right">Action</th>
@@ -249,6 +268,9 @@ const AccountantExpenses = () => {
                       {e.paymentMethod}
                     </span>
                   </td>
+                  <td>
+                    <StatusBadge status={e.status} />
+                  </td>
                   <td className="text-xs text-base-content/70">
                     {formatNigeriaDateTime(e.expenseDate || e.createdAt)}
                   </td>
@@ -268,7 +290,7 @@ const AccountantExpenses = () => {
               ))}
               {filteredExpenses.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="text-center py-8 text-sm text-base-content/50">
+                  <td colSpan={9} className="text-center py-8 text-sm text-base-content/50">
                     No expenses recorded for this period.
                   </td>
                 </tr>
@@ -344,8 +366,8 @@ const AccountantExpenses = () => {
                 </div>
                 <div className="p-3 rounded-xl bg-base-200/50">
                   <p className="text-xs text-base-content/60">Status</p>
-                  <p className="font-semibold capitalize mt-0.5">
-                    {selectedExpense.status || "approved"}
+                  <p className="mt-0.5">
+                    <StatusBadge status={selectedExpense.status} />
                   </p>
                 </div>
                 <div className="p-3 rounded-xl bg-base-200/50">
@@ -368,6 +390,28 @@ const AccountantExpenses = () => {
                   {selectedExpense.description || "No additional notes provided."}
                 </p>
               </div>
+
+              {selectedExpense.reviewedByName && (
+                <div className="p-3 rounded-xl bg-base-200/50">
+                  <p className="text-xs text-base-content/60 mb-1">
+                    {selectedExpense.status === "rejected" ? "Rejected by" : "Approved by"}
+                  </p>
+                  <p className="text-sm font-semibold">
+                    {selectedExpense.reviewedByName}
+                    {selectedExpense.reviewedByRole
+                      ? ` (${String(selectedExpense.reviewedByRole).replace(/-/g, " ")})`
+                      : ""}
+                    {selectedExpense.reviewedAt
+                      ? ` · ${formatNigeriaDateTime(selectedExpense.reviewedAt)}`
+                      : ""}
+                  </p>
+                  {selectedExpense.reviewNote && (
+                    <p className="text-sm text-base-content/80 whitespace-pre-wrap mt-1">
+                      {selectedExpense.reviewNote}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="modal-action">
