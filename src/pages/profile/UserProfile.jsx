@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { updateUserProfile } from '@/store/slices/authSlice';
 import usersAPI from '@/services/api/usersAPI';
 import shiftAccessAPI from '@/services/api/shiftAccessAPI';
+import MyShiftsPanel from '@/components/rota/MyShiftsPanel';
 import UserAuthHistoryCard from '@/components/common/UserAuthHistoryCard';
 import toast from 'react-hot-toast';
 import {
@@ -773,6 +774,27 @@ const UserProfile = () => {
           </div>
         </div>
       </form>
+
+      {/* My Shifts (rota schedule set for this person) */}
+      <div className="card bg-base-100 shadow-sm border border-base-200 p-5 sm:p-6 space-y-4">
+        <div className="flex items-center gap-2.5 border-b border-base-200 pb-4">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-primary shrink-0">
+            <FaCalendarAlt className="w-4 h-4" />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-base-content">
+              {isViewingOther ? 'Shift schedule' : 'My shifts'}
+            </h3>
+            <p className="text-xs text-base-content/60">
+              The shifts and times set for {isViewingOther ? 'this staff member' : 'you'}. Press
+              <kbd className="kbd kbd-xs mx-1">Ctrl</kbd>+<kbd className="kbd kbd-xs mx-1">S</kbd>
+              anywhere to open this quickly.
+            </p>
+          </div>
+        </div>
+
+        <MyShiftsPanel userId={userId} isViewingOther={isViewingOther} />
+      </div>
 
       {/* Shift Access & Overtime History Card */}
       <div className="card bg-base-100 shadow-sm border border-base-200 p-5 sm:p-6 space-y-4">

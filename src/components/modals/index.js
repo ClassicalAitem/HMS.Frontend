@@ -1,6 +1,7 @@
 export { default as BookAppointmentModal } from './BookAppointmentModal';
 export { default as EditPatientModal } from './EditPatientModal';
 export { default as LogoutModal } from './LogoutModal';
+export { default as ShiftScheduleModal } from './ShiftScheduleModal';
 export { default as AddHmoModal } from './AddHmoModal';
 export { default as EditHmoModal } from './EditHmoModal';
 export { default as AddDependantModal } from './AddDependantModal';

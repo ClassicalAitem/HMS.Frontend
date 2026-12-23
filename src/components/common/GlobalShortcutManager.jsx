@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAppSelector } from '@/store/hooks';
 import ShortcutsCheatSheetModal from './ShortcutsCheatSheetModal';
-import { LogoutModal } from '@/components/modals';
+import { LogoutModal, ShiftScheduleModal } from '@/components/modals';
 import { 
   hasActiveTextSelection, 
   transformActiveInputSelection, 
@@ -26,12 +26,14 @@ const GlobalShortcutManager = () => {
 
   const [isCheatSheetOpen, setIsCheatSheetOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
 
   // Automatically reset any open modals when user logs out
   useEffect(() => {
     if (!isLoggedIn) {
       setIsCheatSheetOpen(false);
       setIsLogoutModalOpen(false);
+      setIsShiftModalOpen(false);
     }
   }, [isLoggedIn]);
 
@@ -180,6 +182,17 @@ const GlobalShortcutManager = () => {
         e.stopPropagation();
 
         openCommandPalette();
+        return;
+      }
+
+      // =========================================================================
+      // 3b. Ctrl + S (Open my shift schedule — the shifts/times set for me)
+      // =========================================================================
+      if (isCtrlOrCmd && !e.shiftKey && !e.altKey && (key === 's' || code === 'KeyS')) {
+        // Always block the browser's Save dialog, then toggle the schedule modal.
+        e.preventDefault();
+        e.stopPropagation();
+        setIsShiftModalOpen((prev) => !prev);
         return;
       }
 
@@ -348,6 +361,7 @@ const GlobalShortcutManager = () => {
       if (key === 'escape') {
         setIsCheatSheetOpen(false);
         setIsLogoutModalOpen(false);
+        setIsShiftModalOpen(false);
       }
     };
 
@@ -368,6 +382,10 @@ const GlobalShortcutManager = () => {
       <LogoutModal
         isOpen={isLogoutModalOpen}
         onClose={() => setIsLogoutModalOpen(false)}
+      />
+      <ShiftScheduleModal
+        isOpen={isShiftModalOpen}
+        onClose={() => setIsShiftModalOpen(false)}
       />
     </>
   );

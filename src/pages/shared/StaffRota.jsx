@@ -4,7 +4,7 @@ import { FaCalendarAlt, FaChevronLeft, FaChevronRight, FaPlus, FaUmbrellaBeach, 
 import RoleBasedLayout from '@/layouts/RoleBasedLayout';
 import { PageIntro } from '@/components/common/shell/PageParts';
 import usersAPI from '@/services/api/usersAPI';
-import { createLeave, getLeaves, getSchedules, updateLeave } from '@/services/api/rotaAPI';
+import { createHoliday, createLeave, getHolidays, getLeaves, getSchedules, removeHoliday, updateLeave } from '@/services/api/rotaAPI';
 import shiftAccessAPI from '@/services/api/shiftAccessAPI';
 import { getSocket } from '@/services/socket';
 import ShiftDialog from '@/components/rota/ShiftDialog';
@@ -58,6 +58,8 @@ const StaffRota = () => {
   const [staff, setStaff] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [leaves, setLeaves] = useState([]);
+  const [holidays, setHolidays] = useState([]);
+  const [holidayDialog, setHolidayDialog] = useState(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState('');
@@ -93,8 +95,12 @@ const StaffRota = () => {
 
   // Only the range on screen (a week or a whole month), so a long rota never hides the newest shifts.
   const loadWeek = useCallback(async (dates) => {
-    const rota = await getSchedules({ date: dates.join(','), limit: 'all' });
+    const [rota, phs] = await Promise.all([
+      getSchedules({ date: dates.join(','), limit: 'all' }),
+      getHolidays({ date: dates.join(',') }).catch(() => []),
+    ]);
     setSchedules(Array.isArray(rota) ? rota : []);
+    setHolidays(Array.isArray(phs) ? phs : []);
   }, []);
 
   const load = useCallback(async () => {
@@ -137,8 +143,46 @@ const StaffRota = () => {
     return staff.filter((s) => !term || `${s.firstName} ${s.lastName} ${getRoleLabel(s)}`.toLowerCase().includes(term));
   }, [staff, search]);
 
+  const holidayByKey = useMemo(
+    () => new Map(holidays.map((h) => [dayKey(h.date), h])),
+    [holidays]
+  );
+
   const onLeave = (staffId, key) =>
     leaves.some((l) => l.staffId === staffId && l.status === 'approved' && dayKey(l.from) <= key && key <= dayKey(l.to));
+
+  const saveHoliday = async () => {
+    if (!holidayDialog) return;
+    setSaving('holiday');
+    try {
+      const saved = await createHoliday({ date: holidayDialog.day, name: holidayDialog.name.trim() || undefined });
+      setHolidays((prev) => {
+        const rest = prev.filter((h) => dayKey(h.date) !== holidayDialog.day);
+        return [...rest, saved];
+      });
+      setHolidayDialog(null);
+      toast.success('Public holiday saved');
+    } catch (error) {
+      toast.error(errorText(error, 'The public holiday could not be saved'));
+    } finally {
+      setSaving('');
+    }
+  };
+
+  const deleteHoliday = async () => {
+    if (!holidayDialog?.existing) return;
+    setSaving('holiday');
+    try {
+      await removeHoliday(holidayDialog.existing.id);
+      setHolidays((prev) => prev.filter((h) => h.id !== holidayDialog.existing.id));
+      setHolidayDialog(null);
+      toast.success('Public holiday removed');
+    } catch (error) {
+      toast.error(errorText(error, 'The public holiday could not be removed'));
+    } finally {
+      setSaving('');
+    }
+  };
 
   const handleCreateLeave = async (e) => {
     e.preventDefault();
@@ -248,11 +292,28 @@ const StaffRota = () => {
                 <thead>
                   <tr>
                     <th className="min-w-44">Staff</th>
-                    {days.map((d) => (
-                      <th key={toKey(d)} className={`min-w-32 ${toKey(d) === today ? 'text-primary' : ''}`}>
-                        {d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
-                      </th>
-                    ))}
+                    {days.map((d) => {
+                      const key = toKey(d);
+                      const holiday = holidayByKey.get(key);
+                      return (
+                        <th key={key} className={`min-w-32 align-top ${key === today ? 'text-primary' : ''} ${holiday ? 'bg-secondary/10' : ''}`}>
+                          <button
+                            type="button"
+                            className="block w-full text-left font-semibold hover:text-primary"
+                            title={holiday ? 'Edit or remove this public holiday' : 'Mark this day as a public holiday'}
+                            onClick={() => setHolidayDialog({ day: key, name: holiday?.name || '', existing: holiday || null })}
+                          >
+                            {d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                          </button>
+                          {holiday ? (
+                            <span className="mt-1 inline-flex items-center gap-1">
+                              <span className="badge badge-secondary badge-sm font-bold">PH</span>
+                              {holiday.name && <span className="text-xs font-normal normal-case text-base-content/70">{holiday.name}</span>}
+                            </span>
+                          ) : null}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody>
@@ -265,14 +326,17 @@ const StaffRota = () => {
                       {days.map((d) => {
                         const key = toKey(d);
                         const entry = shiftByCell.get(`${member.id}:${key}`);
+                        const isHoliday = holidayByKey.has(key);
                         if (onLeave(member.id, key)) {
-                          return <td key={key}><span className="badge badge-ghost">On leave</span></td>;
+                          return <td key={key} className={isHoliday ? 'bg-secondary/10' : ''}><span className="badge badge-ghost">On leave</span></td>;
                         }
+                        // Worked a public holiday (any real shift, not an off day) -> a day is owed in lieu.
+                        const dayOwed = isHoliday && entry && entry.shift !== 'off';
                         return (
-                          <td key={key}>
+                          <td key={key} className={isHoliday ? 'bg-secondary/10' : ''}>
                             <button
                               type="button"
-                              aria-label={`${getDisplayName(member)}, ${showDate(key)}: ${entry ? (entry.shift === 'off' ? 'off day' : `${entry.shift} shift`) : 'no shift, add one'}`}
+                              aria-label={`${getDisplayName(member)}, ${showDate(key)}: ${entry ? (entry.shift === 'off' ? 'off day' : `${entry.shift} shift`) : 'no shift, add one'}${dayOwed ? ', worked a public holiday - a day is owed' : ''}`}
                               onClick={() => setCell({ member, day: key, existing: entry })}
                               className={`min-h-11 w-full rounded-lg px-2 py-1 text-left text-sm transition-colors hover:ring-2 hover:ring-primary/40 ${entry ? SHIFT_STYLE[entry.shift] : 'border border-dashed border-base-300 text-base-content/50'}`}
                             >
@@ -282,6 +346,7 @@ const StaffRota = () => {
                                   <span className="block whitespace-nowrap text-xs opacity-80">
                                     {entry.shift === 'off' ? 'All day' : entry.startsAt && entry.endsAt ? `${lagosClock(entry.startsAt)} to ${lagosClock(entry.endsAt)}` : 'No times set'}
                                   </span>
+                                  {dayOwed && <span className="mt-1 block text-[11px] font-semibold text-secondary">PH · day owed</span>}
                                 </>
                               ) : 'Add'}
                             </button>
@@ -358,6 +423,38 @@ const StaffRota = () => {
           onClose={() => setGrant(null)}
           onSaved={() => { setGrant(null); refreshAccess(); }}
         />
+      )}
+
+      {holidayDialog && (
+        <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="holiday-title">
+          <div className="modal-box space-y-4">
+            <h2 id="holiday-title" className="text-lg font-semibold">Public holiday</h2>
+            <p className="text-sm text-base-content/70">
+              {showDate(holidayDialog.day)} — staff who still work a shift that day are owed a day in lieu.
+            </p>
+            <label className="block text-sm">Holiday name (optional)
+              <input
+                type="text"
+                className="input input-bordered mt-1 w-full"
+                placeholder="e.g. Christmas Day"
+                value={holidayDialog.name}
+                maxLength={120}
+                onChange={(e) => setHolidayDialog((h) => ({ ...h, name: e.target.value }))}
+              />
+            </label>
+            <div className="modal-action">
+              {holidayDialog.existing && (
+                <button type="button" className="btn btn-error btn-outline mr-auto" disabled={saving === 'holiday'} onClick={deleteHoliday}>
+                  Remove holiday
+                </button>
+              )}
+              <button type="button" className="btn btn-ghost" onClick={() => setHolidayDialog(null)}>Cancel</button>
+              <button type="button" className="btn btn-primary" disabled={saving === 'holiday'} onClick={saveHoliday}>
+                {holidayDialog.existing ? 'Save' : 'Mark as holiday'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {leaveForm && (
