@@ -108,6 +108,8 @@ const PatientHmoHistoryFull = () => {
               paymentStatus,
               isPaid: isItemPaid,
               isClaimed: !!item.isClaimed,
+              claimedAt: item.claimedAt || null,
+              unclaimedAt: item.unclaimedAt || null,
               approvedBy:
                 item.hmoApprovedBy ||
                 bill.hmoApprovedBy ||
@@ -202,11 +204,17 @@ const PatientHmoHistoryFull = () => {
     const allBillClaimed = items.length > 0 && items.every((item) => item.isClaimed);
     const targetClaimed = !allBillClaimed;
 
+    const now = new Date().toISOString();
     let changed = false;
     const newItems = items.map((item) => {
       if (Boolean(item.isClaimed) !== targetClaimed) {
         changed = true;
-        return { ...item, isClaimed: targetClaimed };
+        return {
+          ...item,
+          isClaimed: targetClaimed,
+          claimedAt: targetClaimed ? now : (item.claimedAt || null),
+          unclaimedAt: targetClaimed ? null : now,
+        };
       }
       return item;
     });
@@ -221,7 +229,15 @@ const PatientHmoHistoryFull = () => {
         prev.map((b) => (b.id === billId ? { ...b, itemDetails: newItems } : b))
       );
       setRows((prev) =>
-        prev.map((r) => (r.billId === billId ? { ...r, isClaimed: targetClaimed } : r))
+        prev.map((r) => {
+          if (r.billId !== billId || Boolean(r.isClaimed) === targetClaimed) return r;
+          return {
+            ...r,
+            isClaimed: targetClaimed,
+            claimedAt: targetClaimed ? now : r.claimedAt,
+            unclaimedAt: targetClaimed ? null : now,
+          };
+        })
       );
       toast.success(`Bill #${billId.slice(-8)} marked as ${targetClaimed ? 'claimed' : 'unclaimed'}`);
     } catch (err) {
@@ -242,17 +258,22 @@ const PatientHmoHistoryFull = () => {
     if (!targetItem) return;
 
     const nextClaimed = !targetItem.isClaimed;
+    const now = new Date().toISOString();
+    const nextClaimedAt = nextClaimed ? now : (targetItem.claimedAt || null);
+    const nextUnclaimedAt = nextClaimed ? null : now;
     newItems[row.itemIdx] = {
       ...targetItem,
       isClaimed: nextClaimed,
+      claimedAt: nextClaimedAt,
+      unclaimedAt: nextUnclaimedAt,
     };
 
     setUpdatingId(row.key);
     try {
       await updateBilling(bill.id, { itemDetails: newItems });
-      
+
       setRawBillings(prev => prev.map(b => b.id === bill.id ? { ...b, itemDetails: newItems } : b));
-      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: nextClaimed } : r));
+      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: nextClaimed, claimedAt: nextClaimedAt, unclaimedAt: nextUnclaimedAt } : r));
       toast.success(nextClaimed ? "Item marked as claimed" : "Item marked as unclaimed");
     } catch (err) {
       console.error("Failed to update claim status", err);
@@ -451,6 +472,12 @@ const PatientHmoHistoryFull = () => {
                                   disabled={updatingId === row.key || !!updatingId}
                                   title={row.isClaimed ? 'Unmark as claimed' : 'Mark as claimed'}
                                 />
+                                {(row.claimedAt || row.unclaimedAt) && (
+                                  <div className="mt-1 text-[10px] leading-tight text-base-content/50">
+                                    {row.claimedAt && <div>Claimed {safeFormat(row.claimedAt)}</div>}
+                                    {row.unclaimedAt && <div className="text-error/70">Unclaimed {safeFormat(row.unclaimedAt)}</div>}
+                                  </div>
+                                )}
                               </td>
                               <td className="text-sm">{row.approvedBy}</td>
                               <td className="text-sm text-base-content/60">{safeFormat(row.approvedAt)}</td>

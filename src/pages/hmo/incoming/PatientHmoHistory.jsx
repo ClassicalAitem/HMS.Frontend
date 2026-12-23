@@ -64,6 +64,8 @@ useEffect(() => {
             paymentStatus,
             isPaid: isItemPaid,
             isClaimed: !!item.isClaimed,
+            claimedAt: item.claimedAt || null,
+            unclaimedAt: item.unclaimedAt || null,
             approvedBy: item.hmoApprovedBy || bill.hmoApprovedBy || bill.hmoReviewedBy || `${bill.raisedBy?.firstName || ''} ${bill.raisedBy?.lastName || ''}`.trim() || '—',
             approvedAt: item.hmoApprovedAt || bill.hmoReviewedAt || bill.updatedAt || null,
           });
@@ -115,18 +117,23 @@ useEffect(() => {
     if (!targetItem) return;
 
     const nextClaimed = !targetItem.isClaimed;
+    const now = new Date().toISOString();
+    const nextClaimedAt = nextClaimed ? now : (targetItem.claimedAt || null);
+    const nextUnclaimedAt = nextClaimed ? null : now;
     newItems[row.itemIdx] = {
       ...targetItem,
       isClaimed: nextClaimed,
+      claimedAt: nextClaimedAt,
+      unclaimedAt: nextUnclaimedAt,
     };
 
     setUpdatingId(row.key);
     try {
       await updateBilling(bill.id, { itemDetails: newItems });
-      
+
       // Update local state directly so we don't need a full refetch
       setRawBillings(prev => prev.map(b => b.id === bill.id ? { ...b, itemDetails: newItems } : b));
-      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: nextClaimed } : r));
+      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: nextClaimed, claimedAt: nextClaimedAt, unclaimedAt: nextUnclaimedAt } : r));
       toast.success(nextClaimed ? "Item marked as claimed" : "Item marked as unclaimed");
     } catch (err) {
       toast.error("Failed to update claim status");
@@ -140,6 +147,7 @@ useEffect(() => {
   const handleClaimAll = async (targetClaimed = true) => {
     if (updatingId || rows.length === 0) return;
     setUpdatingId('bulk');
+    const now = new Date().toISOString();
     try {
       const billsToUpdate = [];
       rawBillings.forEach((bill) => {
@@ -147,7 +155,12 @@ useEffect(() => {
         const newItems = (bill.itemDetails || []).map((item) => {
           if (Boolean(item.isClaimed) !== targetClaimed) {
             changed = true;
-            return { ...item, isClaimed: targetClaimed };
+            return {
+              ...item,
+              isClaimed: targetClaimed,
+              claimedAt: targetClaimed ? now : (item.claimedAt || null),
+              unclaimedAt: targetClaimed ? null : now,
+            };
           }
           return item;
         });
@@ -169,7 +182,15 @@ useEffect(() => {
         );
       }
 
-      setRows((prev) => prev.map((r) => ({ ...r, isClaimed: targetClaimed })));
+      setRows((prev) => prev.map((r) => {
+        if (Boolean(r.isClaimed) === targetClaimed) return r;
+        return {
+          ...r,
+          isClaimed: targetClaimed,
+          claimedAt: targetClaimed ? now : r.claimedAt,
+          unclaimedAt: targetClaimed ? null : now,
+        };
+      }));
       toast.success(targetClaimed ? 'All items marked as claimed' : 'All items marked as unclaimed');
     } catch (err) {
       console.error('Failed to update claim statuses', err);
@@ -311,6 +332,12 @@ useEffect(() => {
                       disabled={updatingId === row.key || updatingId === 'bulk'}
                       title={row.isClaimed ? 'Unmark as claimed' : 'Mark as claimed'}
                     />
+                    {(row.claimedAt || row.unclaimedAt) && (
+                      <div className="mt-1 text-[10px] leading-tight text-base-content/50">
+                        {row.claimedAt && <div>Claimed {safeFormat(row.claimedAt)}</div>}
+                        {row.unclaimedAt && <div className="text-error/70">Unclaimed {safeFormat(row.unclaimedAt)}</div>}
+                      </div>
+                    )}
                   </td>
                   <td className="text-sm">{row.approvedBy}</td>
                   <td className="text-sm text-base-content/60">
