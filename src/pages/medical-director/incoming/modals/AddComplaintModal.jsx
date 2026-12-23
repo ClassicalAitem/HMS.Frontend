@@ -14,6 +14,7 @@ const AddComplaintModal = ({ isOpen, onClose, onAdd, data = [] }) => {
     setLocalData(data);
   }, [data]);
   const [queuedComplaints, setQueuedComplaints] = useState([]);
+  const [freeText, setFreeText] = useState("");
 
   const getCategoryFromType = (typeStr) => {
     const categoryMap = {
@@ -34,6 +35,7 @@ const AddComplaintModal = ({ isOpen, onClose, onAdd, data = [] }) => {
     setSearch("");
     setDuration("");
     setQueuedComplaints([]);
+    setFreeText("");
   }, [isOpen, data]);
 
   useEffect(() => {
@@ -80,9 +82,12 @@ const AddComplaintModal = ({ isOpen, onClose, onAdd, data = [] }) => {
 
   const handleDone = () => {
     queuedComplaints.forEach(item => onAdd(item));
+    const typed = freeText.trim();
+    if (typed) onAdd({ name: typed, duration: duration.trim() || "—" });
     setQueuedComplaints([]);
     setSearch("");
     setDuration("");
+    setFreeText("");
     onClose();
   };
 
@@ -90,8 +95,11 @@ const AddComplaintModal = ({ isOpen, onClose, onAdd, data = [] }) => {
     setQueuedComplaints([]);
     setSearch("");
     setDuration("");
+    setFreeText("");
     onClose();
   };
+
+  const totalToAdd = queuedComplaints.length + (freeText.trim() ? 1 : 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
@@ -253,6 +261,23 @@ const AddComplaintModal = ({ isOpen, onClose, onAdd, data = [] }) => {
               </ul>
             )}
           </div>
+
+          {/* FREE TEXT — type the complaint in your own words */}
+          <div>
+            <label className="block text-sm font-medium text-base-content mb-1">
+              Or just type it
+            </label>
+            <textarea
+              className="textarea textarea-bordered w-full"
+              rows={3}
+              placeholder="Type the complaint in your own words..."
+              value={freeText}
+              onChange={(e) => setFreeText(e.target.value)}
+            />
+            <p className="mt-1 text-xs text-base-content/50">
+              Whatever you type here is saved to the consultation as written.
+            </p>
+          </div>
         </div>
 
         <div className="flex gap-4 p-6 pt-4">
@@ -266,7 +291,7 @@ const AddComplaintModal = ({ isOpen, onClose, onAdd, data = [] }) => {
             className="btn btn-success flex-1 text-white"
             onClick={handleDone}
           >
-            Done {queuedComplaints.length > 0 ? `(${queuedComplaints.length})` : ""}
+            Done {totalToAdd > 0 ? `(${totalToAdd})` : ""}
           </button>
         </div>
       </div>

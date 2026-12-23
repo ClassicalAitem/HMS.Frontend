@@ -13,6 +13,7 @@ const AddFamilyHistoryModal = ({ isOpen, onClose, onAdd, data = [] }) => {
     setLocalData(data);
   }, [data]);
   const [queuedItems, setQueuedItems] = useState([]);
+  const [freeText, setFreeText] = useState("");
 
   // Map display type to API category enum
   const getCategoryFromType = (typeStr) => {
@@ -33,6 +34,7 @@ const AddFamilyHistoryModal = ({ isOpen, onClose, onAdd, data = [] }) => {
   useEffect(() => {
     setSearch("");
     setQueuedItems([]);
+    setFreeText("");
   }, [isOpen, data]);
 
   useEffect(() => {
@@ -73,16 +75,22 @@ const AddFamilyHistoryModal = ({ isOpen, onClose, onAdd, data = [] }) => {
 
   const handleDone = () => {
     queuedItems.forEach(item => onAdd({ title: item.title }));
+    const typed = freeText.trim();
+    if (typed) onAdd({ title: typed });
     setQueuedItems([]);
     setSearch("");
+    setFreeText("");
     onClose();
   };
 
   const handleCancel = () => {
     setQueuedItems([]);
     setSearch("");
+    setFreeText("");
     onClose();
   };
+
+  const totalToAdd = queuedItems.length + (freeText.trim() ? 1 : 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
@@ -227,6 +235,23 @@ const AddFamilyHistoryModal = ({ isOpen, onClose, onAdd, data = [] }) => {
               </ul>
             )}
           </div>
+
+          {/* FREE TEXT — type the family history in your own words */}
+          <div>
+            <label className="block text-sm font-medium text-base-content mb-1">
+              Or just type it
+            </label>
+            <textarea
+              className="textarea textarea-bordered w-full"
+              rows={3}
+              placeholder="Type the family history in your own words..."
+              value={freeText}
+              onChange={(e) => setFreeText(e.target.value)}
+            />
+            <p className="mt-1 text-xs text-base-content/50">
+              Whatever you type here is saved to the consultation as written.
+            </p>
+          </div>
         </div>
 
         <div className="flex gap-4 p-6 pt-4">
@@ -240,7 +265,7 @@ const AddFamilyHistoryModal = ({ isOpen, onClose, onAdd, data = [] }) => {
             className="btn btn-success flex-1 text-white"
             onClick={handleDone}
           >
-            Done {queuedItems.length > 0 ? `(${queuedItems.length})` : ""}
+            Done {totalToAdd > 0 ? `(${totalToAdd})` : ""}
           </button>
         </div>
       </div>
