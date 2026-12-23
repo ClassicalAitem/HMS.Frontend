@@ -15,6 +15,15 @@ const SENSITIVE_KEYS = ['password', 'token', 'authorization', 'secret', 'pin', '
 
 const sanitizeData = (data) => {
   if (!data) return data;
+  // Request bodies arrive as JSON text, which would hide passwords and PINs from the check below
+  if (typeof data === 'string') {
+    try {
+      const parsed = JSON.parse(data);
+      return parsed && typeof parsed === 'object' ? sanitizeData(parsed) : data;
+    } catch {
+      return data;
+    }
+  }
   if (typeof data !== 'object') return data;
   try {
     const copy = Array.isArray(data) ? [...data] : { ...data };

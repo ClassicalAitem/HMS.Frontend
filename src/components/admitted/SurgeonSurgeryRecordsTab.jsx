@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { FaBaby, FaFileMedical } from 'react-icons/fa'
 import { getAllSurgeries } from '@/services/api/surgeryAPI'
+import TheatreLog from '@/components/surgeon/theatre/TheatreLog'
 
 const getRecords = (response) => {
   const records = response?.data?.data ?? response?.data ?? response
@@ -148,7 +149,7 @@ const SurgeonSurgeryRecordsTab = ({ admissionId, motherFirstName }) => {
         <div>
           <h2 className="font-bold">Surgeon’s surgery and delivery records</h2>
           <p className="text-sm text-base-content/60">
-            Read-only records entered by the surgeon. Medication orders are available in the Treatment Plan.
+            Read-only records from theatre, with who did and typed each entry. Medication orders are available in the Treatment Plan.
           </p>
         </div>
       </div>
@@ -236,6 +237,7 @@ const SurgeonSurgeryRecordsTab = ({ admissionId, motherFirstName }) => {
                     babies={record.babyAssessment}
                     motherFirstName={motherFirstName}
                   />
+                  <TheatreLog surgery={record} />
                 </div>
               </details>
             )

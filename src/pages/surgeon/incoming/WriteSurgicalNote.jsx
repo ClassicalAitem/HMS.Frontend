@@ -23,17 +23,27 @@ import {
   FaPrescriptionBottleAlt,
   FaBoxOpen,
 } from "react-icons/fa";
-import { createSurgery, updateSurgery, getSurgeryById } from "@/services/api/surgeryAPI";
+import { createSurgery, getSurgeryById } from "@/services/api/surgeryAPI";
+import { addTheatreAmendment, saveTheatreSection, setTheatreRecorder, setTheatreTeam, signTheatreRecord } from "@/services/api/theatreAPI";
+import TheatrePanel, { Dialog, PinDialog } from "@/components/surgeon/theatre/TheatrePanel";
+import SectionSave from "@/components/surgeon/theatre/SectionSave";
+import TheatreLog from "@/components/surgeon/theatre/TheatreLog";
+import ConfirmEntries from "@/components/surgeon/theatre/ConfirmEntries";
+import {
+  EMPTY_ANAESTHESIA, EMPTY_BABY, EMPTY_VITALS, SECTION_FIELDS, SECTION_TITLES,
+  formFromSurgery, isSectionChanged, pickSection, sectionPayload,
+} from "@/components/surgeon/theatre/theatreForm";
+import { useAppSelector } from "@/store/hooks";
+import { getErrorMessage } from "@/utils/errorHandler";
 import { getPatientById, updatePatientStatus } from "@/services/api/patientsAPI";
 import { updateDependantStatus } from "@/services/api/dependantAPI";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
-import { getVitalsByPatient, createVital, normalizeVitalsResponse, getLatestVital, sortVitalsByTime } from "@/services/api/vitalsAPI";
+import { getVitalsByPatient, normalizeVitalsResponse, getLatestVital, sortVitalsByTime } from "@/services/api/vitalsAPI";
 import { getAllAppointments } from "@/services/api/appointmentsAPI";
 import { getInventories } from "@/services/api/inventoryAPI";
 import { checkDrugSafety, createPrescription } from "@/services/api/prescriptionsAPI";
-import { buildDurationString, hasConcentrationData, parseMedicationString } from "@/utils/prescriptionsCalculator";
+import { buildDurationString, hasConcentrationData } from "@/utils/prescriptionsCalculator";
 import BloodTransfusionTab from "@/components/admitted/BloodTransfusionTab";
-import avatarImg from "@/assets/images/incomingLogo.jpg";
 import toast from "react-hot-toast";
 import PatientHeaderActions from "@/components/doctor/patient/PatientHeaderActions";
 
@@ -142,27 +152,6 @@ const initialPrescription = {
 };
 
 
-const initialApgarScore = {
-  appearance: '',
-  pulse: '',
-  grimace: '',
-  activity: '',
-  respiration: '',
-};
-
-const initialBabyAssessment = {
-  sex: '',
-  apgarScore: { ...initialApgarScore },
-  weight: '',
-  length: '',
-  headCircumference: '',
-  deliveryTime: '',
-  abdominalCircumference: '',
-  randomBloodSugar: '',
-  vitalSign: '',
-  deformity: '',
-};
-
 // Small presentational helpers kept local to this file so the section
 // markup below stays readable — none of these touch form state/logic.
 const SectionCard = ({ icon: Icon, title, subtitle, tone = "primary", right = null, children }) => (
@@ -221,15 +210,21 @@ const CreateSurgicalNote = () => {
   const { investigationRequestId: paramInvestigationRequestId, consultationId, patientId: paramPatientId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const querySurgeryId = searchParams.get('surgeryId') || searchParams.get('id');
   const queryPatientId = searchParams.get('patientId');
   const fromIncoming = location?.state?.from === "incoming";
   const snapshot = location?.state?.patientSnapshot;
   const appointmentSnapshot = location?.state?.appointmentSnapshot;
-  const [loadedSurgery, setLoadedSurgery] = useState(location?.state?.editSurgery || null);
-  const editSurgery = loadedSurgery;
-  const isEditMode = !!editSurgery || !!querySurgeryId;
+  const [loadedSurgery, setLoadedSurgery] = useState(null);
+  const user = useAppSelector((state) => state.auth.user);
+
+  // Kept in memory only: after a reload the person recording enters their PIN again
+  const [recorder, setRecorder] = useState(null);
+  const [signing, setSigning] = useState(false);
+  const [amending, setAmending] = useState(false);
+  const [amendment, setAmendment] = useState("");
+  const [amendError, setAmendError] = useState("");
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const toggleSidebar = () => setIsSidebarOpen((v) => !v);
@@ -241,7 +236,7 @@ const CreateSurgicalNote = () => {
     location?.state?.patientId ||
     appointmentSnapshot?.patientId ||
     (appointmentSnapshot?.patient && (appointmentSnapshot.patient.id || appointmentSnapshot.patient._id)) ||
-    editSurgery?.patientId ||
+    location?.state?.editSurgery?.patientId ||
     snapshot?.id ||
     snapshot?._id ||
     paramInvestigationRequestId;
@@ -249,27 +244,11 @@ const CreateSurgicalNote = () => {
   const [patientId, setPatientId] = useState(initialPatientId);
   const [patient, setPatient] = useState(snapshot || appointmentSnapshot?.patient || null);
   const [patientLoading, setPatientLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [latestVital, setLatestVital] = useState(null);
   const [vitalsLoading, setVitalsLoading] = useState(false);
   const [vitals, setVitals] = useState([]);
   const [sortedVitals, setSortedVitals] = useState([]);
-
-  // Record vitals modal state (for theatre/surgery room)
-  const [isRecordVitalsOpen, setIsRecordVitalsOpen] = useState(false);
-  const [recordVitalsLoading, setRecordVitalsLoading] = useState(false);
-  const [recordVitalsError, setRecordVitalsError] = useState("");
-  const [recordVitalsForm, setRecordVitalsForm] = useState({
-    bp: "",
-    pulse: "",
-    temperature: "",
-    spo2: "",
-    respiratoryRate: "",
-    weight: "",
-    height: "",
-    notes: "",
-  });
 
   const dependantId = location?.state?.dependantId || appointmentSnapshot?.dependantId || null;
   const dependantSnapshot = location?.state?.dependantSnapshot || appointmentSnapshot?.dependant || null;
@@ -407,86 +386,26 @@ const CreateSurgicalNote = () => {
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
 
+  // Always the saved record, never the copy the previous page had: others may have added to it
+  const surgeryIdToLoad = querySurgeryId || location?.state?.editSurgery?._id || location?.state?.editSurgery?.id;
+  const loadedIdRef = React.useRef(null);
   useEffect(() => {
-    if (!querySurgeryId || loadedSurgery) return;
+    if (!surgeryIdToLoad || loadedIdRef.current === surgeryIdToLoad) return;
     let mounted = true;
-    getSurgeryById(querySurgeryId)
+    getSurgeryById(surgeryIdToLoad)
       .then((res) => {
-        if (!mounted) return;
         const s = res?.data?.data ?? res?.data ?? res;
-        if (s && (s._id || s.id)) {
-          setLoadedSurgery(s);
-          const pId = s.patientId || s.opdPatientId || s.dependantId;
-          if (pId && !patientId) setPatientId(pId);
-          if (s.patient && !patient) setPatient(s.patient);
-        }
+        if (!mounted || !(s?._id || s?.id)) return;
+        loadedIdRef.current = surgeryIdToLoad;
+        setLoadedSurgery(s);
+        setForm(formFromSurgery(s));
+        setProcedureSearch(s.procedureName || "");
+        setPatientId((current) => current || s.patientId || s.opdPatientId || s.dependantId);
+        setPatient((current) => current || s.patient || null);
       })
-      .catch((err) => console.error("[WriteSurgicalNote] Error loading surgery by ID:", err));
+      .catch((err) => mounted && setError(getErrorMessage(err, "The surgical note could not be loaded. Reload the page.")));
     return () => { mounted = false; };
-  }, [querySurgeryId, loadedSurgery, patientId, patient]);
-
-  useEffect(() => {
-    if (!editSurgery) return;
-    setForm((prev) => ({
-      ...prev,
-      procedureName: editSurgery.procedureName || "",
-      procedureCode: editSurgery.procedureCode || "",
-      scheduledDate: editSurgery.scheduledDate
-        ? new Date(editSurgery.scheduledDate).toISOString().split("T")[0]
-        : "",
-      startTime: editSurgery.startTime || "",
-      endTime: editSurgery.endTime || "",
-      operationRoom: editSurgery.operationRoom || "",
-      status: editSurgery.status || "scheduled",
-      notes: editSurgery.notes || "",
-      outcomes: editSurgery.outcomes || "",
-      surgeonTeam: editSurgery.surgeonTeam?.length ? editSurgery.surgeonTeam : [{ surgeonName: "" }],
-      surgeonAssistants: editSurgery.surgeonAssistants?.length ? editSurgery.surgeonAssistants : [{ assistantName: "" }],
-      anesthesiaDosages: editSurgery.anesthesiaDosages?.length
-        ? editSurgery.anesthesiaDosages.map(a => ({
-            anesthesiaType: a.anesthesiaType || "",
-            dosage: a.dosage || "",
-            anestheticNote: a.anestheticNote || "",
-          }))
-        : [{ anesthesiaType: "", dosage: "", anestheticNote: "" }],
-      vitalSigns: editSurgery.vitalSigns?.length ? editSurgery.vitalSigns : [{
-        bloodPressure: '', heartRate: '', respiratoryRate: '', temperature: '', oxygenSaturation: '',
-      }],
-      postOperativeAssessments: editSurgery.postOperativeAssessment?.length ? editSurgery.postOperativeAssessment : [{ medication: "" }],
-      babyAssessment: editSurgery.babyAssessment?.length ? editSurgery.babyAssessment : [{ ...initialBabyAssessment }],
-      estimatedBloodLoss: editSurgery.estimatedBloodLoss ?? '',
-      complications: editSurgery.complications || '',
-      swabUsed: editSurgery.swabsUsed ?? '',
-      specimensForHistology: editSurgery.specimensForHistology || "not_sent",
-      surgicalFindings: editSurgery.surgicalFindings || "",
-      procedure: editSurgery.procedure || "",
-      showBaby: !!editSurgery.babyAssessment?.length,
-    }));
-    setProcedureSearch(editSurgery.procedureName || "");
-
-    if (editSurgery.postOperativeAssessment?.length) {
-      const existingMeds = editSurgery.postOperativeAssessment
-        .filter((p) => p && (p.medication || p.drugName))
-        .map((p) => {
-          const raw = p.medication || p.drugName || "";
-          const parsed = parseMedicationString(raw);
-          const dosageMatch = parsed.dosage ? parsed.dosage.match(/^([\d.]+)\s*(.*)$/) : null;
-          const durationMatch = parsed.duration ? parsed.duration.match(/^([\d.]+)\s*(.*)$/) : null;
-
-          return {
-            ...initialPrescription,
-            drugName: parsed.drugName || raw,
-            dosageAmount: dosageMatch ? dosageMatch[1] : (parsed.dosage || ""),
-            dosageUnit: dosageMatch && dosageMatch[2] ? dosageMatch[2].toLowerCase() : 'tablet',
-            frequency: parsed.frequency || '',
-            durationAmount: durationMatch ? durationMatch[1] : (parsed.duration || ''),
-            durationUnit: durationMatch && durationMatch[2] ? durationMatch[2].toLowerCase().replace(/s$/, '') : 'day',
-            instructions: parsed.instructions || '',
-          };
-        });
-      setPrescriptions(existingMeds.length ? existingMeds : [{ ...initialPrescription }]);
-    }
-  }, [editSurgery]);
+  }, [surgeryIdToLoad]);
 
   useEffect(() => {
     if (!procedureDropdownOpen) return;
@@ -554,152 +473,7 @@ const CreateSurgicalNote = () => {
     summarySubject?.id
   ), [patientId, patient, appointmentSnapshot, summarySubject]);
 
-  const [form, setForm] = useState({
-    procedureName: "",
-    procedureCode: "",
-    scheduledDate: "",
-    startTime: "",
-    endTime: "",
-    operationRoom: "",
-    status: "scheduled",
-    notes: "",
-    outcomes: "",
-    surgeonTeam: [{ surgeonName: "" }],
-    surgeonAssistants: [{ assistantName: "" }],
-    anesthesiaDosages: [{ anesthesiaType: "", dosage: "", anestheticNote: "" }],
-    vitalSigns: [{
-      bloodPressure: '',
-      heartRate: '',
-      respiratoryRate: '',
-      temperature: '',
-      oxygenSaturation: '',
-    }],
-    postOperativeAssessments: [{ medication: "" }],
-    babyAssessment: [{ ...initialBabyAssessment }],
-    estimatedBloodLoss: '',
-    complications: '',
-    swabUsed: '',
-    specimensForHistology: "not_sent",
-    surgicalFindings: "",
-    procedure: "",
-    showBaby: false,
-  });
-
-  // Handle submitting vitals recorded in surgery / theatre room
-  const handleRecordVitalsSubmit = async (e) => {
-    e.preventDefault();
-    setRecordVitalsError("");
-
-    const hasReading =
-      recordVitalsForm.bp ||
-      recordVitalsForm.pulse ||
-      recordVitalsForm.temperature ||
-      recordVitalsForm.spo2 ||
-      recordVitalsForm.respiratoryRate ||
-      recordVitalsForm.weight ||
-      recordVitalsForm.height;
-
-    if (!hasReading) {
-      setRecordVitalsError("Please enter at least one vital sign measurement.");
-      return;
-    }
-
-    setRecordVitalsLoading(true);
-    try {
-      const targetId = effectivePatientId || patientId || initialPatientId;
-      const payload = {
-        patientId: targetId,
-        dependantId: dependantId || undefined,
-        consultationId: consultationId || undefined,
-        bp: recordVitalsForm.bp ? recordVitalsForm.bp.trim() : undefined,
-        pulse: recordVitalsForm.pulse ? Number(recordVitalsForm.pulse) : undefined,
-        temperature: recordVitalsForm.temperature ? Number(recordVitalsForm.temperature) : undefined,
-        spo2: recordVitalsForm.spo2 ? Number(recordVitalsForm.spo2) : undefined,
-        respiratoryRate: recordVitalsForm.respiratoryRate ? Number(recordVitalsForm.respiratoryRate) : undefined,
-        weight: recordVitalsForm.weight ? Number(recordVitalsForm.weight) : undefined,
-        height: recordVitalsForm.height ? Number(recordVitalsForm.height) : undefined,
-        notes: recordVitalsForm.notes ? recordVitalsForm.notes.trim() : "Recorded in Theatre / Surgery room",
-      };
-
-      await createVital(payload);
-
-      // Auto-sync into theatre vital signs form immediately
-      const bp = recordVitalsForm.bp ? recordVitalsForm.bp.trim() : "";
-      const hr = recordVitalsForm.pulse ? String(recordVitalsForm.pulse) : "";
-      const rr = recordVitalsForm.respiratoryRate ? String(recordVitalsForm.respiratoryRate) : "";
-      const temp = recordVitalsForm.temperature ? String(recordVitalsForm.temperature) : "";
-      const o2 = recordVitalsForm.spo2 ? String(recordVitalsForm.spo2) : "";
-
-      setForm((prev) => {
-        const existing = prev.vitalSigns || [];
-        const updatedFirst = {
-          bloodPressure: bp || existing[0]?.bloodPressure || "",
-          heartRate: hr || existing[0]?.heartRate || "",
-          respiratoryRate: rr || existing[0]?.respiratoryRate || "",
-          temperature: temp || existing[0]?.temperature || "",
-          oxygenSaturation: o2 || existing[0]?.oxygenSaturation || "",
-        };
-        return {
-          ...prev,
-          vitalSigns: [updatedFirst, ...existing.slice(1)],
-        };
-      });
-
-      await fetchPatientVitals(targetId);
-
-      toast.success("Vitals recorded and auto-synced to surgery notes!");
-      setIsRecordVitalsOpen(false);
-      setRecordVitalsForm({
-        bp: "",
-        pulse: "",
-        temperature: "",
-        spo2: "",
-        respiratoryRate: "",
-        weight: "",
-        height: "",
-        notes: "",
-      });
-    } catch (err) {
-      const msg = err?.response?.data?.message || err.message || "Failed to record vitals";
-      setRecordVitalsError(msg);
-      toast.error(msg);
-    } finally {
-      setRecordVitalsLoading(false);
-    }
-  };
-
-  // Auto-sync theatre vitals on initial load or whenever latest vitals change
-  useEffect(() => {
-    if (isEditMode) return;
-    const v = enrichedLatest || latestVital;
-    if (!v) return;
-
-    const bp = v.bp || v.bloodPressure || '';
-    const hr = v.pulse ? String(v.pulse) : (v.heartRate ? String(v.heartRate) : '');
-    const rr = v.respiratoryRate ? String(v.respiratoryRate) : '';
-    const temp = v.temperature ? String(v.temperature) : '';
-    const o2 = v.spo2 ? String(v.spo2) : (v.oxygenSaturation ? String(v.oxygenSaturation) : '');
-
-    if (!bp && !hr && !rr && !temp && !o2) return;
-
-    setForm((prev) => {
-      const existing = prev.vitalSigns || [];
-      const first = existing[0] || {};
-      const isFirstEmpty = !first.bloodPressure && !first.heartRate && !first.respiratoryRate && !first.temperature && !first.oxygenSaturation;
-      if (!isFirstEmpty) return prev;
-
-      return {
-        ...prev,
-        vitalSigns: [{
-          bloodPressure: bp,
-          heartRate: hr,
-          respiratoryRate: rr,
-          temperature: temp,
-          oxygenSaturation: o2,
-        }, ...(prev.vitalSigns?.slice(1) || [])],
-      };
-    });
-  }, [enrichedLatest, latestVital, isEditMode]);
+  const [form, setForm] = useState(() => formFromSurgery(null));
 
   // Prescription field handlers for post-operative recovery
   const handlePrescriptionChange = (idx, field, value) => {
@@ -771,7 +545,7 @@ const CreateSurgicalNote = () => {
   }, [appointmentSnapshot, patientId, patient]);
 
   useEffect(() => {
-    if (!appointmentSnapshot) return;
+    if (!appointmentSnapshot || surgeryIdToLoad) return;
     setForm((prev) => ({
       ...prev,
       procedureName: appointmentSnapshot.procedureName || prev.procedureName,
@@ -785,7 +559,7 @@ const CreateSurgicalNote = () => {
     if (appointmentSnapshot.procedureName) {
       setProcedureSearch(appointmentSnapshot.procedureName);
     }
-  }, [appointmentSnapshot]);
+  }, [appointmentSnapshot, surgeryIdToLoad]);
 
   // Handlers for dynamic fields
   const handleChange = (e) => {
@@ -844,7 +618,7 @@ const CreateSurgicalNote = () => {
       return false;
     }
 
-    if (form.swabUsed && Number(form.swabUsed) < 0) {
+    if (form.swabsUsed && Number(form.swabsUsed) < 0) {
       toast("Number of swabs used cannot be negative.");
       return false;
     }
@@ -882,197 +656,199 @@ const CreateSurgicalNote = () => {
     return true;
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
-    if (!validateForm()) return;
-    setSaving(true);
+  const surgeryId = loadedSurgery?._id || loadedSurgery?.id;
+  const team = loadedSurgery?.theatreTeam || [];
+  const started = Boolean(loadedSurgery?.theatreStartedAt);
+  const locked = Boolean(loadedSurgery?.signOff?.signedAt);
+  const canType = Boolean(started && recorder && !locked);
+  // While an existing note is loading, starting would create a second one
+  const waitingForNote = Boolean(surgeryIdToLoad) && !loadedSurgery;
 
-    const effectivePatientId =
-      patientId ||
-      patient?.id ||
-      patient?._id ||
-      appointmentSnapshot?.patientId ||
-      (appointmentSnapshot?.patient && (appointmentSnapshot.patient.id || appointmentSnapshot.patient._id));
+  const newMedicines = prescriptions.filter((p) => p.drugName && p.drugName.trim());
+  const medicinesChanged =
+    newMedicines.length > 0 || form.savedMedicines.length !== formFromSurgery(loadedSurgery).savedMedicines.length;
+  const unsavedSections = started && !locked
+    ? [
+        ...Object.keys(SECTION_FIELDS).filter((section) => isSectionChanged(form, loadedSurgery, section)),
+        ...(medicinesChanged ? ["medications"] : []),
+      ]
+    : [];
 
-    if (!effectivePatientId) {
-      toast.error("No patient selected for this surgical note. Please go back to Incoming.");
-      setSaving(false);
-      return;
+  useEffect(() => {
+    if (!unsavedSections.length) return;
+    const warn = (event) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsavedSections.length]);
+
+  const startOrChangeTeam = async (people) => {
+    let id = surgeryId;
+    if (!id) {
+      if (!effectivePatientId) throw new Error("No patient selected for this surgical note. Go back to Incoming.");
+      if (!form.procedureName.trim() || !form.scheduledDate || !form.operationRoom.trim()) {
+        throw new Error("Fill in the procedure name, date and operation room below first.");
+      }
+      if (!validateForm()) throw new Error("Check the times below.");
+      const result = await createSurgery({
+        ...pickSection(form, "schedule"),
+        notes: form.notes || undefined,
+        appointmentId: appointmentSnapshot?._id || appointmentSnapshot?.id || undefined,
+        consultationId: consultationId || undefined,
+        patientId: effectivePatientId,
+        dependantId: dependantId || undefined,
+      });
+      const created = result?.data;
+      id = created?._id || created?.id;
+      if (!id) throw new Error("The record could not be created. Try again.");
+      // Before anything else can fail, so trying again never creates a second record
+      loadedIdRef.current = id;
+      setLoadedSurgery(created);
+      setForm(formFromSurgery(created));
+      setSearchParams((current) => { current.set("surgeryId", id); return current; }, { replace: true, state: location.state });
     }
+    const saved = await setTheatreTeam(id, people);
+    setLoadedSurgery(saved);
+    if (recorder && !saved.theatreTeam.some((person) => person.userId === recorder.person.userId)) setRecorder(null);
+  };
 
-    // Prepare post-operative medications summary from prescriptions
-    const validPrescriptions = prescriptions.filter(p => p.drugName && p.drugName.trim());
-    const formattedPostOps = validPrescriptions.map(p => {
-      const durationStr = p.durationAmount
-        ? `${p.durationAmount} ${p.durationUnit}${Number(p.durationAmount) > 1 ? 's' : ''}`
-        : '';
-      const parts = [
-        p.drugName.trim(),
-        p.dosageAmount ? `${p.dosageAmount} ${p.dosageUnit || ''}`.trim() : '',
-        p.frequency ? p.frequency.trim() : '',
-        durationStr ? `for ${durationStr}` : '',
-        p.instructions ? `(${p.instructions.trim()})` : ''
-      ].filter(Boolean);
-      return { medication: parts.join(' | ') };
-    });
+  const startRecording = async (userId, pin) => {
+    const { person, recorderToken } = await setTheatreRecorder(surgeryId, { userId, pin });
+    setRecorder({ person, token: recorderToken });
+  };
 
-    // Prepare payload to match ISurgery
-    const payload = {
-      ...form,
-      procedure: form.procedure ? form.procedure.trim() : undefined,
-      appointmentId: appointmentSnapshot?._id || appointmentSnapshot?.id || undefined,
-      patientId: effectivePatientId,
-      dependantId: dependantId || undefined,
-      surgeonTeam: form.surgeonTeam.filter((s) => s.surgeonName.trim()),
-      surgeonAssistants: form.surgeonAssistants.filter((a) => a.assistantName.trim()),
-      anesthesiaDosages: form.anesthesiaDosages.map(a => ({
-        anesthesiaType: a.anesthesiaType?.trim() || "",
-        dosage: a.dosage?.trim() || "",
-        anestheticNote: a.anestheticNote?.trim() || "",
-      })).filter((a) => a.anesthesiaType || a.dosage || a.anestheticNote),
-      estimatedBloodLoss: form.estimatedBloodLoss ? Number(form.estimatedBloodLoss) : undefined,
-      swabUsed: form.swabUsed ? Number(form.swabUsed) : undefined,
-      babyAssessment: form.showBaby ? form.babyAssessment.map((b) => ({
-        ...b,
-        weight: b.weight ? Number(b.weight) : undefined,
-        length: b.length ? Number(b.length) : undefined,
-        headCircumference: b.headCircumference ? Number(b.headCircumference) : undefined,
-        abdominalCircumference: b.abdominalCircumference ? Number(b.abdominalCircumference) : undefined,
-        randomBloodSugar: b.randomBloodSugar ? Number(b.randomBloodSugar) : undefined,
-        deliveryTime: b.deliveryTime || undefined,
-        apgarScore: {
-          appearance: b.apgarScore.appearance ? Number(b.apgarScore.appearance) : undefined,
-          pulse: b.apgarScore.pulse ? Number(b.apgarScore.pulse) : undefined,
-          grimace: b.apgarScore.grimace ? Number(b.apgarScore.grimace) : undefined,
-          activity: b.apgarScore.activity ? Number(b.apgarScore.activity) : undefined,
-          respiration: b.apgarScore.respiration ? Number(b.apgarScore.respiration) : undefined,
-        },
-      })) : undefined,
-      vitalSigns: form.vitalSigns
-        .filter((v) => v.bloodPressure || v.heartRate || v.respiratoryRate || v.temperature || v.oxygenSaturation)
-        .map((v) => ({
-          bloodPressure: v.bloodPressure ? String(v.bloodPressure).trim() : undefined,
-          heartRate: v.heartRate !== '' && v.heartRate !== undefined ? Number(v.heartRate) : undefined,
-          respiratoryRate: v.respiratoryRate !== '' && v.respiratoryRate !== undefined ? Number(v.respiratoryRate) : undefined,
-          temperature: v.temperature !== '' && v.temperature !== undefined ? Number(v.temperature) : undefined,
-          oxygenSaturation: v.oxygenSaturation !== '' && v.oxygenSaturation !== undefined ? Number(v.oxygenSaturation) : undefined,
-        })),
-      postOperativeAssessment: formattedPostOps.length
-        ? formattedPostOps
-        : form.postOperativeAssessments
-            .filter((m) => m.medication?.trim())
-            .map((m) => ({ medication: m.medication.trim() })),
-    };
-
+  const sendEntry = async (section, data, { doneById, reason }) => {
     try {
-      // Before the note is saved, so going back never leaves a note without its medicines
-      const safety = validPrescriptions.length > 0
-        ? await checkDrugSafety({ patientId: effectivePatientId, dependantId, medications: validPrescriptions })
-        : {};
-
-      let surgeryResult = null;
-      const targetSurgeryId = editSurgery?._id || editSurgery?.id || querySurgeryId;
-      if (isEditMode && targetSurgeryId) {
-        surgeryResult = await updateSurgery(targetSurgeryId, payload);
-        toast.success("Surgical note updated successfully!");
-      } else {
-        surgeryResult = await createSurgery(payload);
-        toast.success("Surgical note submitted successfully!");
-      }
-
-      const createdSurgeryId = (
-        surgeryResult?.data?._id ||
-        surgeryResult?.data?.id ||
-        surgeryResult?._id ||
-        surgeryResult?.id ||
-        targetSurgeryId
-      );
-      const admissionId =
-        surgeryResult?.data?.admissionId ||
-        surgeryResult?.admissionId ||
-        editSurgery?.admissionId ||
-        appointmentSnapshot?.admissionId;
-
-      // Create prescription in pharmacy queue if medications were entered
-      if (validPrescriptions.length > 0) {
-        try {
-          const rxMedications = validPrescriptions.map((med) => {
-            const normalizedDuration = buildDurationString(med.durationAmount, med.durationUnit) || (med.durationAmount ? `${med.durationAmount}/7` : '1/7');
-            const dosageUnitLabel = med.dosageUnit === 'tablet'
-              ? (Number(med.dosageAmount) === 1 ? 'tablet' : 'tablets')
-              : (med.dosageUnit || 'tablet');
-            return {
-              medicationType: med.medicationType || 'tablet',
-              drugName: med.drugName.trim(),
-              dosage: `${med.dosageAmount || 1} ${dosageUnitLabel}`,
-              dosageAmount: med.dosageAmount ? Number(med.dosageAmount) : 1,
-              dosageUnit: med.dosageUnit || 'tablet',
-              frequency: med.frequency || 'STAT',
-              duration: normalizedDuration,
-              instructions: med.instructions ? med.instructions.trim() : undefined,
-              inventoryId: med.inventoryId || null,
-              availability: med.availability || 'available',
-              dosesGiven: ['injection', 'subcutaneous'].includes(med.medicationType) ? 0 : undefined,
-              injectionStatus: ['injection', 'subcutaneous'].includes(med.medicationType) ? 'pending' : undefined,
-            };
-          });
-
-          await createPrescription({
-            patientId: effectivePatientId,
-            ...(dependantId ? { dependantId } : {}),
-            ...(consultationId ? { consultationId } : {}),
-            surgeryId: createdSurgeryId,
-            ...(admissionId ? { admissionId } : {}),
-            status: 'pending',
-            medications: rxMedications,
-            ...safety,
-          }, createdSurgeryId, 'surgery');
-
-          // Explicitly update patient / dependant status to awaiting_pharmacy so Pharmacist sees them in their queue
-          try {
-            if (dependantId) {
-              await updateDependantStatus(dependantId, { status: PATIENT_STATUS.AWAITING_PHARMACY });
-            } else if (effectivePatientId) {
-              await updatePatientStatus(effectivePatientId, { status: PATIENT_STATUS.AWAITING_PHARMACY });
-            }
-          } catch (stErr) {
-            console.warn("[SurgicalNote] Status update error:", stErr);
-          }
-
-          toast.success("Post-operative prescriptions sent to pharmacy!");
-        } catch (rxErr) {
-          console.warn("[SurgicalNote] Failed to submit prescription order:", rxErr);
-          toast.error("The note was saved, but the medicines were not sent to the pharmacy. Prescribe them again.", { duration: 10000 });
-        }
-      }
-
-      const isFromHistory = location?.state?.from === "history" || !!querySurgeryId;
-      navigate(
-        isFromHistory
-          ? '/dashboard/surgeon/surgical-notes'
-          : fromIncoming
-          ? '/dashboard/surgeon/incoming'
-          : consultationId
-          ? `/dashboard/medical-director/medical-history/${effectivePatientId}/consultation/${consultationId}`
-          : '/dashboard/surgeon/surgical-notes',
-        { state: { from: fromIncoming ? "incoming" : "history", patientSnapshot: patient } },
-      );
+      const { warning, ...saved } = await saveTheatreSection(surgeryId, {
+        section, data, doneById, reason,
+        recorderToken: recorder?.token,
+        revision: loadedSurgery?.theatreRevision || 0,
+      });
+      setLoadedSurgery(saved);
+      // Only this section: the others may hold typing that is not saved yet
+      const fresh = formFromSurgery(saved);
+      setForm((previous) => ({
+        ...previous,
+        ...(section === "medications" ? { savedMedicines: fresh.savedMedicines } : pickSection(fresh, section)),
+        ...(section === "baby" ? { showBaby: fresh.showBaby } : {}),
+      }));
+      if (warning) toast(warning, { duration: 10000 });
+      else toast.success("Saved");
+      return saved;
     } catch (err) {
-      const message = err?.response?.data?.message || err.message;
-      setError("Failed to submit surgical note.\n" + message);
-      toast.error(message || "Failed to submit surgical note.");
-    } finally {
-      setSaving(false);
+      if (err?.response?.status === 403) setRecorder(null);
+      throw err;
     }
   };
 
-  const canSubmit = Boolean(
-    patientId ||
-    patient?.id ||
-    patient?._id ||
-    appointmentSnapshot?.patientId
-  );
+  const saveSection = (section) => async (who) => {
+    if (!validateForm()) throw new Error("Check the values in this section.");
+    const saved = await sendEntry(section, sectionPayload(form, section), who);
+    if (section === "schedule") setProcedureSearch(saved.procedureName || "");
+    if (section === "vitals") fetchPatientVitals(effectivePatientId);
+  };
+
+  const saveMedicines = async (who) => {
+    const medicines = newMedicines;
+    // Before anything is saved, so going back never leaves a note without its medicines
+    const safety = medicines.length > 0
+      ? await checkDrugSafety({ patientId: effectivePatientId, dependantId, medications: medicines })
+      : {};
+
+    const lines = medicines.map((p) => ({
+      medication: [
+        p.drugName.trim(),
+        p.dosageAmount ? `${p.dosageAmount} ${p.dosageUnit || ''}`.trim() : '',
+        p.frequency ? p.frequency.trim() : '',
+        p.durationAmount ? `for ${p.durationAmount} ${p.durationUnit}${Number(p.durationAmount) > 1 ? 's' : ''}` : '',
+        p.instructions ? `(${p.instructions.trim()})` : '',
+      ].filter(Boolean).join(' | '),
+    }));
+    const removed = form.savedMedicines.length < formFromSurgery(loadedSurgery).savedMedicines.length;
+    const saved = await sendEntry("medications", { postOperativeAssessment: [...form.savedMedicines, ...lines] }, who);
+    setPrescriptions([{ ...initialPrescription }]);
+    if (removed) {
+      toast("Removed from this note only. Tell the pharmacy if it should not be given.", { duration: 10000 });
+    }
+    if (!medicines.length) return;
+
+    const admissionId = saved.admissionId || appointmentSnapshot?.admissionId;
+    try {
+      await createPrescription({
+        patientId: effectivePatientId,
+        ...(dependantId ? { dependantId } : {}),
+        ...(consultationId ? { consultationId } : {}),
+        surgeryId,
+        ...(admissionId ? { admissionId } : {}),
+        status: 'pending',
+        medications: medicines.map((med) => {
+          const dosageUnitLabel = med.dosageUnit === 'tablet'
+            ? (Number(med.dosageAmount) === 1 ? 'tablet' : 'tablets')
+            : (med.dosageUnit || 'tablet');
+          const isInjection = ['injection', 'subcutaneous'].includes(med.medicationType);
+          return {
+            medicationType: med.medicationType || 'tablet',
+            drugName: med.drugName.trim(),
+            dosage: `${med.dosageAmount || 1} ${dosageUnitLabel}`,
+            dosageAmount: med.dosageAmount ? Number(med.dosageAmount) : 1,
+            dosageUnit: med.dosageUnit || 'tablet',
+            frequency: med.frequency || 'STAT',
+            duration: buildDurationString(med.durationAmount, med.durationUnit) || (med.durationAmount ? `${med.durationAmount}/7` : '1/7'),
+            instructions: med.instructions ? med.instructions.trim() : undefined,
+            inventoryId: med.inventoryId || null,
+            availability: med.availability || 'available',
+            dosesGiven: isInjection ? 0 : undefined,
+            injectionStatus: isInjection ? 'pending' : undefined,
+          };
+        }),
+        ...safety,
+      }, surgeryId, 'surgery');
+
+      // The pharmacist's queue lists patients with this status
+      try {
+        if (dependantId) await updateDependantStatus(dependantId, { status: PATIENT_STATUS.AWAITING_PHARMACY });
+        else await updatePatientStatus(effectivePatientId, { status: PATIENT_STATUS.AWAITING_PHARMACY });
+      } catch (stErr) {
+        console.warn("[SurgicalNote] Status update error:", stErr);
+      }
+      toast.success("Post-operative prescriptions sent to pharmacy!");
+    } catch (rxErr) {
+      console.warn("[SurgicalNote] Failed to submit prescription order:", rxErr);
+      toast.error("The note was saved, but the medicines were not sent to the pharmacy. Prescribe them again.", { duration: 10000 });
+    }
+  };
+
+  const surgeons = team.filter((person) => person.userId && person.role === "surgeon");
+  const signer = surgeons.find((person) => person.userId === user?.id) || surgeons[0];
+
+  const sign = async (pin) => {
+    const saved = await signTheatreRecord(surgeryId, {
+      userId: signer.userId, pin, revision: loadedSurgery?.theatreRevision || 0,
+    });
+    setLoadedSurgery(saved);
+    setForm(formFromSurgery(saved));
+    setSigning(false);
+    setRecorder(null);
+    toast.success("Record signed and locked");
+  };
+
+  const saveAmendment = async () => {
+    setAmendError("");
+    try {
+      const saved = await addTheatreAmendment(surgeryId, { text: amendment, recorderToken: recorder?.token });
+      setLoadedSurgery(saved);
+      setAmendment("");
+      setAmending(false);
+      toast.success("Amendment added");
+    } catch (err) {
+      if (err?.response?.status === 403) setRecorder(null);
+      setAmendError(getErrorMessage(err));
+    }
+  };
+
+  const saveBar = (section, onSave, changed = isSectionChanged(form, loadedSurgery, section)) =>
+    locked ? null : (
+      <SectionSave team={team} recorder={recorder} changed={changed} onSave={onSave || saveSection(section)} />
+    );
 
   return (
     <div className="flex h-screen bg-base-200/50">
@@ -1162,7 +938,7 @@ const CreateSurgicalNote = () => {
                 patientId={effectivePatientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
-                admissionId={loadedSurgery?.admissionId || editSurgery?.admissionId || undefined}
+                admissionId={loadedSurgery?.admissionId || undefined}
                 isDoctor={true}
               />
             </div>
@@ -1174,18 +950,26 @@ const CreateSurgicalNote = () => {
                   patient={summarySubject}
                   latest={enrichedLatest}
                   loading={vitalsLoading}
-                  onRecordOpen={() => setIsRecordVitalsOpen(true)}
-                  buttonHidden={false}
+                                    buttonHidden
                 />
               </div>
 
-              <form className="flex flex-col gap-6" onSubmit={handleSubmit}>
+              <TheatrePanel
+                surgery={loadedSurgery}
+                recorder={recorder}
+                onSaveTeam={startOrChangeTeam}
+                onRecorder={startRecording}
+                onStopRecording={() => setRecorder(null)}
+              />
+
+              <form className="flex flex-col gap-6" onSubmit={(e) => e.preventDefault()}>
             {/* PROCEDURE & SCHEDULING */}
             <SectionCard
               icon={FaProcedures}
               title="Procedure & Scheduling"
               subtitle="What's being done, and when"
             >
+              <fieldset disabled={!((!loadedSurgery && !waitingForNote) || canType)} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Field label="Procedure Name" required>
                   <div ref={procedureWrapperRef} className="relative w-full">
@@ -1269,14 +1053,18 @@ const CreateSurgicalNote = () => {
                   <input name="operationRoom" value={form.operationRoom} onChange={handleChange} className="input input-bordered w-full md:w-1/2" required />
                 </Field>
               </div>
+              </fieldset>
+              {started && saveBar("schedule")}
             </SectionCard>
 
+            {started && (<>
             {/* SURGICAL TEAM */}
             <SectionCard
               icon={FaUserMd}
               title="Surgical Team"
               subtitle="Lead surgeons and assisting staff"
             >
+              <fieldset disabled={!(canType)} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <Field label="Surgeons" required>
@@ -1325,6 +1113,8 @@ const CreateSurgicalNote = () => {
                   </div>
                 </div>
               </div>
+              </fieldset>
+              {saveBar("team")}
             </SectionCard>
 
             {/* ANESTHESIA */}
@@ -1334,6 +1124,7 @@ const CreateSurgicalNote = () => {
               subtitle="Type and dosage administered"
               tone="secondary"
             >
+              <fieldset disabled={!(canType)} className="space-y-4">
               <div className="space-y-4">
                 {form.anesthesiaDosages.map((a, i) => (
                   <div key={i} className="flex flex-col gap-3 p-3.5 rounded-xl bg-base-200/40 border border-base-200 relative">
@@ -1373,8 +1164,10 @@ const CreateSurgicalNote = () => {
                 ))}
               </div>
               <div className="mt-2">
-                <AddRowButton label="Add Anesthesia" onClick={() => addToList('anesthesiaDosages', { anesthesiaType: "", dosage: "", anestheticNote: "" })} />
+                <AddRowButton label="Add Anesthesia" onClick={() => addToList('anesthesiaDosages', { ...EMPTY_ANAESTHESIA })} />
               </div>
+              </fieldset>
+              {saveBar("anaesthesia")}
             </SectionCard>
 
             {/* VITAL SIGNS */}
@@ -1384,6 +1177,7 @@ const CreateSurgicalNote = () => {
               subtitle="Readings taken during the procedure"
               tone="error"
             >
+              <fieldset disabled={!(canType)} className="space-y-4">
               <div className="space-y-3">
                 {form.vitalSigns.map((v, i) => (
                   <div key={i} className="p-3.5 rounded-xl bg-base-200/40 border border-base-200 relative">
@@ -1495,7 +1289,9 @@ const CreateSurgicalNote = () => {
                   </div>
                 ))}
               </div>
-              <AddRowButton label="Add Vital Sign" onClick={() => addToList('vitalSigns', { bloodPressure: '', heartRate: '', respiratoryRate: '', temperature: '', oxygenSaturation: '' })} />
+              <AddRowButton label="Add Vital Sign" onClick={() => addToList('vitalSigns', { ...EMPTY_VITALS })} />
+              </fieldset>
+              {saveBar("vitals")}
             </SectionCard>
 
             {/* FINDINGS & OUTCOME */}
@@ -1505,6 +1301,7 @@ const CreateSurgicalNote = () => {
               subtitle="Operative summary and post-op status"
               tone="info"
             >
+              <fieldset disabled={!(canType)} className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Field label="Surgical Findings" className="md:col-span-2">
                   <textarea name="surgicalFindings" value={form.surgicalFindings} onChange={handleChange} className="textarea textarea-bordered w-full" rows={3} />
@@ -1521,12 +1318,12 @@ const CreateSurgicalNote = () => {
                   />
                 </Field>
 
-                <Field label="Estimated Blood Loss (EBL)">
-                  <input name="estimatedBloodLoss" value={form.estimatedBloodLoss} onChange={handleChange} className="input input-bordered w-full" />
+                <Field label="Estimated Blood Loss (ml)">
+                  <input type="number" min="0" step="any" name="estimatedBloodLoss" value={form.estimatedBloodLoss} onChange={handleChange} className="input input-bordered w-full" />
                 </Field>
 
                 <Field label="No. of Swabs Used">
-                  <input name="swabUsed" value={form.swabUsed} onChange={handleChange} className="input input-bordered w-full" />
+                  <input type="number" min="0" name="swabsUsed" value={form.swabsUsed} onChange={handleChange} className="input input-bordered w-full" />
                 </Field>
 
                 <Field label="Specimens for Histology" className="md:col-span-2">
@@ -1550,6 +1347,8 @@ const CreateSurgicalNote = () => {
                   <textarea name="outcomes" value={form.outcomes} onChange={handleChange} className="textarea textarea-bordered w-full" rows={2} />
                 </Field>
               </div>
+              </fieldset>
+              {saveBar("findings")}
             </SectionCard>
 
             {/* POST-OPERATIVE MEDICATIONS */}
@@ -1559,6 +1358,17 @@ const CreateSurgicalNote = () => {
               subtitle="Prescribed for recovery and post-op care"
               tone="accent"
             >
+              <fieldset disabled={!(canType)} className="space-y-4">
+              {form.savedMedicines.length > 0 && (
+                <ul className="divide-y divide-base-200 rounded-xl border border-base-200">
+                  {form.savedMedicines.map((item, idx) => (
+                    <li key={item._id} className="flex items-center justify-between gap-3 px-3.5 py-2 text-sm">
+                      <span>{item.medication}</span>
+                      <RemoveRowButton onClick={() => removeFromList('savedMedicines', idx)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
               <div className="space-y-4">
                 {prescriptions.map((p, idx) => {
                   const medicationType = p.medicationType || 'tablet';
@@ -1792,11 +1602,16 @@ const CreateSurgicalNote = () => {
               <div className="mt-3">
                 <AddRowButton label="Add Prescription / Medication" onClick={addPrescriptionRow} />
               </div>
+              </fieldset>
+              {saveBar("medications", saveMedicines, medicinesChanged)}
             </SectionCard>
 
             {/* NOTES */}
             <SectionCard icon={FaStickyNote} title="Notes" subtitle="Any additional operative notes">
+              <fieldset disabled={!(canType)} className="space-y-4">
               <textarea name="notes" value={form.notes} onChange={handleChange} className="textarea textarea-bordered w-full" rows={3} />
+              </fieldset>
+              {saveBar("notes")}
             </SectionCard>
 
             {/* BABY ASSESSMENT */}
@@ -1811,12 +1626,14 @@ const CreateSurgicalNote = () => {
                   <input
                     type="checkbox"
                     checked={form.showBaby}
+                    disabled={!canType || Boolean(loadedSurgery?.babyAssessment?.length)}
                     onChange={e => setForm(f => ({ ...f, showBaby: e.target.checked }))}
                     className="toggle toggle-primary toggle-sm"
                   />
                 </label>
               }
             >
+              <fieldset disabled={!(canType)} className="space-y-4">
               {!form.showBaby ? (
                 <p className="text-xs text-base-content/50 py-2">
                   Turn this on to record Apgar scores and newborn measurements.
@@ -1887,211 +1704,98 @@ const CreateSurgicalNote = () => {
                   ))}
                   <AddRowButton
                     label="Add Baby"
-                    onClick={() => addToList('babyAssessment', { ...initialBabyAssessment, apgarScore: { ...initialApgarScore } })}
+                    onClick={() => addToList('babyAssessment', { ...EMPTY_BABY })}
                   />
                 </>
               )}
+              </fieldset>
+              {form.showBaby && saveBar("baby")}
             </SectionCard>
 
-            {/* ACTIONS */}
-            <div className="sticky bottom-0  sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-4 bg-base-200/80 backdrop-blur-sm border-t border-base-300 flex justify-center gap-3">
-              <button
-                type="submit"
-                className="btn btn-primary text-white px-10 font-semibold normal-case shadow-sm"
-                disabled={saving || !canSubmit}
-              >
-                {saving ? (
-                  <>
-                    <span className="loading loading-spinner loading-sm" />
-                    Saving...
-                  </>
-                ) : isEditMode ? "Update Note" : "Save Note"}
-              </button>
-              {form.status !== "completed" && (
-                <button
-                  type="button"
-                  className="btn btn-success text-white font-semibold normal-case"
-                  onClick={() => setForm((previous) => ({ ...previous, status: "completed" }))}
-                  disabled={saving || !canSubmit}
-                >
-                  Mark Completed
+            {/* REVIEW */}
+            <SectionCard icon={FaClipboardList} title="Review & Sign" subtitle="Every entry, who did it and who typed it">
+              <TheatreLog surgery={loadedSurgery} />
+              {!locked ? (
+                <>
+                  <ConfirmEntries
+                    surgery={loadedSurgery}
+                    onConfirmed={(saved) => {
+                      // Only the log: taking the rest could hide a change made on another screen
+                      setLoadedSurgery((current) => ({ ...current, theatreLog: saved.theatreLog }));
+                      toast.success("Confirmed");
+                    }}
+                  />
+                  {unsavedSections.length > 0 && (
+                    <p className="text-sm text-warning font-semibold">
+                      Not saved yet: {unsavedSections.map((section) => SECTION_TITLES[section]).join(", ")}
+                    </p>
+                  )}
+                  {!signer && <p className="text-sm">Add the surgeon to the team before signing.</p>}
+                  <button
+                    type="button"
+                    className="btn btn-success"
+                    disabled={!signer || unsavedSections.length > 0}
+                    onClick={() => setSigning(true)}
+                  >
+                    Surgeon: review and sign
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn btn-outline" onClick={() => { setAmendError(""); setAmending(true); }}>
+                  Add amendment
                 </button>
               )}
-              <button
-                type="button"
-                className="btn btn-outline px-10 font-semibold normal-case"
-                onClick={() => window.history.back()}
-              >
-                Cancel
-              </button>
-            </div>
+            </SectionCard>
+            </>)}
           </form>
           </>
           )}
 
-          {/* Record Vitals Modal (Surgery / Theatre room) */}
-          {isRecordVitalsOpen && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in duration-200">
-              <div className="card w-full max-w-xl bg-base-100 shadow-2xl border border-base-200">
-                <div className="p-5 border-b border-base-200 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="p-2 bg-error/10 text-error rounded-xl">
-                      <FaHeartbeat className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-base text-base-content">
-                        Record Patient Vitals (Theatre)
-                      </h3>
-                      <p className="text-xs text-base-content/60">
-                        {summarySubject?.fullName || "Patient"} • Record surgery room vital readings
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost btn-circle"
-                    onClick={() => {
-                      setIsRecordVitalsOpen(false);
-                      setRecordVitalsError("");
-                    }}
-                  >
-                    <FaTimes className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <form onSubmit={handleRecordVitalsSubmit} className="p-5 space-y-4">
-                  {recordVitalsError && (
-                    <div className="alert alert-error text-xs py-2 shadow-xs">
-                      {recordVitalsError}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="text-xs font-semibold text-base-content/70 mb-1 block">
-                        Blood Pressure (mmHg)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. 120/80"
-                        className="input input-bordered input-sm w-full font-mono"
-                        value={recordVitalsForm.bp}
-                        onChange={(e) => setRecordVitalsForm((f) => ({ ...f, bp: e.target.value }))}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-semibold text-base-content/70 mb-1 block">
-                        Heart Rate / Pulse (bpm)
-                      </label>
-                      <input
-                        type="number"
-                        placeholder="e.g. 75"
-                        className="input input-bordered input-sm w-full font-mono"
-                        value={recordVitalsForm.pulse}
-                        onChange={(e) => setRecordVitalsForm((f) => ({ ...f, pulse: e.target.value }))}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-semibold text-base-content/70 mb-1 block">
-                        Respiratory Rate (bpm)
-                      </label>
-                      <input
-                        type="number"
-                        placeholder="e.g. 18"
-                        className="input input-bordered input-sm w-full font-mono"
-                        value={recordVitalsForm.respiratoryRate}
-                        onChange={(e) => setRecordVitalsForm((f) => ({ ...f, respiratoryRate: e.target.value }))}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-semibold text-base-content/70 mb-1 block">
-                        Temperature (°C)
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        placeholder="e.g. 36.8"
-                        className="input input-bordered input-sm w-full font-mono"
-                        value={recordVitalsForm.temperature}
-                        onChange={(e) => setRecordVitalsForm((f) => ({ ...f, temperature: e.target.value }))}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-semibold text-base-content/70 mb-1 block">
-                        Oxygen Saturation (SpO2 %)
-                      </label>
-                      <input
-                        type="number"
-                        placeholder="e.g. 98"
-                        className="input input-bordered input-sm w-full font-mono"
-                        value={recordVitalsForm.spo2}
-                        onChange={(e) => setRecordVitalsForm((f) => ({ ...f, spo2: e.target.value }))}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-semibold text-base-content/70 mb-1 block">
-                        Weight (kg) <span className="text-base-content/40 font-normal">(optional)</span>
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        placeholder="e.g. 70"
-                        className="input input-bordered input-sm w-full font-mono"
-                        value={recordVitalsForm.weight}
-                        onChange={(e) => setRecordVitalsForm((f) => ({ ...f, weight: e.target.value }))}
-                      />
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <label className="text-xs font-semibold text-base-content/70 mb-1 block">
-                        Theatre Notes / Remarks
-                      </label>
-                      <textarea
-                        placeholder="Additional vitals notes taken in surgery room..."
-                        className="textarea textarea-bordered textarea-sm w-full"
-                        rows={2}
-                        value={recordVitalsForm.notes}
-                        onChange={(e) => setRecordVitalsForm((f) => ({ ...f, notes: e.target.value }))}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end gap-2 pt-2 border-t border-base-200">
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => {
-                        setIsRecordVitalsOpen(false);
-                        setRecordVitalsError("");
-                      }}
-                      disabled={recordVitalsLoading}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="btn btn-sm btn-primary text-white"
-                      disabled={recordVitalsLoading}
-                    >
-                      {recordVitalsLoading ? (
-                        <>
-                          <span className="loading loading-spinner loading-xs" />
-                          Saving...
-                        </>
-                      ) : (
-                        "Save & Sync Vitals"
-                      )}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
+          {signing && signer && (
+            <PinDialog
+              person={signer}
+              title="Sign this record"
+              hasPin
+              actionLabel="Sign and lock"
+              onPin={sign}
+              onClose={() => setSigning(false)}
+            >
+              <p className="text-sm text-base-content/70">
+                You are confirming that you have read every entry. The surgery is marked completed and the record is locked.
+                Later changes can only be added as amendments.
+              </p>
+            </PinDialog>
           )}
+
+          {amending && (recorder ? (
+            <Dialog title="Add amendment" onClose={() => setAmending(false)}>
+              <div className="space-y-4">
+                <p className="text-sm">Signed as <strong>{recorder.person.name}</strong></p>
+                <textarea
+                  className="textarea textarea-bordered w-full"
+                  rows={4}
+                  autoFocus
+                  aria-label="Amendment"
+                  placeholder="What should be added or corrected?"
+                  value={amendment}
+                  onChange={(e) => setAmendment(e.target.value)}
+                />
+                {amendError && <p role="alert" className="text-sm text-error">{amendError}</p>}
+                <button type="button" className="btn btn-primary w-full" disabled={!amendment.trim()} onClick={saveAmendment}>
+                  Add amendment
+                </button>
+              </div>
+            </Dialog>
+          ) : signer && (
+            <PinDialog
+              person={signer}
+              title="Who is adding this?"
+              hasPin
+              actionLabel="Continue"
+              onPin={(pin) => startRecording(signer.userId, pin)}
+              onClose={() => setAmending(false)}
+            />
+          ))}
         </div>
       </div>
     </div>

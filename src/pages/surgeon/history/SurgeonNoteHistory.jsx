@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Header, EmptyState } from "@/components/common";
 import Sidebar from "@/components/surgeon/dashboard/Sidebar";
 import { getAllSurgeries, getSurgeryById } from "@/services/api/surgeryAPI";
+import TheatreLog from "@/components/surgeon/theatre/TheatreLog";
 import { getPatientById } from "@/services/api/patientsAPI";
 import { formatNigeriaDate, formatNigeriaTime } from "@/utils/formatDateTimeUtils";
 import { parseMedicationString } from "@/utils/prescriptionsCalculator";
@@ -142,7 +143,7 @@ const SurgeonNoteHistory = () => {
                           >
                             <FaSearch className="text-primary" /> View
                           </button>
-                          {note.status !== "completed" && (
+                          {(note.status !== "completed" || note.theatreStartedAt) && (
                             <button
                               className="btn btn-xs btn-primary text-white gap-1"
                               onClick={() =>
@@ -154,7 +155,7 @@ const SurgeonNoteHistory = () => {
                                 )
                               }
                             >
-                              <FaEdit /> {note.status === "in_progress" ? "Edit Note" : "Write Note"}
+                              <FaEdit /> {note.signOff?.signedAt ? "Open" : note.status === "in_progress" ? "Edit Note" : "Write Note"}
                             </button>
                           )}
                         </div>
@@ -271,6 +272,7 @@ const SurgeonNoteHistory = () => {
 
                         <div className="bg-base-100 p-5 rounded-xl border border-base-200 shadow-sm mt-2">
                           <h4 className="text-xs uppercase font-bold mb-4 text-base-content/50 border-b border-base-200 pb-2">Completed Surgical Report</h4>
+                          <div className="mb-6"><TheatreLog surgery={note} /></div>
                           
                           <div className="space-y-6">
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
