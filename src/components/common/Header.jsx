@@ -1,11 +1,13 @@
-import React, { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { FaBell } from "react-icons/fa";
 import { FiMenu, FiMessageSquare, FiRefreshCw, FiSearch, FiSidebar } from "react-icons/fi";
 import { useAppSelector } from "@/store/hooks";
 import HospitalFavicon from "@/assets/images/favicon.svg";
 import useChatSocket from "@/hook/useChatSocket";
 import ChatDrawer from "@/components/chat/ChatDrawer";
 import { getRoleLabel } from "@/utils/rolePaths";
+import { openEmergencyCall } from "@/utils/emergencyCall";
 import ThemeSwitcher from "./ThemeSwitcher";
 import CommandPalette from "./shell/CommandPalette";
 import { NotificationMenu, UserMenu } from "./shell/HeaderMenus";
@@ -68,7 +70,24 @@ const Header = ({ onToggleSidebar }) => {
   const nav = useShell("nav");
   const collapsed = useShell("collapsed");
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [requestedChat, setRequestedChat] = useState(null);
   const { unreadCount } = useChatSocket();
+  const navigate = useNavigate();
+  const isNurse = String(user?.role || user?.accountType || "").toLowerCase().trim() === "nurse";
+
+  // A click on a message pop-up opens that chat beside the page, so nothing being typed is lost.
+  useEffect(() => {
+    const open = ({ detail }) => {
+      if (pathname.startsWith("/messages")) {
+        navigate(`/messages?conversationId=${encodeURIComponent(detail.conversationId)}`);
+        return;
+      }
+      setRequestedChat({ id: detail.conversationId });
+      setIsChatOpen(true);
+    };
+    window.addEventListener("hms:open-chat", open);
+    return () => window.removeEventListener("hms:open-chat", open);
+  }, [pathname, navigate]);
 
   const shared = SHARED_PAGES.find(([path]) => pathname.startsWith(path));
   const current = shared ? null : nav.find((item) => item.active);
@@ -125,6 +144,18 @@ const Header = ({ onToggleSidebar }) => {
               <span className="hidden flex-1 truncate text-left text-sm font-normal md:inline">Search patients or pages</span>
               <kbd className="kbd kbd-xs hidden md:inline-flex">Ctrl K</kbd>
             </button>
+            {isNurse && (
+              <button
+                type="button"
+                onClick={() => openEmergencyCall()}
+                className="btn btn-error btn-sm mr-1 text-white"
+                aria-label="Emergency: call a doctor"
+                title="Emergency: call a doctor"
+              >
+                <FaBell className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Emergency</span>
+              </button>
+            )}
             <NotificationMenu />
             <button
               type="button"
@@ -148,7 +179,7 @@ const Header = ({ onToggleSidebar }) => {
       </header>
 
       <CommandPalette patientsPath={getRolePatientsPath(user?.role || user?.accountType)} />
-      <ChatDrawer isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+      <ChatDrawer isOpen={isChatOpen} requestedChat={requestedChat} onClose={() => setIsChatOpen(false)} />
     </div>
   );
 };

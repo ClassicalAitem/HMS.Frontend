@@ -13,6 +13,7 @@ import {
   mergeMessage,
 } from "@/utils/chatMessages";
 import { getSocket } from "@/services/socket";
+import { setOpenChat } from "@/utils/openChat";
 import StaffDirectoryModal from "./StaffDirectoryModal";
 import BroadcastModal from "./BroadcastModal";
 import CreateGroupModal from "./CreateGroupModal";
@@ -166,7 +167,7 @@ const getConvInitial = (conv) => {
   return title ? title.charAt(0).toUpperCase() : "C";
 };
 
-export const ChatDrawer = ({ isOpen, onClose }) => {
+export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
   const currentUserId = user?.id || user?._id;
@@ -207,6 +208,7 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
   const messageInputRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const openConversationRef = useRef(null);
+  const handledRequestRef = useRef(null);
 
   // Load conversations
   const loadConversations = async () => {
@@ -265,6 +267,20 @@ export const ChatDrawer = ({ isOpen, onClose }) => {
     setChatSearchQuery("");
     loadMessages(conv.id);
   };
+
+  // Open the chat whose pop-up was clicked, once it is in the list
+  useEffect(() => {
+    if (!isOpen || !requestedChat || handledRequestRef.current === requestedChat) return;
+    const conv = conversations.find((c) => c.id === requestedChat.id);
+    if (!conv) return;
+    handledRequestRef.current = requestedChat;
+    handleSelectConversation(conv);
+  }, [isOpen, requestedChat, conversations]);
+
+  useEffect(() => {
+    setOpenChat("drawer", isOpen ? selectedConv?.id : null);
+    return () => setOpenChat("drawer", null);
+  }, [isOpen, selectedConv?.id]);
 
   useEffect(() => {
     if (selectedConv && !loadingMessages && openConversationRef.current === selectedConv.id) {

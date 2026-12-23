@@ -10,6 +10,7 @@ import AppRoutes from './routes/AppRoutes';
 import AutoLogoutHandler from './components/common/AutoLogoutHandler';
 import GlobalShortcutManager from './components/common/GlobalShortcutManager';
 import CriticalAlertManager from './components/critical/CriticalAlertManager';
+import EmergencyCallManager from './components/emergency/EmergencyCallManager';
 import DrugWarningDialog from './components/common/DrugWarningDialog';
 import ShiftGuard from './components/common/ShiftGuard';
 import ErrorBoundary from './components/common/ErrorBoundary';
@@ -35,6 +36,7 @@ function App() {
                 <AutoLogoutHandler />
                 <NurseMedicationAlertManager />
                 <CriticalAlertManager />
+                <EmergencyCallManager />
                 <DrugWarningDialog />
                 <ProfileCompletionModal />
                 <ErrorBoundary>
@@ -44,7 +46,7 @@ function App() {
                 <Toaster
                   position="top-right"
                   gutter={8}
-                  containerStyle={{ zIndex: 99999 }}
+                  containerStyle={{ zIndex: 99999, top: 72 }} // below the header, so its buttons stay free
                   toastOptions={{
                     duration: 4000,
                     style: {

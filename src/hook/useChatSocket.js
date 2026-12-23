@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useAppSelector } from "@/store/hooks";
 import { connectSocket, getSocket } from "@/services/socket";
 import chatAPI from "@/services/api/chatAPI";
+import { showChatToast } from "@/components/chat/chatToast";
+import { isChatOnScreen } from "@/utils/openChat";
 
 // Play a subtle web audio beep for incoming messages
 const playNotificationSound = () => {
@@ -27,15 +29,10 @@ const playNotificationSound = () => {
   }
 };
 
-export const useChatSocket = (activeConversationId = null) => {
+export const useChatSocket = () => {
   const { isAuthenticated, user } = useAppSelector((state) => state.auth);
   const [unreadCount, setUnreadCount] = useState(0);
-  const activeConvRef = useRef(activeConversationId);
   const seenMessagesRef = useRef(new Set());
-
-  useEffect(() => {
-    activeConvRef.current = activeConversationId;
-  }, [activeConversationId]);
 
   const refreshUnreadCount = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -74,9 +71,11 @@ export const useChatSocket = (activeConversationId = null) => {
         if (seen.size > 500) seen.delete(seen.values().next().value);
       }
 
-      // If the user isn't currently viewing this exact conversation, trigger chime & increment unread
-      if (msg?.senderId !== userId && activeConvRef.current !== convId) {
+      // A chat that is on screen needs no sound, number or pop-up
+      if (msg && msg.senderId !== userId && !isChatOnScreen(convId)) {
+        const isMention = Array.isArray(msg.mentions) && msg.mentions.includes(userId);
         playNotificationSound();
+        showChatToast({ message: msg, conversation: payload.conversation, isMention });
         setUnreadCount((c) => c + 1);
       }
 

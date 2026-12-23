@@ -23,7 +23,8 @@ import NurseReportModal from '@/components/modals/NurseReportModal'
 import DischargePatientModal from '@/components/modals/DischargePatientModal'
 import TransferWardModal from '@/components/admitted/TransferWardModal'
 import { formatNigeriaDateTimeShort, formatPatientAge } from '@/utils/formatDateTimeUtils'
-import { FaArrowLeft, FaChevronDown } from 'react-icons/fa'
+import { openEmergencyCall } from '@/utils/emergencyCall'
+import { FaArrowLeft, FaBell, FaChevronDown } from 'react-icons/fa'
 
 // The three things a nurse does most on the ward. Everything else lives under "More".
 const MAIN_TABS = [
@@ -330,6 +331,19 @@ const AdmittedPatient = () => {
             </div>
 
             <div className="flex flex-wrap gap-2 lg:justify-end">
+              {!isDischarged && admission && (
+                <button
+                  className="btn btn-sm btn-error text-white"
+                  onClick={() => openEmergencyCall({
+                    admissionId: admission._id || admission.id,
+                    name: summarySubject.fullName,
+                    ward: wardName && wardName !== '—' ? wardName : null,
+                    bedNumber: admission.bedNumber,
+                  })}
+                >
+                  <FaBell className="h-3 w-3" /> Emergency
+                </button>
+              )}
               <button className="btn btn-sm btn-outline" onClick={() => setIsReportModalOpen(true)}>
                 {isDischarged ? 'Reports' : 'Report'}
               </button>

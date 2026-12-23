@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useAppSelector } from "@/store/hooks";
 import chatAPI from "@/services/api/chatAPI";
 import {
@@ -13,6 +13,7 @@ import {
   mergeMessage,
 } from "@/utils/chatMessages";
 import { getSocket } from "@/services/socket";
+import { setOpenChat } from "@/utils/openChat";
 import StaffDirectoryModal from "@/components/chat/StaffDirectoryModal";
 import BroadcastModal from "@/components/chat/BroadcastModal";
 import CreateGroupModal from "@/components/chat/CreateGroupModal";
@@ -168,6 +169,7 @@ const getConvInitial = (conv) => {
 
 export const MessagesPage = () => {
   const [searchParams] = useSearchParams();
+  const { key: visitKey } = useLocation();
   const requestedConversationId = searchParams.get("conversationId");
   const { user } = useAppSelector((state) => state.auth);
   const currentUserId = user?.id || user?._id;
@@ -212,6 +214,7 @@ export const MessagesPage = () => {
   const messageInputRef = useRef(null);
   const typingTimeoutRef = useRef(null);
   const openConversationRef = useRef(null);
+  const handledVisitRef = useRef(null);
 
   const loadConversations = async () => {
     try {
@@ -265,12 +268,23 @@ export const MessagesPage = () => {
   }, [loadMessages]);
 
   useEffect(() => {
-    if (selectedConv || conversations.length === 0) return;
+    if (conversations.length === 0) return;
     const requestedConversation = conversations.find(
       (conversation) => conversation.id === requestedConversationId
     );
-    handleSelectConversation(requestedConversation || conversations[0]);
-  }, [conversations, selectedConv, requestedConversationId, handleSelectConversation]);
+    // Each click on a message pop-up is a new visit, also when this page is already open
+    if (requestedConversation && handledVisitRef.current !== visitKey) {
+      handledVisitRef.current = visitKey;
+      if (selectedConv?.id !== requestedConversation.id) handleSelectConversation(requestedConversation);
+      return;
+    }
+    if (!selectedConv) handleSelectConversation(conversations[0]);
+  }, [conversations, selectedConv, requestedConversationId, visitKey, handleSelectConversation]);
+
+  useEffect(() => {
+    setOpenChat("page", selectedConv?.id);
+    return () => setOpenChat("page", null);
+  }, [selectedConv?.id]);
 
   useEffect(() => {
     if (selectedConv && !loadingMessages && openConversationRef.current === selectedConv.id) {
