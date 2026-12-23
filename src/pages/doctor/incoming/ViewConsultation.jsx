@@ -66,6 +66,7 @@ import AddProcedureModal from './modals/AddProcedureModal';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import AppointmentDetailsModal from '@/components/modals/AppointmentDetailsModal';
 import SendPatientModal from '@/components/modals/SendPatientModal';
+import ConfirmOrdersModal from '@/components/modals/ConfirmOrdersModal';
 import CreateBillModal from '@/components/modals/CreateBillModal';
 import { SendToHmoModal } from '@/components/modals';
 import KolakLoader from '@/components/common/KolakLoader';
@@ -1637,6 +1638,19 @@ const getInventoryMatch = (medication) => {
       allowedRoles={[
         'nurse', 'pharmacist', 'cashier', 'hmo', 'sonographer'
       ]}
+    />
+
+    <ConfirmOrdersModal
+      items={getBillItems()}
+      patientId={patientId}
+      patient={patient}
+      defaultDependantId={dependantId}
+      defaultDependantLabel={summarySubject?.fullName}
+      showPrices={!summarySubject?.hmos?.length}
+      onUpdated={() => {
+        refreshQueueCount();
+        navigate('/dashboard/doctor');
+      }}
     />
 
     {canEdit && (
