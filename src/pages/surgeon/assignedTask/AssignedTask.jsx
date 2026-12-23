@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { Header } from "@/components/common";
-import Sidebar from "@/components/surgeon/dashboard/Sidebar";
+import { SurgeonLayout } from "@/layouts/surgeon";
 import {
   FaCheckCircle,
   FaPlus,
@@ -17,7 +16,6 @@ import { getAllAppointments } from "@/services/api/appointmentsAPI";
 import taskAPI from "@/services/api/taskAPI";
 
 const AssignedTask = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [tasks, setTasks] = useState([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
 
@@ -102,9 +100,6 @@ const AssignedTask = () => {
     return () => { mounted = false; };
   }, []);
 
-  const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const closeSidebar = () => setIsSidebarOpen(false);
-
   const toggleTask = async (id, currentStatus) => {
     try {
       await taskAPI.updateTask(id, { completed: !currentStatus });
@@ -185,26 +180,8 @@ const AssignedTask = () => {
   });
 
   return (
-    <div className="flex h-screen bg-base-200/50">
-      {isSidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden"
-          onClick={closeSidebar}
-        />
-      )}
-
-      <div
-        className={`fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-0 ${
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <Sidebar onCloseSidebar={closeSidebar} />
-      </div>
-
-      <div className="flex overflow-hidden flex-col flex-1">
-        <Header onToggleSidebar={toggleSidebar} />
-
-        <div className="overflow-y-auto flex flex-col gap-6 p-4 sm:p-6 lg:p-8 h-full">
+    <SurgeonLayout>
+        <div className="flex flex-col gap-6">
           {/* HEADER ROW */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -417,7 +394,6 @@ const AssignedTask = () => {
             </div>
           </div>
         </div>
-      </div>
 
       {/* CREATE TASK MODAL */}
       {isCreateModalOpen && (
@@ -548,7 +524,7 @@ const AssignedTask = () => {
           </div>
         </div>
       )}
-    </div>
+    </SurgeonLayout>
   );
 };
 

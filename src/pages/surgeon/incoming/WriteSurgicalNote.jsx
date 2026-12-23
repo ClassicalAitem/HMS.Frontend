@@ -1,11 +1,10 @@
 import React, { useMemo, useState, useEffect } from "react";
 
-import { Header } from "@/components/common";
+import { SurgeonLayout } from "@/layouts/surgeon";
 import PatientDetailsCard from "@/components/common/PatientDetailsCard";
 import CurrentVitalsCard from "@/components/doctor/patient/CurrentVitalsCard";
 import VitalsHistoryTable from "@/components/doctor/patient/VitalsHistoryTable";
 import SendPatientModal from "@/components/modals/SendPatientModal";
-import Sidebar from "@/components/surgeon/dashboard/Sidebar";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   FaProcedures,
@@ -226,9 +225,6 @@ const CreateSurgicalNote = () => {
   const [amendment, setAmendment] = useState("");
   const [amendError, setAmendError] = useState("");
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const toggleSidebar = () => setIsSidebarOpen((v) => !v);
-  const closeSidebar = () => setIsSidebarOpen(false);
 
   const initialPatientId =
     paramPatientId ||
@@ -851,26 +847,8 @@ const CreateSurgicalNote = () => {
     );
 
   return (
-    <div className="flex h-screen bg-base-200/50">
-      {isSidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden"
-          onClick={closeSidebar}
-        />
-      )}
-
-      <div
-        className={`fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-0 ${
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <Sidebar />
-      </div>
-
-      <div className="flex overflow-hidden flex-col flex-1">
-        <Header onToggleSidebar={toggleSidebar} />
-
-        <div className="overflow-y-auto flex flex-col gap-4 p-3 sm:p-4 lg:p-5 h-full">
+    <SurgeonLayout>
+        <div className="flex flex-col gap-4">
           {/* PAGE HEADER */}
           <PatientHeaderActions
             title="Surgical Note"
@@ -1797,8 +1775,7 @@ const CreateSurgicalNote = () => {
             />
           ))}
         </div>
-      </div>
-    </div>
+    </SurgeonLayout>
   );
 };
 

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Header, EmptyState } from "@/components/common";
-import Sidebar from "@/components/surgeon/dashboard/Sidebar";
+import { EmptyState } from "@/components/common";
+import { SurgeonLayout } from "@/layouts/surgeon";
 import { getAllSurgeries, getSurgeryById } from "@/services/api/surgeryAPI";
 import TheatreLog from "@/components/surgeon/theatre/TheatreLog";
 import { getPatientById } from "@/services/api/patientsAPI";
@@ -90,11 +90,8 @@ const SurgeonNoteHistory = () => {
   }, [notes, patients, query]);
 
   return (
-    <div className="flex h-screen bg-base-200/50">
-      <Sidebar />
-      <div className="flex overflow-hidden flex-col flex-1">
-        <Header />
-        <main className="overflow-y-auto flex flex-col gap-6 p-4 sm:p-6 lg:p-8 h-full">
+    <SurgeonLayout>
+        <div className="flex flex-col gap-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="p-2 rounded-lg bg-primary/10 text-primary"><FaFileMedical className="w-5 h-5" /></div>
@@ -565,9 +562,8 @@ const SurgeonNoteHistory = () => {
               </div>
             </div>
           )}
-        </main>
-      </div>
-    </div>
+        </div>
+    </SurgeonLayout>
   );
 };
 

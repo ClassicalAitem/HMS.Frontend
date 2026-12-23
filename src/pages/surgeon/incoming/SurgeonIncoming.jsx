@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Header, EmptyState } from "@/components/common";
-import Sidebar from "@/components/surgeon/dashboard/Sidebar";
+import { EmptyState } from "@/components/common";
+import { SurgeonLayout } from "@/layouts/surgeon";
 import {
   RiSearchLine,
   RiArrowLeftSLine,
@@ -27,7 +27,6 @@ import { useNotifications } from "@/contexts/NotificationContext";
 
 const SurgeonIncoming = () => {
   const navigate = useNavigate();
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -36,8 +35,6 @@ const SurgeonIncoming = () => {
   const [page, setPage] = useState(0);
   const pageSize = 9;
 
-  const toggleSidebar = () => setIsSidebarOpen((v) => !v);
-  const closeSidebar = () => setIsSidebarOpen(false);
   const { refreshQueueCount, lastUpdate } = useNotifications();
 
 
@@ -212,26 +209,8 @@ const SurgeonIncoming = () => {
   const visible = filteredItems.slice(start, start + pageSize);
 
   return (
-    <div className="flex h-screen bg-base-200/50">
-      {isSidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden"
-          onClick={closeSidebar}
-        />
-      )}
-
-      <div
-        className={`fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-300 ease-in-out lg:translate-x-0 lg:static lg:inset-0 ${
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <Sidebar />
-      </div>
-
-      <div className="flex overflow-hidden flex-col flex-1">
-        <Header onToggleSidebar={toggleSidebar} />
-
-        <div className="overflow-y-auto flex flex-col gap-6 p-4 sm:p-6 lg:p-8 h-full">
+    <SurgeonLayout>
+        <div className="flex flex-col gap-6">
           {/* TOP BAR */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -453,8 +432,7 @@ const SurgeonIncoming = () => {
           )}
 
         </div>
-      </div>
-    </div>
+    </SurgeonLayout>
   );
 };
 
