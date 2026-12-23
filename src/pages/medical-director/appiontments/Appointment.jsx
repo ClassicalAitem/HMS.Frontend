@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Header } from "@/components/common";
-import Sidebar from "@/components/medical-director/dashboard/Sidebar";
+import { MedicalDirectorLayout } from "@/layouts/medical-director";
 import { DataTable } from "@/components/common";
 import { BookAppointmentModal } from "@/components/modals";
 import AppointmentDetailsModal from "@/components/modals/AppointmentDetailsModal";
@@ -71,7 +70,6 @@ const isAppointmentInDateRange = (appointmentDateStr, filter, customStart, custo
 };
 
 const Appointment = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [appointments, setAppointments] = useState([]);
   
   // Real date filters
@@ -284,11 +282,8 @@ const Appointment = () => {
   }, [dateFilter, customStartDate, customEndDate]);
 
   return (
-    <div className="flex h-screen bg-base-200">
-      <Sidebar isSidebarOpen={isSidebarOpen} setIsSidebarOpen={setIsSidebarOpen} />
-      <div className="flex overflow-hidden flex-col flex-1">
-        <Header setIsSidebarOpen={setIsSidebarOpen} />
-        <div className="overflow-y-auto flex-1 p-3 sm:p-4 2xl:p-6">
+    <MedicalDirectorLayout>
+        <div>
           <div className="flex flex-col gap-3 justify-between items-start mb-4 sm:flex-row sm:items-center">
             <div>
               <h1 className="text-xl font-bold sm:text-2xl 2xl:text-3xl text-base-content">Appointments</h1>
@@ -419,7 +414,6 @@ const Appointment = () => {
             </div>
           </div>
         </div>
-      </div>
 
       <BookAppointmentModal isOpen={isBookModalOpen} onClose={() => setIsBookModalOpen(false)} onSubmit={handleBookAppointment} />
       <AppointmentDetailsModal isOpen={isDetailsModalOpen} onClose={() => setIsDetailsModalOpen(false)} appointmentId={selectedAppointmentId} procedureData={appointments.find(a => a.id === selectedAppointmentId && a.isSurgeryRecord)?.raw || null} onUpdated={(updated) => {
@@ -427,7 +421,7 @@ const Appointment = () => {
           a.id === (updated?.id || updated?._id || updated?.appointmentId) ? { ...a, status: updated?.status } : a
         )))
       }} />
-    </div>
+    </MedicalDirectorLayout>
   );
 };
 
