@@ -94,9 +94,11 @@ const exportToCsv = (filename, headers, rows) => {
 const BillingRecord = () => {
   const { user } = useAppSelector((state) => state.auth);
   const userRole = String(user?.role || user?.accountType || '').toLowerCase().trim().replace(/[_ ]/g, '-');
-  const isMedicalDirector = ['medical-director', 'super-admin', 'superadmin', 'admin'].includes(userRole);
+  const isMedicalDirector = ['medical-director', 'super-admin', 'developer', 'superadmin', 'admin'].includes(userRole);
   const discountApproverLabel = ['super-admin', 'superadmin'].includes(userRole)
     ? 'Super Admin'
+    : userRole === 'developer'
+    ? 'Developer'
     : userRole === 'admin'
     ? 'Admin'
     : 'Medical Director';

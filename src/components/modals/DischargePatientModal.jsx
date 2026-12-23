@@ -28,7 +28,7 @@ const DischargePatientModal = ({
   const [financeLoading, setFinanceLoading] = useState(false)
   const [overrideReason, setOverrideReason] = useState('')
   const role = useAppSelector((state) => String(state.auth.user?.role || state.auth.user?.accountType || '').toLowerCase())
-  const canOverride = ['medical-director', 'super-admin', 'superadmin'].includes(role)
+  const canOverride = ['medical-director', 'super-admin', 'superadmin', 'developer'].includes(role)
   const financeAdmissionId = admission?._id || admission?.id
 
   useEffect(() => {

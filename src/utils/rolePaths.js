@@ -56,6 +56,7 @@ const PATIENT_BASE = {
   admin: '/dashboard/admin/patients',
   'super-admin': '/superadmin/patients/patientDetails',
   superadmin: '/superadmin/patients/patientDetails',
+  developer: '/superadmin/patients/patientDetails',
   pharmacist: '/dashboard/pharmacist/incoming',
   laboratory: '/dashboard/laboratory/patients',
   'medical-laboratory': '/dashboard/laboratory/patients',
@@ -65,7 +66,7 @@ const PATIENT_BASE = {
   'human-resource': '/dashboard/hr/patients',
 };
 
-/** null when the role has no single-patient page (surgeon, developer, IT support). */
+/** null when the role has no single-patient page (surgeon, IT support). */
 export const getPatientPath = (user, patientId) => {
   const base = PATIENT_BASE[normalizeRole(user)];
   return base && patientId ? `${base}/${patientId}` : null;

@@ -111,8 +111,8 @@ const Login = () => {
           'account-officer': '/accountant/dashboard',
           'pharmacist': '/dashboard/pharmacist',
           'hmo': '/dashboard/hmo',
-          'developer': '/developer/logs',
-          'it-support': '/developer/logs',
+          'developer': '/developer/health',
+          'it-support': '/developer/health',
           'medical-laboratory': '/dashboard/laboratory',
           'medicallaboratory': '/dashboard/laboratory',
           'medical laboratory': '/dashboard/laboratory',
@@ -259,7 +259,7 @@ const Login = () => {
         return '/dashboard/hmo';
       case 'developer':
       case 'it-support':
-        return '/developer/logs';
+        return '/developer/health';
       case 'human-resource':
       case 'hr':
         return '/dashboard/hr';

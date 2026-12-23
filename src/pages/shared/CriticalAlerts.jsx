@@ -160,7 +160,7 @@ const CriticalAlerts = () => {
             <LimitsForm
               key={settings.reviewedAt || 'new'}
               settings={settings}
-              canEdit={['medical-director', 'super-admin'].includes(role)}
+              canEdit={['medical-director', 'super-admin', 'developer'].includes(role)}
               onSaved={(saved) => setSettings(saved)}
             />
           </div>

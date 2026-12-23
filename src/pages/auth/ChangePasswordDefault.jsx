@@ -57,6 +57,8 @@ const ChangePasswordDefault = () => {
         'doctor': '/dashboard/doctor',
         'admin': '/dashboard/admin',
         'super-admin': '/dashboard/superadmin',
+        'developer': '/developer/health',
+        'it-support': '/developer/health',
         'cashier': '/dashboard/cashier',
         'accountant': '/accountant/dashboard',
         'account-officer': '/accountant/dashboard',
@@ -149,6 +151,9 @@ const ChangePasswordDefault = () => {
         return '/dashboard/admin';
       case 'super-admin':
         return '/dashboard/superadmin';
+      case 'developer':
+      case 'it-support':
+        return '/developer/health';
       case 'cashier':
         return '/dashboard/cashier';
       default:

@@ -141,7 +141,7 @@ const UserProfile = () => {
     .toLowerCase()
     .trim()
     .replace(/[_ ]/g, '-');
-  const isManager = ['super-admin', 'superadmin', 'human-resource', 'hr', 'admin'].includes(userRole);
+  const isManager = ['super-admin', 'superadmin', 'developer', 'human-resource', 'hr', 'admin'].includes(userRole);
 
   const targetRole = String(activeUser?.role || activeUser?.accountType || '')
     .toLowerCase()

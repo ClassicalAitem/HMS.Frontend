@@ -107,7 +107,7 @@ const AdmissionHistoryTab = ({ userRole }) => {
       if (dependantId) params.set('dependantId', dependantId)
       return `/dashboard/hmo/admissions/${patientId}/${admissionId}${params.size ? `?${params}` : ''}`
     }
-    if (userRole === 'superadmin') {
+    if (['superadmin', 'super-admin', 'developer'].includes(userRole)) {
       const route = dependantId && patientId
         ? `/superadmin/admitted/patient/${patientId}/dependant/${dependantId}`
         : patientId

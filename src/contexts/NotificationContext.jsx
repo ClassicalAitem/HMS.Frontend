@@ -239,7 +239,7 @@ export const NotificationProvider = ({ children }) => {
 
     // Someone whose shift ended asks HR or an admin for more time
     const handleShiftRequest = () => {
-      if (!['human-resource', 'hr', 'admin', 'super-admin'].includes(normalizedRole)) return;
+      if (!['human-resource', 'hr', 'admin', 'super-admin', 'developer'].includes(normalizedRole)) return;
       addToFeed('shift', { subjectName: 'Extra time requested', status: 'Open the rota to answer it' });
       toast('A staff member is asking for extra time after their shift. Open the rota to answer.', { id: 'shift-request', duration: 10000 });
     };

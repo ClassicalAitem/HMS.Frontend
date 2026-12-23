@@ -70,7 +70,7 @@ const IncomingDetails = () => {
   const [vitalsLoading, setVitalsLoading] = useState(true)
   const { refreshQueueCount } = useNotifications()
   const currentUser = useAppSelector((state) => state.auth.user)
-  const isSuperAdmin = currentUser?.role === 'super-admin'
+  const isSuperAdmin = ['super-admin', 'developer'].includes(currentUser?.role)
 
   const pharmacistId = currentUser?.id || currentUser?._id
   const pharmacistName = `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim()

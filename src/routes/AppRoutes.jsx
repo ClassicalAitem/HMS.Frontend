@@ -1548,17 +1548,17 @@ const AppRoutes = () => {
 
       {/* Developer & IT Support Console */}
       <Route path="/developer/logs" element={
-        <ProtectedRoute allowedRoles={['developer', 'it-support', 'super-admin']}>
+        <ProtectedRoute allowedRoles={['developer', 'it-support']}>
           <SystemLogsPage />
         </ProtectedRoute>
       } />
       <Route path="/developer/health" element={
-        <ProtectedRoute allowedRoles={['developer', 'it-support', 'super-admin']}>
+        <ProtectedRoute allowedRoles={['developer', 'it-support']}>
           <SystemHealthPage />
         </ProtectedRoute>
       } />
       <Route path="/admin/system-logs" element={
-        <ProtectedRoute allowedRoles={['developer', 'it-support', 'super-admin']}>
+        <ProtectedRoute allowedRoles={['developer', 'it-support']}>
           <SystemLogsPage />
         </ProtectedRoute>
       } />

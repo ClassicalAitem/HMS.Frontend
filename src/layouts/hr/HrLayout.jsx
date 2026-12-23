@@ -8,7 +8,7 @@ import { normalizeRole } from '@/utils/rolePaths';
 const HrLayout = ({ children }) => {
   const user = useAppSelector((state) => state.auth.user);
   // The super admin can open these pages too, with their own menu.
-  if (normalizeRole(user) === 'super-admin') return <SuperAdminLayout>{children}</SuperAdminLayout>;
+  if (['super-admin', 'developer'].includes(normalizeRole(user))) return <SuperAdminLayout>{children}</SuperAdminLayout>;
   return <BaseRoleLayout Sidebar={Sidebar}>{children}</BaseRoleLayout>;
 };
 

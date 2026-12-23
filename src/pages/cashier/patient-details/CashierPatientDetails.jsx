@@ -37,9 +37,11 @@ const CashierPatientDetails = () => {
   const { currentPatient, isLoading, error } = useAppSelector((state) => state.patients);
   const { user } = useAppSelector((state) => state.auth);
   const userRole = String(user?.role || user?.accountType || '').toLowerCase().trim().replace(/[_ ]/g, '-');
-  const isMedicalDirector = ['medical-director', 'super-admin', 'superadmin'].includes(userRole);
+  const isMedicalDirector = ['medical-director', 'super-admin', 'developer', 'superadmin'].includes(userRole);
   const discountApproverLabel = ['super-admin', 'superadmin'].includes(userRole)
     ? 'Super Admin'
+    : userRole === 'developer'
+    ? 'Developer'
     : 'Medical Director';
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [openRow, setOpenRow] = useState(null);

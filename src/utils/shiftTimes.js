@@ -15,7 +15,7 @@ export const toLagosInput = (date) => {
 
 export const fromLagosInput = (value) => new Date(`${value}:00+01:00`);
 
-export const EXEMPT_SHIFT_ROLES = ['super-admin', 'superadmin', 'admin', 'medical-director', 'human-resource', 'hr'];
+export const EXEMPT_SHIFT_ROLES = ['super-admin', 'superadmin', 'developer', 'admin', 'medical-director', 'human-resource', 'hr'];
 
 export const isShiftExempt = (role) =>
   EXEMPT_SHIFT_ROLES.includes(String(role || '').toLowerCase().trim().replace(/[_ ]/g, '-'));

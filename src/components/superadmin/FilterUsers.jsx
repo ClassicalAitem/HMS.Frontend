@@ -55,6 +55,8 @@ const FilterUsers = ({
             <option value="pharmacist">Pharmacist</option>
             <option value="sonographer">Sonographer</option>
             <option value="human-resource">Human Resources</option>
+            <option value="it-support">IT Support</option>
+            <option value="developer">Developer</option>
           </select>
         </div>
 

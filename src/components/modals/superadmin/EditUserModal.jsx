@@ -38,6 +38,8 @@ const editUserSchema = yup.object({
       'medical-laboratory',
       'lab-technician',
       'sonographer',
+      'developer',
+      'it-support',
       'surgeon',
       'hmo',
       'human-resource',

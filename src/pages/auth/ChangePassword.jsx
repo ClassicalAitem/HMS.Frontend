@@ -55,6 +55,7 @@ const ChangePassword = () => {
       case 'account-officer': return AccountantSidebar;
       case 'admin': return AdminSidebar;
       case 'super-admin':
+      case 'developer':
       case 'superadmin': return SuperadminSidebar;
       case 'medical-director': return MedicalDirectorSidebar;
       case 'hmo': return HmoSidebar;
@@ -113,6 +114,9 @@ const ChangePassword = () => {
               return '/dashboard/admin';
             case 'super-admin':
               return '/dashboard/superadmin';
+            case 'developer':
+            case 'it-support':
+              return '/developer/health';
             case 'cashier':
               return '/cashier/dashboard';
             case 'accountant':

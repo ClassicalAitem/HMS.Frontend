@@ -173,6 +173,7 @@ const CreateBillModal = ({
     userRole === 'medical_director' ||
     userRole === 'superadmin' ||
     userRole === 'super-admin' ||
+    userRole === 'developer' ||
     (location?.pathname || '').includes('/medical-director');
 
   const {

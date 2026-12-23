@@ -53,7 +53,11 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
   const userRole = String(user?.role || user?.accountType || '').trim().toLowerCase();
   const normalizedAllowed = allowedRoles.map(r => String(r).trim().toLowerCase());
 
-  if (!normalizedAllowed.includes(userRole)) {
+  // Developers can open every page a super admin can
+  const isAllowed = normalizedAllowed.includes(userRole)
+    || (userRole === 'developer' && normalizedAllowed.includes('super-admin'));
+
+  if (!isAllowed) {
     console.log('🔒 ProtectedRoute: Role not allowed, redirecting to appropriate dashboard');
     // Redirect to user's default dashboard based on role
     const roleRoutes = {
@@ -64,6 +68,8 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
       'medical-director': '/dashboard/medical-director', // Medical director uses doctor dashboard
       'admin': '/dashboard/admin',
       'super-admin': '/dashboard/superadmin',
+      'developer': '/developer/health',
+      'it-support': '/developer/health',
       'cashier': '/cashier/dashboard',
       'pharmacist': '/dashboard/pharmacist',
       'surgeon': '/dashboard/surgeon',

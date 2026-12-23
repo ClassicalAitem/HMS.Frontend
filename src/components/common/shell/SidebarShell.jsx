@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Fragment } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { MdLockOutline } from 'react-icons/md';
 import { FiLogOut } from 'react-icons/fi';
@@ -10,7 +10,7 @@ const formatBadge = (badge) => (typeof badge === 'number' && badge > 99 ? '99+' 
 
 /**
  * One sidebar for every role. Each role supplies only its menu items:
- * { icon, label, path, active, badge }
+ * { icon, label, path, active, badge, section }. `section` puts a heading above the item.
  */
 const SidebarShell = ({ items, onCloseSidebar }) => {
   const location = useLocation();
@@ -24,9 +24,12 @@ const SidebarShell = ({ items, onCloseSidebar }) => {
   return (
     <aside data-sidebar="true" className="flex h-full w-full flex-col border-r border-base-300 bg-base-100 pt-16">
       <nav aria-label="Main menu" className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-4">
-        {items.map(({ icon: Icon, label, path, active, badge }) => (
+        {items.map(({ icon: Icon, label, path, active, badge, section }) => (
+          <Fragment key={path}>
+          {section && (
+            <p className="shell-label px-3 pb-1 pt-3 text-xs font-semibold text-base-content/60 first:pt-0">{section}</p>
+          )}
           <Link
-            key={path}
             to={path}
             onClick={onCloseSidebar}
             aria-current={active ? 'page' : undefined}
@@ -41,6 +44,7 @@ const SidebarShell = ({ items, onCloseSidebar }) => {
               </span>
             )}
           </Link>
+          </Fragment>
         ))}
       </nav>
 

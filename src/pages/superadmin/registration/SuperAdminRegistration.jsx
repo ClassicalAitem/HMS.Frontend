@@ -66,6 +66,8 @@ const registrationSchema = yup.object({
         'pharmacist',
         'hmo',
         'sonographer',
+        'developer',
+        'it-support',
         'human-resource',
         'hr',
       ],
@@ -97,6 +99,8 @@ const ROLE_OPTIONS = [
   { value: 'medical-laboratory', label: 'Medical Laboratory', badge: 'Diagnostics', desc: 'Lab test execution, sample processing, results certification' },
   { value: 'sonographer', label: 'Sonographer', badge: 'Ultrasound', desc: 'Ultrasound scanning, imaging reports, diagnostic sonography' },
   { value: 'hmo', label: 'HMO Officer', badge: 'Insurance', desc: 'Health insurance claims, HMO verification and tariff audits' },
+  { value: 'it-support', label: 'IT Support', badge: 'Technical', desc: 'Server status, server logs and support tickets' },
+  { value: 'developer', label: 'Developer', badge: 'Full access', desc: 'Everything the super admin can do, plus server status and logs' },
   { value: 'human-resource', label: 'Human Resources (HR)', badge: 'Staff Operations', desc: 'Staff leave tracking, shift roster governance, personnel records' },
 ];
 

@@ -15,7 +15,7 @@ import {
   FaCheckCircle,
 } from 'react-icons/fa';
 
-const EXEMPT_ROLES = ['super-admin', 'superadmin', 'medical-director', 'medical_director'];
+const EXEMPT_ROLES = ['super-admin', 'superadmin', 'developer', 'medical-director', 'medical_director'];
 
 const ProfileCompletionModal = () => {
   const dispatch = useAppDispatch();

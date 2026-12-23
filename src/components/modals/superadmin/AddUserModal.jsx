@@ -46,6 +46,8 @@ const addUserSchema = yup.object({
       'hmo',
       'surgeon',
       'sonographer',
+      'developer',
+      'it-support',
       'human-resource',
       'hr'
     ], 'Please select a valid role'),
@@ -265,6 +267,8 @@ const AddUserModal = ({ isOpen, onClose, onUserAdded }) => {
                 <option value="surgeon">Surgeon</option>
                 <option value="sonographer">Sonographer</option>
                 <option value="human-resource">Human Resources (HR)</option>
+                <option value="it-support">IT Support</option>
+                <option value="developer">Developer (full access)</option>
               </select>
               {errors.role && (
                 <label className="label">

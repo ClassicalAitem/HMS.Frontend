@@ -91,7 +91,7 @@ const GlobalShortcutManager = () => {
         return '/dashboard/sonographer';
       case 'developer':
       case 'it-support':
-        return '/developer/system-health';
+        return '/developer/health';
       default:
         return '/';
     }
@@ -332,7 +332,7 @@ const GlobalShortcutManager = () => {
         e.preventDefault();
         if (['front-desk', 'frontdesk', 'admin'].includes(normalizedRole)) {
           navigate('/frontdesk/registration');
-        } else if (['super-admin', 'superadmin'].includes(normalizedRole)) {
+        } else if (['super-admin', 'superadmin', 'developer'].includes(normalizedRole)) {
           navigate('/superadmin/registration');
         } else if (['cashier', 'account-officer'].includes(normalizedRole)) {
           navigate('/cashier/opd-patients/new');

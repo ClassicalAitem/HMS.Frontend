@@ -34,6 +34,7 @@ export const getRolePatientsPath = (role = "") => {
     case "admin":
       return "/dashboard/admin/patients";
     case "super-admin":
+    case "developer":
     case "superadmin":
       return "/superadmin/patients";
     case "pharmacist":

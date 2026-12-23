@@ -2,33 +2,44 @@ import React from 'react';
 import { useLocation } from 'react-router-dom';
 import { FaTerminal, FaHeartbeat, FaTicketAlt } from 'react-icons/fa';
 import SidebarShell from '@/components/common/shell/SidebarShell';
+import { getSuperAdminMenu } from '@/components/superadmin/dashboard/superAdminMenu';
+import { useAppSelector } from '@/store/hooks';
+import { normalizeRole } from '@/utils/rolePaths';
 
 const DeveloperSidebar = ({ onCloseSidebar }) => {
-  const location = useLocation();
+  const { pathname } = useLocation();
+  const user = useAppSelector((state) => state.auth.user);
 
-  const menuItems = [
-    {
-      icon: FaTerminal,
-      label: 'Live Server Logs',
-      path: '/developer/logs',
-      active: location.pathname === '/developer/logs',
-      badge: 'Live',
-    },
+  const technicalItems = [
     {
       icon: FaHeartbeat,
-      label: 'System & API Health',
+      label: 'Server status',
       path: '/developer/health',
-      active: location.pathname === '/developer/health',
+      active: pathname === '/developer/health',
+      section: 'Server',
+    },
+    {
+      icon: FaTerminal,
+      label: 'Server logs',
+      path: '/developer/logs',
+      active: pathname === '/developer/logs',
     },
     {
       icon: FaTicketAlt,
-      label: 'Support Tickets',
+      label: 'Support tickets',
       path: '/tickets',
-      active: location.pathname.startsWith('/tickets'),
+      active: pathname.startsWith('/tickets'),
     },
   ];
 
-  return <SidebarShell items={menuItems} onCloseSidebar={onCloseSidebar} />;
+  // IT support looks after the server and tickets only.
+  const hospitalItems = normalizeRole(user) === 'developer' ? getSuperAdminMenu(pathname) : [];
+  const items = [
+    ...technicalItems,
+    ...hospitalItems.map((item, index) => (index === 0 ? { ...item, section: 'Hospital' } : item)),
+  ];
+
+  return <SidebarShell items={items} onCloseSidebar={onCloseSidebar} />;
 };
 
 export default DeveloperSidebar;
