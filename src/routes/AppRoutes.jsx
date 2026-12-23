@@ -121,6 +121,7 @@ const SurgeryDetails = lazy(() => import("@/pages/frontdesk/surgeries/SurgeryDet
 
 
 const PatientDetails = lazy(() => import("@/pages/frontdesk/patients/PatientDetails"));
+const PatientBilling = lazy(() => import("@/pages/shared/PatientBilling"));
 const Registration = lazy(() => import("@/pages/frontdesk/registration/Registration"));
 const OpdPatients = lazy(() => import("@/pages/frontdesk/opd-patients/OpdPatients"));
 const AddOpdPatient = lazy(() => import("@/pages/frontdesk/opd-patients/AddOpdPatient"));
@@ -338,6 +339,11 @@ const AppRoutes = () => {
       <Route path="/frontdesk/patients/:patientId" element={
         <ProtectedRoute allowedRoles={['frontdesk', 'front-desk']}>
           <PatientDetails />
+        </ProtectedRoute>
+      } />
+      <Route path="/frontdesk/patients/:patientId/billing" element={
+        <ProtectedRoute allowedRoles={['frontdesk', 'front-desk']}>
+          <PatientBilling basePath="/frontdesk/patients" listPath="/frontdesk/patients" />
         </ProtectedRoute>
       } />
       <Route path="/frontdesk/appointments" element={
@@ -1020,6 +1026,11 @@ const AppRoutes = () => {
           <AdminPatientDetails />
         </ProtectedRoute>
       } />
+      <Route path="/dashboard/admin/patients/:patientId/billing" element={
+        <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
+          <PatientBilling basePath="/dashboard/admin/patients" listPath="/dashboard/admin/patients" />
+        </ProtectedRoute>
+      } />
       <Route path="/dashboard/admin/opd" element={
         <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminOpd />
@@ -1096,6 +1107,11 @@ const AppRoutes = () => {
       <Route path="/superadmin/patients/patientDetails/:patientId" element={
         <ProtectedRoute allowedRoles={['super-admin']}>
           <SuperPatientDetails />
+        </ProtectedRoute>
+      } />
+      <Route path="/superadmin/patients/patientDetails/:patientId/billing" element={
+        <ProtectedRoute allowedRoles={['super-admin']}>
+          <PatientBilling basePath="/superadmin/patients/patientDetails" listPath="/superadmin/patients" canDiscount />
         </ProtectedRoute>
       } />
       <Route path="/superadmin/billings" element={
@@ -1602,6 +1618,11 @@ const AppRoutes = () => {
       <Route path="/dashboard/hr/patients/:patientId" element={
         <ProtectedRoute allowedRoles={['human-resource', 'hr', 'super-admin']}>
           <HrPatientDetails />
+        </ProtectedRoute>
+      } />
+      <Route path="/dashboard/hr/patients/:patientId/billing" element={
+        <ProtectedRoute allowedRoles={['human-resource', 'hr', 'super-admin']}>
+          <PatientBilling basePath="/dashboard/hr/patients" listPath="/dashboard/hr/patients" />
         </ProtectedRoute>
       } />
 

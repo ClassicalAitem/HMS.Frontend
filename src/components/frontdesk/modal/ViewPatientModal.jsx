@@ -58,7 +58,7 @@ const ViewPatientModal = ({
 
   return (
     <>
-      <button type="button" className="btn btn-outline btn-primary m-3" onClick={open}>
+      <button type="button" className="btn btn-outline btn-primary btn-sm rounded-xl" onClick={open}>
         View Patient
       </button>
 
