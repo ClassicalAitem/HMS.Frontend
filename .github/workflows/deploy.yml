@@ -7,7 +7,19 @@ on:
       - develop
 
 jobs:
+  # Nothing is built or deployed unless this scan passes
+  malware-guard:
+    name: Malware scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Scan for malware
+        run: node scripts/guard.cjs
+
   deploy:
+    needs: malware-guard
     runs-on: ubuntu-latest
 
     steps:

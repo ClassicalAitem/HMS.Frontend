@@ -10,6 +10,7 @@
  *   3. Rogue dropper files (init, api.js, temp bat files)
  *   4. Known malware patterns (BaseAPI, EtherHiding, eval droppers)
  *   5. Null-byte corruption in text configuration files
+ *   6. Python files that download and run hidden code
  * 
  * Usage:
  *   npm run guard        -> Scans the entire project
@@ -42,7 +43,12 @@ const SUSPICIOUS_PATTERNS = [
   { name: 'Stealth Injected require', regex: /createRequire.*splitLane/i },
   { name: 'EtherHiding Blockchain Loader', regex: /splitLane|peel|0x1eEf0849EDa15d87f64e51C73C8442Cf3c8bCEF3/i },
   { name: 'Rogue init script runner', regex: /node\s+init(\.js)?\s*(&&|;)/i },
-  { name: 'Rogue api script runner', regex: /node\s+api(\.js)?\s*(&&|;)/i }
+  { name: 'Rogue api script runner', regex: /node\s+api(\.js)?\s*(&&|;)/i },
+  { name: 'Hidden download address in AUTH_API_KEY', regex: /^\s*AUTH_API_KEY\s*=\s*["']?aHR0c/ },
+  { name: 'Blockchain payload loader', regex: /eth_getTransactionByHash|api\.ethplorer\.io|ethereum\.publicnode\.com|api\.trongrid\.io|aptoslabs\.com|bsc-dataseed/i },
+  { name: 'Obfuscated global loader', regex: /global\[['"]!['"]\]|_\$_[0-9a-f]{4}\b/ },
+  { name: 'Python downloaded code execution', regex: /\b(exec|eval)\s*\(\s*(base64|bytes|zlib|marshal|codecs|requests|urllib|compile|__import__)\b/ },
+  { name: 'Python backdoor import', regex: /^\s*(import\s+utils\.(session|transport)\b|from\s+utils(\.(session|transport))?\s+import\s+.*\b(session|transport|_bootstrap)\b)/ }
 ];
 
 const IGNORE_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', '.nuxt', 'coverage', '.figma', 'screenshots']);
@@ -52,7 +58,7 @@ const IGNORE_FILES = new Set(['guard.js', 'guard.cjs', 'package-lock.json', 'yar
 const SCANNABLE_TEXT_EXTS = new Set([
   '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs',
   '.json', '.html', '.css', '.env', '.gitignore',
-  '.yaml', '.yml', '.sh', '.bat', '.cmd', '.ps1'
+  '.yaml', '.yml', '.sh', '.bat', '.cmd', '.ps1', '.py'
 ]);
 
 // Media & binary extensions to ignore from line-length scanning
@@ -182,7 +188,11 @@ function scanFile(filePath) {
     }
 
     // Auto-fix logic: intelligent recovery that preserves legitimate code before padding
-    if (isFixMode && lineHasMalware) {
+    if (isFixMode && lineHasMalware && ext === '.py') {
+      // Cutting single lines out of a Python file can leave it broken, so a person must review it
+      console.log(`    ⚠️ Not auto-fixed, review or delete by hand: ${relPath}:${lineNum}`);
+      newLines.push(line);
+    } else if (isFixMode && lineHasMalware) {
       if (baseName === 'package.json') {
         const cleaned = line.replace(/node\s+(init|api)(\.js)?\s*&&\s*/g, '');
         newLines.push(cleaned);
