@@ -16,6 +16,16 @@ export const chatAPI = {
     return res.data;
   },
 
+  getDepartments: async () => {
+    const res = await apiClient.get("/chat/departments");
+    return res.data;
+  },
+
+  getOrCreateDepartmentConversation: async (targetRole) => {
+    const res = await apiClient.post("/chat/conversations/department", { targetRole });
+    return res.data;
+  },
+
   getUnreadSummary: async () => {
     const res = await apiClient.get("/chat/conversations/unread-summary");
     return res.data;

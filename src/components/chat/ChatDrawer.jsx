@@ -583,6 +583,23 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
     }
   };
 
+  const handleStartDepartmentChat = async (department) => {
+    try {
+      const res = await chatAPI.getOrCreateDepartmentConversation(department.role);
+      const conv = res?.data;
+      if (conv) {
+        setConversations((prev) => {
+          const exists = prev.some((c) => c.id === conv.id);
+          return exists ? prev : [conv, ...prev];
+        });
+        handleSelectConversation(conv);
+        setTimeout(() => messageInputRef.current?.focus(), 100);
+      }
+    } catch (err) {
+      console.error("Failed to open department chat:", err);
+    }
+  };
+
   // Filter conversations
   const filteredConversations = conversations.filter((c) => {
     if (isManagementRole && c.type === "direct") return false;
@@ -740,6 +757,7 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
         isOpen={showStaffModal}
         onClose={() => setShowStaffModal(false)}
         onSelectStaff={handleStartDirectChat}
+        onSelectDepartment={handleStartDepartmentChat}
       />
       <CreateGroupModal
         isOpen={showGroupModal}
