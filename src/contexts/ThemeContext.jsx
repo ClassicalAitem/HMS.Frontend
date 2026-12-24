@@ -1,4 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { deriveCustomTheme } from '@/utils/themeColor';
+
+// CSS custom properties we override on <html> for a user-picked color.
+const CUSTOM_VARS = ['--color-base-100', '--color-base-200', '--color-base-300', '--color-base-content'];
 
 // Available DaisyUI themes
 export const AVAILABLE_THEMES = [
@@ -84,33 +88,73 @@ export const useTheme = () => {
 
 export const ThemeProvider = ({ children }) => {
   const [currentTheme, setCurrentTheme] = useState('light');
+  const [customColor, setCustomColorState] = useState(null);
 
   // Load theme from localStorage on mount
   useEffect(() => {
     const savedTheme = localStorage.getItem('hms-theme');
-    if (savedTheme && AVAILABLE_THEMES.includes(savedTheme)) {
+    const savedColor = localStorage.getItem('hms-custom-color');
+    if (savedTheme === 'custom' && applyCustomTheme(savedColor)) {
+      setCurrentTheme('custom');
+      setCustomColorState(savedColor);
+    } else if (savedTheme && AVAILABLE_THEMES.includes(savedTheme)) {
       setCurrentTheme(savedTheme);
       applyTheme(savedTheme);
     } else {
       applyTheme('light');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Apply theme to HTML element
+  // Remove any custom-color overrides so a preset theme shows cleanly
+  const clearCustomVars = () => {
+    CUSTOM_VARS.forEach((name) => document.documentElement.style.removeProperty(name));
+  };
+
+  // Apply a built-in DaisyUI theme to the HTML element
   const applyTheme = (theme) => {
+    clearCustomVars();
     // Set theme on HTML element - this is how DaisyUI expects it
     document.documentElement.setAttribute('data-theme', theme);
   };
 
-  // Change theme function
+  // Apply a user-picked color app-wide, with text kept readable. Returns true on success.
+  const applyCustomTheme = (hex) => {
+    const derived = deriveCustomTheme(hex);
+    if (!derived) return false;
+    const root = document.documentElement;
+    // Baseline theme gives sensible primary/accent/neutral colors; we override the
+    // base surfaces + text on top. The override lives on <html>, so the HMO-patient
+    // tint (set on <body>) still wins on HMO pages.
+    root.setAttribute('data-theme', derived.baseline);
+    root.style.setProperty('--color-base-100', derived.base100);
+    root.style.setProperty('--color-base-200', derived.base200);
+    root.style.setProperty('--color-base-300', derived.base300);
+    root.style.setProperty('--color-base-content', derived.baseContent);
+    return true;
+  };
+
+  // Change to a built-in theme (clears any custom color)
   const changeTheme = (newTheme) => {
     if (AVAILABLE_THEMES.includes(newTheme)) {
       setCurrentTheme(newTheme);
+      setCustomColorState(null);
       applyTheme(newTheme);
       localStorage.setItem('hms-theme', newTheme);
+      localStorage.removeItem('hms-custom-color');
     } else {
       console.error('Theme not available:', newTheme, 'Available themes:', AVAILABLE_THEMES);
     }
+  };
+
+  // Pick a custom page color. Ignored if the color can't be parsed.
+  const setCustomColor = (hex) => {
+    if (!applyCustomTheme(hex)) return false;
+    setCurrentTheme('custom');
+    setCustomColorState(hex);
+    localStorage.setItem('hms-theme', 'custom');
+    localStorage.setItem('hms-custom-color', hex);
+    return true;
   };
 
   // Get next theme (for theme cycling)
@@ -128,6 +172,10 @@ export const ThemeProvider = ({ children }) => {
 
   // Check if current theme is dark
   const isDarkTheme = () => {
+    if (currentTheme === 'custom') {
+      const derived = deriveCustomTheme(customColor);
+      return derived ? !derived.isLight : false;
+    }
     const darkThemes = ['dark', 'synthwave', 'halloween', 'forest', 'black', 'luxury', 'dracula', 'night', 'coffee', 'dim'];
     return darkThemes.includes(currentTheme);
   };
@@ -137,6 +185,9 @@ export const ThemeProvider = ({ children }) => {
     changeTheme,
     cycleTheme,
     isDarkTheme,
+    customColor,
+    setCustomColor,
+    isCustomTheme: currentTheme === 'custom',
     availableThemes: AVAILABLE_THEMES,
     themeDisplayNames: THEME_DISPLAY_NAMES
   };

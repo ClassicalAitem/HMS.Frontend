@@ -302,11 +302,13 @@ body.hmo-patient {
   --color-base-100: #fdeabb; /* cards / surfaces: deep warm amber */
   --color-base-200: #f3cd79; /* page canvas: deep amber */
   --color-base-300: #e4b457; /* hairline borders: amber */
+  --color-base-content: #3a2a00; /* dark text, always readable on amber */
 }
 html[data-theme="dark"] body.hmo-patient {
   --color-base-100: #3a2f17;
   --color-base-200: #281f0d;
   --color-base-300: #574624;
+  --color-base-content: #f5e9c8; /* light text on dark amber */
 }
 body.hmo-patient #root,
 body.hmo-patient .hms-main {

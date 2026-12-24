@@ -6,12 +6,17 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const ThemeSwitcher = () => {
-  const { currentTheme, changeTheme, availableThemes, themeDisplayNames } = useTheme();
+  const { currentTheme, changeTheme, availableThemes, themeDisplayNames, customColor, setCustomColor, isCustomTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
+  const [picker, setPicker] = useState(customColor || '#00943c');
 
   const handleThemeChange = (theme) => {
     changeTheme(theme);
     setIsOpen(false);
+  };
+
+  const handleApplyCustom = () => {
+    setCustomColor(picker);
   };
 
   // Group themes by category for better organization
@@ -149,7 +154,42 @@ const ThemeSwitcher = () => {
               {/* Current Theme */}
               <div className="p-3 mb-4 rounded-lg bg-primary/10">
                 <p className="text-sm text-base-content/70">Current Theme:</p>
-                <p className="font-medium text-primary">{themeDisplayNames[currentTheme]}</p>
+                <p className="font-medium text-primary">
+                  {isCustomTheme ? 'Custom color' : themeDisplayNames[currentTheme]}
+                </p>
+              </div>
+
+              {/* Custom color picker */}
+              <div className="p-3 mb-6 rounded-lg border border-base-300">
+                <h4 className="mb-1 text-sm font-medium text-base-content">Custom color</h4>
+                <p className="mb-3 text-xs text-base-content/60">
+                  Pick any color for your pages. Text stays readable automatically.
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={picker}
+                    onChange={(e) => setPicker(e.target.value)}
+                    aria-label="Pick page color"
+                    className="h-9 w-11 shrink-0 cursor-pointer rounded border border-base-300 bg-base-100 p-1"
+                  />
+                  <input
+                    type="text"
+                    value={picker}
+                    onChange={(e) => setPicker(e.target.value)}
+                    aria-label="Hex color"
+                    className="flex-1 min-w-0 input input-sm input-bordered"
+                    placeholder="#00943c"
+                  />
+                  <button type="button" onClick={handleApplyCustom} className="btn btn-sm btn-primary">
+                    Apply
+                  </button>
+                </div>
+                {isCustomTheme && (
+                  <p className="flex gap-1 items-center mt-2 text-xs text-success">
+                    <FaCheck className="w-3 h-3" /> Custom color active ({customColor})
+                  </p>
+                )}
               </div>
 
               {/* Theme Categories */}
