@@ -389,7 +389,7 @@ const NurseReportModal = ({
                         ) : (
                           <>
                             <FaMagic className="w-3.5 h-3.5" />
-                            <span>AI Auto-Compile Report</span>
+                            <span>Auto-Compile Report</span>
                           </>
                         )}
                       </button>
