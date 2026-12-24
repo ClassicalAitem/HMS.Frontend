@@ -79,6 +79,8 @@ import { getExaminationByConsultationId } from '@/services/api/examinationAPI';
 import { getReviewOfSystemsByConsultationId } from '@/services/api/reviewOfSystemAPI';
 import AddExaminationModal from './modals/AddExaminationModal';
 import AddReviewOfSystemsModal from './modals/AddReviewOfSystemsModal';
+import useHmoBackground from '@/hooks/useHmoBackground';
+import { isHmoRecorded } from '@/utils/hmo';
 
 const ViewConsultation = () => {
   const { patientId, consultationId } = useParams();
@@ -94,6 +96,7 @@ const ViewConsultation = () => {
   const dependantId = location?.state?.dependantId || null;
   const dependantSnapshot = location?.state?.dependantSnapshot || null;
   const isViewingDependant = !!dependantId;
+  useHmoBackground(isHmoRecorded(patient, dependantId || consultation?.dependantId));
   const [subject, setSubject] = useState(null);
   const [subjectLoading, setSubjectLoading] = useState(true);
   const [prescriptions, setPrescriptions] = useState(() => {

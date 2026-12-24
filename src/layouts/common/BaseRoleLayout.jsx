@@ -36,7 +36,7 @@ const BaseRoleLayout = ({ children, Sidebar, sidebarProps = {} }) => {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-base-200">
         <Header onToggleSidebar={toggleSidebar} />
 
-        <main className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto p-2 py-1 sm:p-4 lg:p-6">
+        <main className="hms-main flex h-full min-h-0 flex-1 flex-col overflow-y-auto p-2 py-1 sm:p-4 lg:p-6">
           {children}
         </main>
       </div>

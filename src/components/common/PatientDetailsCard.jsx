@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { PatientCardTypeInfo, PatientStatusBadge } from '@/components/common';
 import { formatPatientAge } from '@/utils/formatDateTimeUtils';
+import useHmoBackground from '@/hooks/useHmoBackground';
 
 const PatientDetailsCard = ({
   patient,
@@ -48,6 +49,10 @@ const PatientDetailsCard = ({
   const prettyStatus = String(statusDisplay).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
   const hmoList = activeSubject?.hmos || parentPatient?.hmos || [];
+
+  // This card headlines every patient-context page; when the person on it is on
+  // an HMO plan, tint the whole page canvas (see useHmoBackground).
+  useHmoBackground(hmoList.length > 0);
 
   // Card type props extraction
   const cardType = isViewingDependant
