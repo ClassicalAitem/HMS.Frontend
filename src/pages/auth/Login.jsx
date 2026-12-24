@@ -347,7 +347,7 @@ const Login = () => {
         <AuthInput
           type="text"
           name="email"
-          autoComplete="username"
+          autoComplete="off"
           placeholder="Email address"
           icon={FaUser}
           showClearButton={true}
@@ -362,7 +362,7 @@ const Login = () => {
         <AuthInput
           type={showPassword ? "text" : "password"}
           name="password"
-          autoComplete="current-password"
+          autoComplete="new-password"
           placeholder="Password"
           icon={FaLock}
           {...register("password")}

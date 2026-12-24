@@ -2,6 +2,7 @@ import './utils/toastDedupe';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
 import App from './App.jsx';
+import { disableAutofill } from './utils/disableAutofill';
 
 // Handle dynamic import failures when a new production build replaces chunk hashes
 window.addEventListener('vite:preloadError', (event) => {
@@ -22,6 +23,8 @@ if (import.meta.hot) {
     // Suppress unhandled disconnect errors
   });
 }
+
+disableAutofill();
 
 createRoot(document.getElementById('root')).render(
   <App />

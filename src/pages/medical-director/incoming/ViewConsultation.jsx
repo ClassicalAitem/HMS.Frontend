@@ -1597,7 +1597,7 @@ const ViewConsultation = () => {
                               }
                             />
                           ) : (
-                            <p className="font-medium text-base-content">
+                            <p className="font-medium text-base-content [overflow-wrap:anywhere]">
                               {visitReason}
                             </p>
                           )}
@@ -1644,7 +1644,7 @@ const ViewConsultation = () => {
                       <div className="p-4 bg-base-200/30 rounded-xl border border-base-200 min-h-[100px] min-w-0 overflow-hidden">
                         {isEditMode ? (
                           <textarea
-                            className="textarea textarea-bordered w-full min-h-[100px] break-all"
+                            className="textarea textarea-bordered w-full max-w-full min-h-[100px] resize-y"
                             value={editForm.complaintHistory}
                             onChange={(e) =>
                               setEditForm((prev) => ({
@@ -1654,7 +1654,7 @@ const ViewConsultation = () => {
                             }
                           />
                         ) : (
-                          <p className="whitespace-pre-wrap break-all text-sm leading-relaxed text-base-content/80">
+                          <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-base-content/80">
                             {consultation?.complaintHistory ||
                               'No history of presenting complaint recorded.'}
                           </p>
@@ -1682,9 +1682,9 @@ const ViewConsultation = () => {
                           {editForm.complaints.map((item, idx) => (
                             <span
                               key={idx}
-                              className="inline-flex items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-full text-sm"
+                              className="inline-flex max-w-full items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-2xl text-sm"
                             >
-                              <span className="font-medium">{item.name}</span>
+                              <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] font-medium">{item.name}</span>
                               <span className="text-xs text-base-content/50">
                                 {item.duration}
                               </span>
@@ -1716,13 +1716,13 @@ const ViewConsultation = () => {
                           {complaints.map((item, idx) => (
                             <div
                               key={idx}
-                              className="badge badge-lg badge-outline gap-2 p-3 bg-base-100"
+                              className="inline-flex max-w-full items-center gap-2 px-3 py-1 bg-base-100 border border-base-content/40 rounded-2xl"
                             >
-                              <span className="font-semibold">
+                              <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] font-semibold">
                                 {item.symptom}
                               </span>
                               {item.durationInDays && (
-                                <span className="text-xs opacity-70 border-l pl-2">
+                                <span className="shrink-0 text-xs opacity-70 border-l pl-2">
                                   {item.durationInDays} days
                                 </span>
                               )}
@@ -2460,7 +2460,7 @@ const ViewConsultation = () => {
                                   (item, itemIndex) => (
                                     <div key={item._id || item.serviceChargeId || itemIndex} className="rounded-lg bg-base-200/20 p-3">
                                       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                                        <span className="font-medium">{item.name}</span>
+                                        <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] font-medium">{item.name}</span>
                                         <span className="text-xs text-base-content/60">
                                           {Math.max(1, Number(item.coverageDays ?? admission.initialCoverageDays) || 1)} day(s)
                                         </span>
@@ -2622,7 +2622,7 @@ const ViewConsultation = () => {
                       {editForm.medicalHistory.map((item, idx) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-full text-sm"
+                          className="inline-flex max-w-full items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-2xl text-sm"
                         >
                           {item}
                           <button
@@ -2697,7 +2697,7 @@ const ViewConsultation = () => {
                       {editForm.surgicalHistory.map((item, idx) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-full text-sm"
+                          className="inline-flex max-w-full items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-2xl text-sm"
                         >
                           {item}
                           <button
@@ -2875,7 +2875,7 @@ const ViewConsultation = () => {
                         {editForm.gynaecologicalHistory.map((item, idx) => (
                           <span
                             key={idx}
-                            className="inline-flex items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-full text-sm"
+                            className="inline-flex max-w-full items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-2xl text-sm"
                           >
                             {item}
                             <button
@@ -2951,7 +2951,7 @@ const ViewConsultation = () => {
                         {(editForm.obstetricsHistory || []).map((item, idx) => (
                           <span
                             key={idx}
-                            className="inline-flex items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-full text-sm"
+                            className="inline-flex max-w-full items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-2xl text-sm"
                           >
                             {item}
                             <button
@@ -3108,7 +3108,7 @@ const ViewConsultation = () => {
                       {editForm.socialHistory.map((item, idx) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-full text-sm"
+                          className="inline-flex max-w-full items-center gap-2 px-3 py-1 bg-base-200 border border-base-300 rounded-2xl text-sm"
                         >
                           {item}
                           <button
