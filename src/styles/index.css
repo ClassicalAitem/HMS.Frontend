@@ -299,14 +299,14 @@ table { font-variant-numeric: tabular-nums; }
    role can tell at a glance the patient is on an HMO plan.
    ========================================================================== */
 body.hmo-patient {
-  --color-base-100: #fff6e5; /* cards / surfaces: warm cream */
-  --color-base-200: #fbe6b8; /* page canvas: clear amber */
-  --color-base-300: #efd49c; /* hairline borders: amber */
+  --color-base-100: #fdeabb; /* cards / surfaces: deep warm amber */
+  --color-base-200: #f3cd79; /* page canvas: deep amber */
+  --color-base-300: #e4b457; /* hairline borders: amber */
 }
 html[data-theme="dark"] body.hmo-patient {
-  --color-base-100: #2a2316;
-  --color-base-200: #1d1710;
-  --color-base-300: #43381f;
+  --color-base-100: #3a2f17;
+  --color-base-200: #281f0d;
+  --color-base-300: #574624;
 }
 body.hmo-patient #root,
 body.hmo-patient .hms-main {
