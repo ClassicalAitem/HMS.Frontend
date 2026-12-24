@@ -256,6 +256,12 @@ export const getAdmissionsAwaitingPayment = async () => {
   return response.data?.data ?? response.data ?? []
 }
 
+// Past admit-without-payment decisions (approved or withdrawn), for the approvals history.
+export const getPaymentWaiverHistory = async () => {
+  const response = await apiClient.get('/admission/payment-waivers/history')
+  return response.data?.data ?? response.data ?? []
+}
+
 export const transferAdmissionWard = async (id, { wardId, bedNumber, reason } = {}) => {
   const response = await apiClient.patch(`/admission/${id}/transfer`, { wardId, bedNumber, reason })
   return response.data ?? {}
@@ -286,5 +292,6 @@ export default {
   approvePaymentWaiver,
   withdrawPaymentWaiver,
   getAdmissionsAwaitingPayment,
+  getPaymentWaiverHistory,
   transferAdmissionWard,
 }

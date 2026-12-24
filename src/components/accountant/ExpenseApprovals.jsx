@@ -18,11 +18,17 @@ const CATEGORY_LABELS = {
 const formatNaira = (value) =>
   `₦${Number(value || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
+const roleLabel = (role) => String(role || '').replace(/-/g, ' ')
+
 // MD / Super Admin review expenses an accountant has submitted, and approve or
 // reject each one. Only approved expenses count toward the hospital's books.
 const ExpenseApprovals = () => {
+  const [view, setView] = useState('pending') // 'pending' | 'history'
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
+  const [history, setHistory] = useState([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyLoaded, setHistoryLoaded] = useState(false)
   const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState(null)
   const [mode, setMode] = useState(null) // 'approve' | 'reject'
@@ -41,17 +47,45 @@ const ExpenseApprovals = () => {
     }
   }, [])
 
+  const loadHistory = useCallback(async () => {
+    setHistoryLoading(true)
+    try {
+      const res = await accountantAPI.getExpenses({ period: 'all' })
+      const all = Array.isArray(res?.data) ? res.data : []
+      // Only expenses that actually went through a review decision.
+      const decided = all
+        .filter((e) => e.reviewedAt && (e.status === 'approved' || e.status === 'rejected'))
+        .sort((a, b) => new Date(b.reviewedAt) - new Date(a.reviewedAt))
+      setHistory(decided)
+      setHistoryLoaded(true)
+    } catch {
+      toast.error('Could not load decision history')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     load()
   }, [load])
 
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    if (!q) return items
-    return items.filter((e) =>
-      `${e.title || ''} ${e.reference || ''} ${e.recordedByName || ''}`.toLowerCase().includes(q)
-    )
-  }, [items, search])
+  useEffect(() => {
+    if (view === 'history' && !historyLoaded) loadHistory()
+  }, [view, historyLoaded, loadHistory])
+
+  const matchesSearch = useCallback(
+    (e) => {
+      const q = search.trim().toLowerCase()
+      if (!q) return true
+      return `${e.title || ''} ${e.reference || ''} ${e.recordedByName || ''} ${e.reviewedByName || ''}`
+        .toLowerCase()
+        .includes(q)
+    },
+    [search]
+  )
+
+  const visible = useMemo(() => items.filter(matchesSearch), [items, matchesSearch])
+  const visibleHistory = useMemo(() => history.filter(matchesSearch), [history, matchesSearch])
 
   const closePanel = () => {
     setOpenId(null)
@@ -70,6 +104,7 @@ const ExpenseApprovals = () => {
       await accountantAPI.decideExpense(id, decision, note.trim())
       toast.success(decision === 'approve' ? 'Expense approved' : 'Expense rejected')
       closePanel()
+      setHistoryLoaded(false)
       load()
     } catch (error) {
       toast.error(error?.response?.data?.error || 'Could not save your decision')
@@ -80,11 +115,33 @@ const ExpenseApprovals = () => {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold text-base-content">Expense approvals</h1>
-        <p className="text-sm text-base-content/60">
-          Expenses accountants have submitted. Approve to record it in the books, or reject with a reason.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold text-base-content">Expense approvals</h1>
+          <p className="text-sm text-base-content/60">
+            {view === 'pending'
+              ? 'Expenses accountants have submitted. Approve to record it in the books, or reject with a reason.'
+              : 'Past decisions — expenses you approved or rejected, with who decided and when.'}
+          </p>
+        </div>
+        <div role="tablist" className="tabs tabs-boxed h-fit shrink-0">
+          <button
+            type="button"
+            role="tab"
+            className={`tab ${view === 'pending' ? 'tab-active' : ''}`}
+            onClick={() => setView('pending')}
+          >
+            Pending
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`tab ${view === 'history' ? 'tab-active' : ''}`}
+            onClick={() => setView('history')}
+          >
+            History
+          </button>
+        </div>
       </div>
 
       <label className="input input-bordered flex w-full items-center gap-2 sm:w-96">
@@ -98,7 +155,56 @@ const ExpenseApprovals = () => {
         />
       </label>
 
-      {loading ? (
+      {view === 'history' ? (
+        historyLoading ? (
+          <div className="flex justify-center py-16">
+            <span className="loading loading-spinner loading-md" />
+          </div>
+        ) : visibleHistory.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-base-300 bg-base-100 px-6 py-14 text-center">
+            <p className="font-semibold text-base-content">
+              {history.length === 0 ? 'No decisions yet' : 'No request matches your search'}
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-3">
+            {visibleHistory.map((expense) => {
+              const id = expense.id || expense._id
+              const approved = expense.status === 'approved'
+              return (
+                <li key={id} className="rounded-2xl border border-base-200 bg-base-100 p-4 shadow-sm sm:p-5">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-semibold text-base-content">{expense.title}</p>
+                      <span className={`badge badge-sm ${approved ? 'badge-success' : 'badge-error'}`}>
+                        {approved ? 'Approved' : 'Rejected'}
+                      </span>
+                    </div>
+                    <p className="text-lg font-bold text-base-content">{formatNaira(expense.amount)}</p>
+                    <p className="text-xs text-base-content/60">
+                      {[
+                        CATEGORY_LABELS[expense.category] || expense.category,
+                        expense.paymentMethod ? String(expense.paymentMethod).toUpperCase() : null,
+                        expense.reference,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    <p className="text-xs text-base-content/60">{`Submitted by ${expense.recordedByName || 'Accountant'}`}</p>
+                    <p className="text-xs text-base-content/60">
+                      {`${approved ? 'Approved' : 'Rejected'} by ${expense.reviewedByName || 'approver'}${expense.reviewedByRole ? ` (${roleLabel(expense.reviewedByRole)})` : ''}`}
+                      {expense.reviewedAt ? ` · ${formatNigeriaDateTimeShort(expense.reviewedAt)}` : ''}
+                    </p>
+                    {expense.reviewNote && (
+                      <p className="text-xs text-base-content/60 whitespace-pre-wrap">{`“${expense.reviewNote}”`}</p>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )
+      ) : loading ? (
         <div className="flex justify-center py-16">
           <span className="loading loading-spinner loading-md" />
         </div>
