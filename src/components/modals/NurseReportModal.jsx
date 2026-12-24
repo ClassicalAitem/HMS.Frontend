@@ -22,12 +22,12 @@ import {
   getAdmissionSummaryData,
   createNurseReport,
   getNurseReports,
+  generateNurseReport,
 } from '@/services/api/admissionApi'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 
 const SHIFT_OPTIONS = [
   'Morning Shift',
-  'Afternoon Shift',
   'Night Shift',
   'Clinical Handover',
   'Discharge Nursing Summary',
@@ -50,6 +50,7 @@ const NurseReportModal = ({
   const [activeTab, setActiveTab] = useState(readOnly ? 'history' : 'write')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [generating, setGenerating] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [summaryData, setSummaryData] = useState(null)
   const [pastReports, setPastReports] = useState([])
@@ -101,142 +102,37 @@ const NurseReportModal = ({
     if (isOpen) setActiveTab(readOnly ? 'history' : 'write')
   }, [isOpen, admissionId, readOnly, loadData])
 
-  // Compile auto-summary from gathered patient clinical activities
-  const handleGenerateSummary = () => {
-    if (!summaryData) {
-      toast.error('Summary data is still loading')
-      return
-    }
-
-    const patient = summaryData.patient || {}
-    const dep = summaryData.dependant || null
-    const adm = summaryData.admission || {}
-    const vitals = summaryData.vitals || []
-    const rounds = summaryData.wardRounds || []
-    const meds = summaryData.medicationAdministrations || []
-    const fluids = summaryData.ivFluidEntries || []
-    const transfusions = summaryData.bloodTransfusions || []
-
-    const pName = dep
-      ? `${dep.firstName || ''} ${dep.lastName || ''}`.trim() || patientName
-      : `${patient.firstName || ''} ${patient.lastName || ''}`.trim() || patientName
-    const parentName = `${patient.firstName || ''} ${patient.lastName || ''}`.trim()
-    // Most dependants share the family's ID, so the report also says whose dependant they are.
-    const hospId = dep
-      ? dep.hospitalId || (patient.hospitalId ? `${patient.hospitalId} (family ID)` : 'N/A')
-      : patient.hospitalId || 'N/A'
-    const dependantLine = dep
-      ? `\nDependant of: ${parentName || 'Main patient'}`
-      : ''
-    const ward = wardName || adm.wardName || 'Not Assigned'
-    const bed = adm.bedNumber || bedNumber || 'Not Assigned'
-    const admDate = adm.admittedAt ? formatNigeriaDateTimeShort(adm.admittedAt) : 'N/A'
-    const nowStr = formatNigeriaDateTimeShort(new Date())
-
-    // Latest Vitals
-    let vitalsSection = 'No vitals recorded yet.'
-    if (vitals.length > 0) {
-      const sorted = [...vitals].sort(
-        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
-      )
-      const latest = sorted[0]
-      const parts = []
-      if (latest.bp) parts.push(`BP: ${latest.bp} mmHg`)
-      if (latest.temperature) parts.push(`Temp: ${latest.temperature}°C`)
-      if (latest.pulse || latest.heartRate) parts.push(`Pulse: ${latest.pulse || latest.heartRate} bpm`)
-      if (latest.respiratoryRate) parts.push(`RR: ${latest.respiratoryRate} cpm`)
-      if (latest.spo2 || latest.oxygenSaturation) {
-        parts.push(`SpO2: ${latest.spo2 || latest.oxygenSaturation}%`)
-      }
-      if (latest.bloodSugar || latest.randomBloodSugar) {
-        parts.push(`RBS: ${latest.bloodSugar || latest.randomBloodSugar} mg/dL`)
-      }
-      const vTime = latest.createdAt ? formatNigeriaDateTimeShort(latest.createdAt) : ''
-      vitalsSection = `• ${parts.join(' | ')} (Recorded: ${vTime})`
-    }
-
-    // Administered Medications
-    let medsSection = 'No medications administered yet.'
-    if (meds.length > 0) {
-      const medLines = meds.slice(0, 10).map((m) => {
-        const time = m.administeredAt ? formatNigeriaDateTimeShort(m.administeredAt) : ''
-        return `• ${m.drugName || 'Medication'} (${m.dosage || 'Dose'}) - given by ${m.nurseName || 'Nurse'} [${time}]`
+  // Ask the backend AI to turn this admission's data into a professional report.
+  const handleGenerateAI = async () => {
+    if (generating) return
+    setGenerating(true)
+    try {
+      const res = await generateNurseReport(admissionId, {
+        shift,
+        // Any notes the nurse already typed are woven in by the AI.
+        nurseNotes: reportText.trim() || undefined,
       })
-      medsSection = medLines.join('\n')
-      if (meds.length > 10) medsSection += `\n...and ${meds.length - 10} more administration records.`
+      const generated = (res?.data?.report ?? res?.report ?? '').trim()
+      if (!generated) {
+        toast.error('The AI did not return a report. Please try again.')
+        return
+      }
+      setReportText(generated)
+      if (!title) {
+        setTitle(`${shift} - ${patientName} (${new Date().toLocaleDateString('en-GB')})`)
+      }
+      toast.success('AI report generated — please review and edit before saving.')
+    } catch (err) {
+      const status = err?.response?.status
+      const msg = err?.response?.data?.error || err?.response?.data?.message
+      if (status === 503) {
+        toast.error(msg || 'AI report generation is not set up on the server yet.')
+      } else {
+        toast.error(msg || 'Failed to generate the AI report. Please try again.')
+      }
+    } finally {
+      setGenerating(false)
     }
-
-    // IV Fluids & Transfusions
-    let fluidSection = 'None recorded.'
-    const fluidParts = []
-    if (fluids.length > 0) {
-      fluidParts.push(`• Intake/Output entries: ${fluids.length} records logged`)
-    }
-    if (transfusions.length > 0) {
-      const tLines = transfusions.map(
-        (t) => `• Blood Transfusion: ${t.units || 1} unit(s) ${t.bloodGroup || ''} (${t.status || 'ordered'})`
-      )
-      fluidParts.push(...tLines)
-    }
-    if (fluidParts.length > 0) fluidSection = fluidParts.join('\n')
-
-    // Doctor Ward Rounds & Orders
-    let roundsSection = 'No doctor ward round recorded yet.'
-    if (rounds.length > 0) {
-      const rSorted = [...rounds].sort(
-        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
-      )
-      const rLines = rSorted.slice(0, 3).map((r) => {
-        const rTime = r.createdAt ? formatNigeriaDateTimeShort(r.createdAt) : ''
-        const drName = r.doctor
-          ? `Dr. ${r.doctor.firstName || ''} ${r.doctor.lastName || ''}`.trim()
-          : 'Doctor'
-        let text = `• [${rTime}] ${drName}: ${r.note || 'No notes'}`
-        if (r.isDischargeRound || r.dischargeNote) {
-          text += `\n  - Discharge Clearance: ${r.dischargeNote || 'Patient cleared for discharge'}`
-        }
-        return text
-      })
-      roundsSection = rLines.join('\n')
-    }
-
-    // Doctor Discharge Clearance Banner
-    let doctorDischargeSection = ''
-    if (adm.dischargeReady || adm.dischargeOrderNote) {
-      doctorDischargeSection = `\n--- DOCTOR DISCHARGE ORDER ---\nDoctor Clearance: ${adm.dischargeOrderNote || 'Patient cleared for discharge by doctor'}\nAuthorized At: ${adm.dischargeOrderedAt ? formatNigeriaDateTimeShort(adm.dischargeOrderedAt) : 'Recent round'}\n`
-    }
-
-    const compiledText = `========================================
-INPATIENT NURSING REPORT & HANDOVER
-========================================
-Patient Name: ${pName}
-Hospital ID: ${hospId}${dependantLine}
-Ward: ${ward} | Bed: ${bed}
-Admitted: ${admDate}
-Report Shift: ${shift}
-Report Date & Time: ${nowStr}
-${doctorDischargeSection}
---- LATEST VITALS ---
-${vitalsSection}
-
---- MEDICATIONS ADMINISTERED ---
-${medsSection}
-
---- IV FLUIDS & TRANSFUSIONS ---
-${fluidSection}
-
---- DOCTOR WARD ROUND ASSESSMENTS ---
-${roundsSection}
-
---- NURSING OBSERVATIONS & CLINICAL CARE ---
-[Type patient clinical progress, wound condition, feeding/hydration, cannula care, complaints, or shift handover notes here...]
-`
-
-    setReportText((prev) => (prev ? `${prev}\n\n${compiledText}` : compiledText))
-    if (!title) {
-      setTitle(`${shift} - ${pName} (${new Date().toLocaleDateString('en-GB')})`)
-    }
-    toast.success('Patient care summary compiled into report!')
   }
 
   const handleSaveReport = async () => {
@@ -480,12 +376,22 @@ ${roundsSection}
                     <div className="self-end md:self-auto shrink-0">
                       <button
                         type="button"
-                        onClick={handleGenerateSummary}
-                        className="btn btn-sm btn-outline btn-primary rounded-xl font-semibold gap-2 shadow-xs"
-                        title="Auto-compile vitals, medications, fluids, and doctor rounds into the report"
+                        onClick={handleGenerateAI}
+                        disabled={generating}
+                        className="btn btn-sm btn-primary rounded-xl font-semibold gap-2 shadow-sm text-white"
+                        title="Use AI to write a professional nursing report for this shift from everything recorded for the patient during the shift"
                       >
-                        <FaMagic className="w-3.5 h-3.5 text-primary" />
-                        <span>Auto-Compile Care Summary</span>
+                        {generating ? (
+                          <>
+                            <span className="loading loading-spinner loading-xs" />
+                            <span>Generating report...</span>
+                          </>
+                        ) : (
+                          <>
+                            <FaMagic className="w-3.5 h-3.5" />
+                            <span>AI Auto-Compile Report</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   </div>
@@ -674,10 +580,11 @@ ${roundsSection}
                       Editor" on any section to add it directly to your draft.
                     </span>
                     <button
-                      onClick={handleGenerateSummary}
+                      onClick={handleGenerateAI}
+                      disabled={generating}
                       className="btn btn-xs btn-primary gap-1 font-bold shrink-0"
                     >
-                      <FaMagic className="w-3 h-3" /> Compile All
+                      <FaMagic className="w-3 h-3" /> {generating ? 'Generating...' : 'Generate with AI'}
                     </button>
                   </div>
 

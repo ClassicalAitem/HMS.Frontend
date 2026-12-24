@@ -209,6 +209,16 @@ export const getNurseReports = async (admissionId) => {
   }
 }
 
+export const generateNurseReport = async (admissionId, payload) => {
+  try {
+    const response = await apiClient.post(`/admission/${admissionId}/reports/generate`, payload)
+    return response.data ?? {}
+  } catch (err) {
+    console.error('admissionAPI: generateNurseReport error', err)
+    throw err
+  }
+}
+
 export const getAdmissionSummaryData = async (admissionId) => {
   try {
     const response = await apiClient.get(`/admission/${admissionId}/summary`)
@@ -270,6 +280,7 @@ export default {
   deleteAdmission,
   createNurseReport,
   getNurseReports,
+  generateNurseReport,
   getAdmissionSummaryData,
   scheduleMedicationDoses,
   approvePaymentWaiver,
