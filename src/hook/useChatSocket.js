@@ -5,25 +5,42 @@ import chatAPI from "@/services/api/chatAPI";
 import { showChatToast } from "@/components/chat/chatToast";
 import { isChatOnScreen } from "@/utils/openChat";
 
-// Play a subtle web audio beep for incoming messages
+// Play a clear, audible two-note "ti-tick" alert for incoming messages
 const playNotificationSound = () => {
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    const now = ctx.currentTime;
 
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.1); // A5
+    // Master gain keeps the overall level loud but safely below clipping
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(0.55, now);
+    master.connect(ctx.destination);
 
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.28);
+    // Two quick rising notes so the alert cuts through and is easy to notice
+    const notes = [
+      { freq: 880, start: 0, dur: 0.12 }, // A5
+      { freq: 1174.66, start: 0.11, dur: 0.2 }, // D6
+    ];
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+    notes.forEach(({ freq, start, dur }) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle"; // richer/brighter than a plain sine
+      osc.frequency.setValueAtTime(freq, now + start);
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.exponentialRampToValueAtTime(0.6, now + start + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + dur);
+      osc.connect(gain);
+      gain.connect(master);
+      osc.start(now + start);
+      osc.stop(now + start + dur + 0.02);
+    });
 
-    osc.start();
-    osc.stop(ctx.currentTime + 0.3);
+    // Release the AudioContext so repeated messages never hit the browser's
+    // concurrent-context limit and go silent.
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 600);
   } catch {
     // AudioContext blocked or not supported
   }
