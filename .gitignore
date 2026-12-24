@@ -22,6 +22,7 @@ dist-ssr
 *.sln
 *.sw?
 .vercel
+.env
 !.env.example
 .env*.local
 init
