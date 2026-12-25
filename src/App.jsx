@@ -13,6 +13,8 @@ import CriticalAlertManager from './components/critical/CriticalAlertManager';
 import EmergencyCallManager from './components/emergency/EmergencyCallManager';
 import DrugWarningDialog from './components/common/DrugWarningDialog';
 import ShiftGuard from './components/common/ShiftGuard';
+import FestiveLights from './components/festive/FestiveLights';
+import NewYearGreeting from './components/festive/NewYearGreeting';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { NurseMedicationAlertManager } from './components/nurse';
 import { ProfileCompletionModal } from './components/modals';
@@ -39,6 +41,8 @@ function App() {
                 <EmergencyCallManager />
                 <DrugWarningDialog />
                 <ProfileCompletionModal />
+                <FestiveLights />
+                <NewYearGreeting />
                 <ErrorBoundary>
                   <AppRoutes />
                 </ErrorBoundary>

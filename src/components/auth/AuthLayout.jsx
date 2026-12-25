@@ -1,6 +1,8 @@
 import React from 'react';
 import CarouselComponent from './CarouselComponent';
 import AuthLogo from './AuthLogo';
+import { LoginGreeting, LoginSnow } from '@/components/festive/LoginFestive';
+import { lagosToday } from '@/utils/serverClock';
 
 const AuthLayout = ({
   children,
@@ -15,6 +17,7 @@ const AuthLayout = ({
       {showCarousel && (
         <div className="hidden relative bg-gray-100 lg:flex lg:w-1/2">
           <CarouselComponent autoRotateInterval={carouselAutoRotate} />
+          <LoginSnow />
         </div>
       )}
 
@@ -28,6 +31,7 @@ const AuthLayout = ({
           {/* Logo and Header */}
           <div className="mb-12 text-center">
             <AuthLogo className="mb-8" />
+            <LoginGreeting />
 
             {title && (
               <h1 className="mb-2 text-2xl font-semibold tracking-wide 2xl:text-3xl text-primary">
@@ -46,7 +50,7 @@ const AuthLayout = ({
             <p
               className="text-xs text-base-content/80 2xl:text-base"
             >
-              © Kolak Hospital Management System 2026
+              © Kolak Hospital Management System {lagosToday().getFullYear()}
             </p>
           </div>
         </div>

@@ -1,0 +1,32 @@
+.festive-bulb {
+  animation: festive-glow 2.8s ease-in-out infinite;
+}
+
+.festive-flake {
+  position: absolute;
+  top: -1.5rem;
+  color: #fff;
+  opacity: 0.85;
+  animation: festive-fall linear infinite;
+}
+
+@keyframes festive-glow {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes festive-fall {
+  to {
+    transform: translate3d(1.5rem, 105vh, 0) rotate(180deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-bulb {
+    animation: none;
+  }
+  .festive-flake {
+    display: none;
+  }
+}
