@@ -1,22 +1,55 @@
-import React, { Fragment } from 'react';
+import React, { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { MdLockOutline } from 'react-icons/md';
-import { FiLogOut } from 'react-icons/fi';
+import { FiChevronDown, FiLogOut } from 'react-icons/fi';
 import { useAppSelector } from '@/store/hooks';
 import { getDisplayName, getInitials, getRoleLabel } from '@/utils/rolePaths';
 import { openLogoutPrompt, usePublishNav, useShell } from './shellStore';
 
 const formatBadge = (badge) => (typeof badge === 'number' && badge > 99 ? '99+' : badge);
 
+const foldKey = (label) => `sidebar-open:${label}`;
+const wasLeftOpen = (label) => {
+  try {
+    return localStorage.getItem(foldKey(label)) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** The items marked `fold`, under one button. Closed until opened, or until the current page is inside it. */
+const useFold = (items) => {
+  const folded = items.filter((item) => item.fold);
+  const label = folded[0]?.fold.label;
+  const activePath = folded.find((item) => item.active)?.path;
+  const [open, setOpen] = useState(() => Boolean(activePath) || wasLeftOpen(label));
+
+  useEffect(() => {
+    if (activePath) setOpen(true);
+  }, [activePath]);
+
+  const toggle = () => {
+    try {
+      localStorage.setItem(foldKey(label), open ? '0' : '1');
+    } catch {
+      // It still opens and closes, it just is not remembered.
+    }
+    setOpen(!open);
+  };
+  return { first: folded[0]?.path, open, toggle };
+};
+
 /**
  * One sidebar for every role. Each role supplies only its menu items:
  * { icon, label, path, active, badge, section }. `section` puts a heading above the item.
+ * Items with the same `fold: { icon, label }` go under one button that opens and closes them.
  */
 const SidebarShell = ({ items, onCloseSidebar }) => {
   const location = useLocation();
   const collapsed = useShell('collapsed');
   const { user } = useAppSelector((state) => state.auth);
   usePublishNav(items);
+  const fold = useFold(items);
 
   const photo = user?.profilePicture || user?.profileImage;
   const name = getDisplayName(user);
@@ -24,11 +57,25 @@ const SidebarShell = ({ items, onCloseSidebar }) => {
   return (
     <aside data-sidebar="true" className="flex h-full w-full flex-col border-r border-base-300 bg-base-100 pt-16">
       <nav aria-label="Main menu" className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-4">
-        {items.map(({ icon: Icon, label, path, active, badge, section }) => (
+        {items.map(({ icon: Icon, label, path, active, badge, section, fold: group }) => (
           <Fragment key={path}>
           {section && (
             <p className="shell-label px-3 pb-1 pt-3 text-xs font-semibold text-base-content/60 first:pt-0">{section}</p>
           )}
+          {group && path === fold.first && (
+            <button
+              type="button"
+              onClick={fold.toggle}
+              aria-expanded={fold.open}
+              title={collapsed ? group.label : undefined}
+              className="shell-link w-full"
+            >
+              <group.icon className="h-[1.15rem] w-[1.15rem] shrink-0" />
+              <span className="shell-label flex-1 truncate text-left">{group.label}</span>
+              <FiChevronDown className={`shell-label h-4 w-4 shrink-0 transition-transform ${fold.open ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+          {(!group || fold.open) && (
           <Link
             to={path}
             onClick={onCloseSidebar}
@@ -44,6 +91,7 @@ const SidebarShell = ({ items, onCloseSidebar }) => {
               </span>
             )}
           </Link>
+          )}
           </Fragment>
         ))}
       </nav>

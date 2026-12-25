@@ -1,10 +1,12 @@
 import React from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaTerminal, FaHeartbeat, FaShieldAlt, FaTicketAlt } from 'react-icons/fa';
+import { FaTerminal, FaHeartbeat, FaHospital, FaShieldAlt, FaTicketAlt } from 'react-icons/fa';
 import SidebarShell from '@/components/common/shell/SidebarShell';
 import { getSuperAdminMenu } from '@/components/superadmin/dashboard/superAdminMenu';
 import { useAppSelector } from '@/store/hooks';
 import { normalizeRole } from '@/utils/rolePaths';
+
+const HOSPITAL = { icon: FaHospital, label: 'Hospital' };
 
 const DeveloperSidebar = ({ onCloseSidebar }) => {
   const { pathname } = useLocation();
@@ -45,7 +47,7 @@ const DeveloperSidebar = ({ onCloseSidebar }) => {
   const hospitalItems = isDeveloper ? getSuperAdminMenu(pathname) : [];
   const items = [
     ...technicalItems,
-    ...hospitalItems.map((item, index) => (index === 0 ? { ...item, section: 'Hospital' } : item)),
+    ...hospitalItems.map((item) => ({ ...item, fold: HOSPITAL })),
   ];
 
   return <SidebarShell items={items} onCloseSidebar={onCloseSidebar} />;
