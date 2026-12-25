@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { loginPath } from '@/utils/loginPath';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { logoutUser } from '../../store/slices/authSlice';
@@ -35,7 +36,7 @@ const TokenExpirationHandler = () => {
       
       // Navigate to login page
       setTimeout(() => {
-        navigate('/login', { replace: true });
+        navigate(loginPath(), { replace: true });
       }, 2000);
     };
 

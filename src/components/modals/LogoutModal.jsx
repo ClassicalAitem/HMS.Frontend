@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { loginPath } from '@/utils/loginPath';
 import { createPortal } from 'react-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { useNavigate } from 'react-router-dom';
@@ -111,7 +112,7 @@ const LogoutModal = ({ isOpen, onClose }) => {
       setIsLoggingOut(false);
       
       // Navigate immediately after success toast
-      navigate('/login', { replace: true });
+      navigate(loginPath(), { replace: true });
       
     } catch (error) {
       console.error('LogoutModal: Logout API call failed:', error);
@@ -128,7 +129,7 @@ const LogoutModal = ({ isOpen, onClose }) => {
       onClose();
       setIsLoggingOut(false);
       
-      navigate('/login', { replace: true });
+      navigate(loginPath(), { replace: true });
     }
   };
 

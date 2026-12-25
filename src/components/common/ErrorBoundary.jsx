@@ -1,4 +1,5 @@
 import React from 'react';
+import { loginPath } from '@/utils/loginPath';
 import { FaRedoAlt, FaExclamationTriangle } from 'react-icons/fa';
 
 class ErrorBoundary extends React.Component {
@@ -61,7 +62,7 @@ class ErrorBoundary extends React.Component {
   handleGoLogin = () => {
     sessionStorage.removeItem("chunk_reload_time");
     sessionStorage.removeItem("chunk_reload_attempted");
-    window.location.href = "/login";
+    window.location.href = loginPath();
   };
 
   render() {

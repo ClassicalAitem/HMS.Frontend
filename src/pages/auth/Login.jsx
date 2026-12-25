@@ -13,6 +13,7 @@ import { loginUser, clearError, logoutUser } from "../../store/slices/authSlice"
 import shiftAccessAPI from "../../services/api/shiftAccessAPI";
 import { lagosDayAndTime } from "@/utils/shiftTimes";
 import { isTokenExpired } from "@/utils/serverClock";
+import { rememberLoginPath, STAFF_LOGIN } from "@/utils/loginPath";
 import toast from "react-hot-toast";
 import AuthTest from "../../components/common/AuthTest";
 import RouteProtectionTest from "../../components/common/RouteProtectionTest";
@@ -139,6 +140,7 @@ const Login = () => {
     if (loginUser.fulfilled.match(result)) {
       console.log('✅ Login: Login successful, showing success modal');
       // Login successful
+      rememberLoginPath(STAFF_LOGIN);
       toast.success(`Welcome back, ${result.payload.user.firstName}!`);
       setShowSuccessModal(true);
       

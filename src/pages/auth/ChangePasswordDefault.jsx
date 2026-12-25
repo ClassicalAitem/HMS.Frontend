@@ -9,6 +9,7 @@ import { loginUser } from '@/store/slices/authSlice';
 import { config } from '@/config/env';
 import toast from 'react-hot-toast';
 import { FaEye, FaEyeSlash, FaLock, FaArrowLeft } from 'react-icons/fa';
+import { loginPath } from '@/utils/loginPath';
 
 const ChangePasswordDefault = () => {
   const navigate = useNavigate();
@@ -42,7 +43,7 @@ const ChangePasswordDefault = () => {
       console.log('🔑 ChangePasswordDefault: User ID from localStorage:', storedUserId);
     } else {
       console.log('❌ ChangePasswordDefault: No user ID found, redirecting to login');
-      navigate('/login');
+      navigate(loginPath());
     }
   }, [navigate]);
 
@@ -121,7 +122,7 @@ const ChangePasswordDefault = () => {
           // We need to get the user's email/phone for login
           // For now, we'll redirect to login page with a success message
           toast.success('Please log in with your new password');
-          navigate('/login');
+          navigate(loginPath());
         }, 2000);
         
       } else {
@@ -311,7 +312,7 @@ const ChangePasswordDefault = () => {
             <div className="text-center mt-6">
               <button
                 type="button"
-                onClick={() => navigate('/login')}
+                onClick={() => navigate(loginPath())}
                 className="text-primary hover:text-primary-focus transition-colors flex items-center justify-center mx-auto"
               >
                 <FaArrowLeft className="mr-2" /> Back to Login
@@ -338,7 +339,7 @@ const ChangePasswordDefault = () => {
               <div className="mt-6">
                 <button
                   type="button"
-                  onClick={() => navigate('/login')}
+                  onClick={() => navigate(loginPath())}
                   className="inline-flex justify-center px-6 py-2 text-sm font-medium text-primary-content bg-primary rounded-md hover:bg-primary-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-primary shadow-md"
                 >
                   Go to Login

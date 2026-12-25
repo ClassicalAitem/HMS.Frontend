@@ -67,7 +67,7 @@ const ProfileCompletionModal = () => {
     .replace(/[_ ]/g, '-');
 
   const isExempt = EXEMPT_ROLES.includes(normalizedRole);
-  const isAuthPath = ['/login', '/forgot-password', '/change-password-default'].includes(location.pathname);
+  const isAuthPath = ['/login', '/develop/login', '/forgot-password', '/change-password-default'].includes(location.pathname);
   const isCompleted = Boolean(user?.isProfileCompleted);
 
   // If user is not authenticated, or on auth page, or exempt, or profile already completed: do not show

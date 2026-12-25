@@ -17,6 +17,60 @@ const initialState = {
   needsPasswordChange: false,
 };
 
+/** What the server answers after a sign-in, in the shape the app keeps. */
+export const toSession = ({ token, ...userData }) => {
+  syncFromNewToken(token);
+  
+  return {
+    token,
+    user: {
+      id: userData.id,
+      firstName: userData.firstName,
+      lastName: userData.lastName,
+      email: userData.email,
+      phoneNumber: userData.phoneNumber,
+      address: userData.address || '',
+      isProfileCompleted: Boolean(userData.isProfileCompleted),
+      dob: userData.dob || null,
+      nextOfKin: userData.nextOfKin || null,
+      role: userData.accountType,
+      accountType: userData.accountType,
+      isDefaultPassword: userData.isDefaultPassword,
+      isActive: userData.isActive,
+      isDisabled: userData.isDisabled,
+      lastLogin: userData.lastLogin,
+      loginCount: userData.loginCount,
+      createdAt: userData.createdAt,
+      updatedAt: userData.updatedAt,
+    },
+    needsPasswordChange: userData.isDefaultPassword,
+  };
+};
+
+const keepSession = (state, session) => {
+  state.user = session.user;
+  state.token = session.token;
+  state.refreshToken = session.refreshToken;
+  state.isAuthenticated = true;
+  state.isDefaultPassword = session.user.isDefaultPassword;
+  state.needsPasswordChange = session.needsPasswordChange;
+  state.error = null;
+  state.loginAttempts = 0;
+  state.lastLoginAttempt = null;
+  
+  // Store tokens in localStorage for API client access
+  if (session.token) {
+    const cleanToken = session.token.replace(/^["']|["']$/g, '').trim();
+    const jwtParts = cleanToken.split('.');
+    if (jwtParts.length === 3) {
+      localStorage.setItem('token', cleanToken);
+    }
+  }
+  if (session.refreshToken) {
+    localStorage.setItem('refreshToken', session.refreshToken);
+  }
+};
+
 // Async thunks
 export const loginUser = createAsyncThunk(
   'auth/loginUser',
@@ -26,35 +80,7 @@ export const loginUser = createAsyncThunk(
       
       // Handle the API response structure
       if (response.data.success) {
-        const { token, ...userData } = response.data.data;
-        syncFromNewToken(token);
-        
-        const processedData = {
-          token,
-          user: {
-            id: userData.id,
-            firstName: userData.firstName,
-            lastName: userData.lastName,
-            email: userData.email,
-            phoneNumber: userData.phoneNumber,
-            address: userData.address || '',
-            isProfileCompleted: Boolean(userData.isProfileCompleted),
-            dob: userData.dob || null,
-            nextOfKin: userData.nextOfKin || null,
-            role: userData.accountType,
-            accountType: userData.accountType,
-            isDefaultPassword: userData.isDefaultPassword,
-            isActive: userData.isActive,
-            isDisabled: userData.isDisabled,
-            lastLogin: userData.lastLogin,
-            loginCount: userData.loginCount,
-            createdAt: userData.createdAt,
-            updatedAt: userData.updatedAt,
-          },
-          needsPasswordChange: userData.isDefaultPassword,
-        };
-        
-        return processedData;
+        return toSession(response.data.data);
       } else {
         throw new Error(response.data.message || 'Login failed');
       }
@@ -224,6 +250,9 @@ const authSlice = createSlice({
       state.loginAttempts = 0;
       state.lastLoginAttempt = null;
     },
+    signedIn: (state, action) => {
+      keepSession(state, action.payload);
+    },
     passwordChanged: (state) => {
       state.isDefaultPassword = false;
       state.needsPasswordChange = false;
@@ -252,27 +281,7 @@ const authSlice = createSlice({
       })
       .addCase(loginUser.fulfilled, (state, action) => {
         state.isLoading = false;
-        state.user = action.payload.user;
-        state.token = action.payload.token;
-        state.refreshToken = action.payload.refreshToken;
-        state.isAuthenticated = true;
-        state.isDefaultPassword = action.payload.user.isDefaultPassword;
-        state.needsPasswordChange = action.payload.needsPasswordChange;
-        state.error = null;
-        state.loginAttempts = 0;
-        state.lastLoginAttempt = null;
-        
-        // Store tokens in localStorage for API client access
-        if (action.payload.token) {
-          const cleanToken = action.payload.token.replace(/^["']|["']$/g, '').trim();
-          const jwtParts = cleanToken.split('.');
-          if (jwtParts.length === 3) {
-            localStorage.setItem('token', cleanToken);
-          }
-        }
-        if (action.payload.refreshToken) {
-          localStorage.setItem('refreshToken', action.payload.refreshToken);
-        }
+        keepSession(state, action.payload);
       })
       .addCase(loginUser.rejected, (state, action) => {
         state.isLoading = false;
@@ -368,6 +377,7 @@ export const {
   incrementLoginAttempts,
   resetLoginAttempts,
   passwordChanged,
+  signedIn,
   updateUserProfile,
 } = authSlice.actions;
 

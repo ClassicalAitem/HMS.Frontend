@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import { loginPath } from '@/utils/loginPath';
 import { useSelector } from 'react-redux';
 import { useLocation } from 'react-router-dom';
 import { connectSocket, disconnectSocket, getSocket } from '@/services/socket';
@@ -262,7 +263,7 @@ export const NotificationProvider = ({ children }) => {
       });
       disconnectSocket();
       setTimeout(() => {
-        window.location.replace('/login');
+        window.location.replace(loginPath());
       }, 300);
     };
     socket.on('force_logout', handleForceLogout);

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { isLoginPath, loginPath } from '@/utils/loginPath';
 import { askAboutDrugWarnings } from '@/utils/drugWarnings';
 import toast from 'react-hot-toast';
 import { config } from '../../config/env';
@@ -117,9 +118,9 @@ const handleExpiredSession = () => {
   if (!isRedirectingToLogin) {
     isRedirectingToLogin = true;
     toast.error('Your session has expired. Please log in again.', { id: 'session-expired' });
-    if (window.location.pathname !== '/login') {
+    if (!isLoginPath(window.location.pathname)) {
       setTimeout(() => {
-        window.location.replace('/login');
+        window.location.replace(loginPath());
       }, 300);
     } else {
       isRedirectingToLogin = false;

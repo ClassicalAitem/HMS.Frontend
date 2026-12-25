@@ -15,6 +15,8 @@ const TicketListPage = lazy(() => import("@/pages/tickets/TicketListPage"));
 const TicketDetailPage = lazy(() => import("@/pages/tickets/TicketDetailPage"));
 
 const SystemLogsPage = lazy(() => import("@/pages/developer/SystemLogsPage"));
+const TwoFactorPage = lazy(() => import("@/pages/developer/TwoFactorPage"));
+const DevelopLogin = lazy(() => import("@/pages/auth/DevelopLogin"));
 const SystemHealthPage = lazy(() => import("@/pages/developer/SystemHealthPage"));
 
 const NurseDashboard = lazy(() => import("@/pages/nurse/dashboard/NurseDashboard"));
@@ -281,6 +283,7 @@ const AppRoutes = () => {
 
       ================================================================================================================*/}
       <Route path="/login" element={<Login />} />
+      <Route path="/develop/login" element={<DevelopLogin />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
 
       <Route path="/change-password-default" element={<ChangePasswordDefault />} />
@@ -1579,6 +1582,11 @@ const AppRoutes = () => {
       <Route path="/developer/health" element={
         <ProtectedRoute allowedRoles={['developer', 'it-support']}>
           <SystemHealthPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/developer/two-factor" element={
+        <ProtectedRoute allowedRoles={['developer']}>
+          <TwoFactorPage />
         </ProtectedRoute>
       } />
       <Route path="/admin/system-logs" element={

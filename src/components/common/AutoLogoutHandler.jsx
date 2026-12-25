@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { loginPath } from '@/utils/loginPath';
 import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { logoutUser } from '@/store/slices/authSlice';
@@ -96,7 +97,7 @@ const AutoLogoutHandler = () => {
           });
         }
 
-        navigate('/login', { replace: true });
+        navigate(loginPath(), { replace: true });
       } catch (error) {
         console.error('Inactivity logout error:', error);
         try {
@@ -104,7 +105,7 @@ const AutoLogoutHandler = () => {
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('persist:root');
         } catch {}
-        navigate('/login', { replace: true });
+        navigate(loginPath(), { replace: true });
       } finally {
         setTimeout(() => {
           isLoggingOutRef.current = false;

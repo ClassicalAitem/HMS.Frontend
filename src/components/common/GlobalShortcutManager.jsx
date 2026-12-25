@@ -17,7 +17,7 @@ const GlobalShortcutManager = () => {
   const { user, isAuthenticated, token } = useAppSelector((state) => state.auth);
 
   // Shortcuts should ONLY be active when a valid authenticated session exists and not on auth pages
-  const isAuthPath = ['/login', '/forgot-password', '/change-password', '/change-password-default'].includes(location.pathname);
+  const isAuthPath = ['/login', '/develop/login', '/forgot-password', '/change-password', '/change-password-default'].includes(location.pathname);
   const isLoggedIn = Boolean(isAuthenticated && (token || localStorage.getItem('token')) && user && !isAuthPath);
 
   const normalizedRole = (user?.role || user?.accountType || '').toLowerCase().trim().replace(/_/g, '-');

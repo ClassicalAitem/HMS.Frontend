@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react';
+import { loginPath } from '@/utils/loginPath';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAppSelector } from '../../store/hooks';
 import { isTokenExpired } from '@/utils/serverClock';
@@ -17,14 +18,14 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
   const isExpired = useMemo(() => isTokenExpired(token), [token]);
 
   if (isExpired) {
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to={loginPath()} state={{ from: location }} replace />;
   }
 
   // If not authenticated, redirect to login
   if (!isAuthenticated) {
     console.log('🔒 ProtectedRoute: Not authenticated, redirecting to login');
     console.log('🔒 ProtectedRoute: Intended destination:', location.pathname);
-    return <Navigate to="/login" state={{ from: location }} replace />;
+    return <Navigate to={loginPath()} state={{ from: location }} replace />;
   }
 
   // If user needs to change password, redirect to change password page

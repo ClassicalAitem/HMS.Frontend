@@ -24,6 +24,7 @@ const SupportFloatingButton = () => {
   // Don't display on auth pages (login, forgot-password)
   const isAuthPage =
     location.pathname.startsWith('/login') ||
+    location.pathname.startsWith('/develop/login') ||
     location.pathname.startsWith('/forgot-password') ||
     location.pathname.startsWith('/change-password');
   // It would cover the Send button there, and that page has its own "Chat with support"

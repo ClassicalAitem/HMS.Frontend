@@ -1,6 +1,6 @@
 import React from 'react';
 import { useLocation } from 'react-router-dom';
-import { FaTerminal, FaHeartbeat, FaTicketAlt } from 'react-icons/fa';
+import { FaTerminal, FaHeartbeat, FaShieldAlt, FaTicketAlt } from 'react-icons/fa';
 import SidebarShell from '@/components/common/shell/SidebarShell';
 import { getSuperAdminMenu } from '@/components/superadmin/dashboard/superAdminMenu';
 import { useAppSelector } from '@/store/hooks';
@@ -33,7 +33,16 @@ const DeveloperSidebar = ({ onCloseSidebar }) => {
   ];
 
   // IT support looks after the server and tickets only.
-  const hospitalItems = normalizeRole(user) === 'developer' ? getSuperAdminMenu(pathname) : [];
+  const isDeveloper = normalizeRole(user) === 'developer';
+  if (isDeveloper) {
+    technicalItems.push({
+      icon: FaShieldAlt,
+      label: 'Two-step sign-in',
+      path: '/developer/two-factor',
+      active: pathname === '/developer/two-factor',
+    });
+  }
+  const hospitalItems = isDeveloper ? getSuperAdminMenu(pathname) : [];
   const items = [
     ...technicalItems,
     ...hospitalItems.map((item, index) => (index === 0 ? { ...item, section: 'Hospital' } : item)),
