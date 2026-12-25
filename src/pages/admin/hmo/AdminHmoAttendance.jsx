@@ -22,7 +22,6 @@ import { RiFilterLine, RiCloseLine } from "react-icons/ri";
 import { getAllBillings } from "@/services/api/billingAPI";
 import { getPatients } from "@/services/api/patientsAPI";
 import { getDependants } from "@/services/api/dependantAPI";
-import { getAllHmos } from "@/services/api/hmoAPI";
 import { exportRowsToCsv, formatCurrency } from "../reports/adminReportUtils";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
 
@@ -56,7 +55,6 @@ const AdminHmoAttendance = () => {
   // Data states
   const [reviewedRecords, setReviewedRecords] = useState([]);
   const [enrolleeRecords, setEnrolleeRecords] = useState([]);
-  const [hmoProviders, setHmoProviders] = useState([]);
 
   // Filter states
   const [searchTerm, setSearchTerm] = useState("");
@@ -77,11 +75,10 @@ const AdminHmoAttendance = () => {
   const fetchAllData = async () => {
     setLoading(true);
     try {
-      const [billingsRes, patientsRes, dependantsRes, hmosRes] = await Promise.allSettled([
+      const [billingsRes, patientsRes, dependantsRes] = await Promise.allSettled([
         getAllBillings(),
-        getPatients({ limit: 1000 }),
-        getDependants(),
-        getAllHmos(),
+        getPatients({ limit: "all" }),
+        getDependants({ limit: "all" }),
       ]);
 
       const bills = billingsRes.status === "fulfilled"
@@ -96,11 +93,6 @@ const AdminHmoAttendance = () => {
         ? (dependantsRes.value?.data?.data ?? dependantsRes.value?.data ?? [])
         : [];
       const dependants = Array.isArray(dependantsRaw) ? dependantsRaw : (dependantsRaw?.dependants ?? []);
-
-      const hmosList = hmosRes.status === "fulfilled"
-        ? (Array.isArray(hmosRes.value?.data) ? hmosRes.value.data : Array.isArray(hmosRes.value) ? hmosRes.value : [])
-        : [];
-      setHmoProviders(hmosList);
 
       const patientMap = new Map(patients.map((p) => [String(p.id || p._id), p]));
       const dependantMap = new Map(dependants.map((d) => [String(d.id || d._id), d]));
@@ -181,39 +173,35 @@ const AdminHmoAttendance = () => {
       mappedReviewed.sort((a, b) => new Date(b.approvedAt || 0).getTime() - new Date(a.approvedAt || 0).getTime());
       setReviewedRecords(mappedReviewed);
 
-      // 2. Process Enrollees Directory
-      const hmoPatients = patients.filter(
-        (p) => p.hmo?.provider || p.hmoProvider || p.cardType?.toLowerCase().includes("hmo") || (Array.isArray(p.hmos) && p.hmos.length > 0)
-      );
-
-      const mappedEnrollees = hmoPatients.map((p, idx) => {
-        const provider =
-          (Array.isArray(p.hmos) && p.hmos.length > 0 ? p.hmos[0]?.provider : null) ||
-          p.hmo?.provider ||
-          p.hmoProvider ||
-          "Standard HMO";
-        const memberId =
-          (Array.isArray(p.hmos) && p.hmos.length > 0 ? p.hmos[0]?.policyId : null) ||
-          p.hmo?.memberId ||
-          p.hmo?.enrolleeId ||
-          `ENR-${idx + 301}`;
-        const plan =
-          (Array.isArray(p.hmos) && p.hmos.length > 0 ? p.hmos[0]?.package : null) ||
-          p.hmo?.plan ||
-          "Comprehensive Plan";
+      // 2. Everyone with an HMO on their own profile, principals and dependants alike.
+      // A dependant's HMO is saved under the principal, marked with the dependant's id.
+      const toEnrollee = (person, principal, dependantId) => {
+        const plans = (principal?.hmos || []).filter((hmo) => String(hmo.dependantId || "") === String(dependantId || ""));
+        if (!plans.length) return null;
+        const listOf = (key) => [...new Set(plans.map((hmo) => hmo[key]?.trim()).filter(Boolean))].join(", ") || "—";
+        const principalId = principal.id || principal._id;
 
         return {
-          id: p._id || p.id || `hmo-${idx}`,
-          hospitalId: p.hospitalId || "—",
-          patientName: [p.firstName, p.lastName].filter(Boolean).join(" ").trim() || p.fullName || "—",
-          phone: p.phone || p.phoneNumber || "—",
-          provider,
-          memberId,
-          plan,
-          attendanceDate: p.updatedAt || p.createdAt || "",
+          id: dependantId || principalId,
+          type: dependantId ? "dependant" : "patient",
+          relationshipType: person.relationshipType,
+          profilePath: `/dashboard/admin/patients/${principalId}${dependantId ? `?dependantId=${dependantId}` : ""}`,
+          hospitalId: person.hospitalId || principal.hospitalId || "—",
+          patientName: [person.firstName, person.lastName].filter(Boolean).join(" ").trim() || "—",
+          phone: person.phone || principal.phone || "—",
+          provider: listOf("provider"),
+          memberId: listOf("memberId"),
+          attendanceDate: person.updatedAt || person.createdAt || "",
           status: "Eligible / Authorized",
         };
-      });
+      };
+
+      const mappedEnrollees = [
+        ...patients.map((p) => toEnrollee(p, p, null)),
+        ...dependants.map((d) => toEnrollee(d, patientMap.get(String(d.patientId)), d.id || d._id)),
+      ]
+        .filter(Boolean)
+        .sort((a, b) => new Date(b.attendanceDate || 0) - new Date(a.attendanceDate || 0));
 
       setEnrolleeRecords(mappedEnrollees);
     } catch (err) {
@@ -372,16 +360,17 @@ const AdminHmoAttendance = () => {
       const exportCols = [
         { key: "hospitalId", label: "Hospital ID" },
         { key: "patientName", label: "Enrollee Name" },
+        { key: "type", label: "Type" },
         { key: "phone", label: "Phone" },
         { key: "provider", label: "HMO Provider" },
         { key: "memberId", label: "Enrollee / Member ID" },
-        { key: "plan", label: "Insurance Plan" },
         { key: "attendanceDate", label: "Attendance Date" },
         { key: "status", label: "Status" },
       ];
       exportRowsToCsv(
         filteredEnrollees.map((r) => ({
           ...r,
+          type: r.type === "dependant" ? r.relationshipType || "Dependant" : "Principal",
           attendanceDate: r.attendanceDate ? formatNigeriaDate(r.attendanceDate) : "—",
         })),
         exportCols,
@@ -697,10 +686,10 @@ const AdminHmoAttendance = () => {
                   <tr>
                     <th className="py-3 px-4">Hospital ID</th>
                     <th className="px-4">Enrollee Full Name</th>
+                    <th className="px-4">Type</th>
                     <th className="px-4">Phone Number</th>
                     <th className="px-4">HMO Provider</th>
-                    <th className="px-4">Enrollee / Policy ID</th>
-                    <th className="px-4">Coverage Plan</th>
+                    <th className="px-4">Enrollee ID</th>
                     <th className="px-4">Attendance Date</th>
                     <th className="px-4">Authorization</th>
                   </tr>
@@ -716,11 +705,17 @@ const AdminHmoAttendance = () => {
                     paginatedRows.map((hmo, idx) => (
                       <tr key={hmo.id || idx} className="hover:bg-base-200/40 transition-colors">
                         <td className="px-4 py-3 font-semibold text-primary font-mono">{hmo.hospitalId}</td>
-                        <td className="px-4 py-3 font-medium text-base-content">{hmo.patientName}</td>
+                        <td className="px-4 py-3">
+                          <Link to={hmo.profilePath} className="font-semibold text-primary hover:underline">
+                            {hmo.patientName}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3">
+                          <TypeBadge type={hmo.type} relationshipType={hmo.relationshipType} />
+                        </td>
                         <td className="px-4 py-3 text-base-content/80">{hmo.phone}</td>
                         <td className="px-4 py-3 font-medium text-base-content">{hmo.provider}</td>
                         <td className="px-4 py-3 font-mono text-xs text-base-content/80">{hmo.memberId}</td>
-                        <td className="px-4 py-3 text-base-content/80">{hmo.plan}</td>
                         <td className="px-4 py-3 text-base-content/70 whitespace-nowrap">
                           {hmo.attendanceDate ? formatNigeriaDate(hmo.attendanceDate) : "—"}
                         </td>

@@ -14,23 +14,8 @@ import {
   FaSync,
   FaDownload,
   FaEye,
-  FaUserPlus,
-  FaTimes,
 } from "react-icons/fa";
-import { useForm } from "react-hook-form";
-import { yupResolver } from "@hookform/resolvers/yup";
-import * as yup from "yup";
 import toast from "react-hot-toast";
-
-const registrationSchema = yup.object().shape({
-  firstName: yup.string().required("First name is required"),
-  lastName: yup.string().required("Last name is required"),
-  age: yup.number().typeError("Age must be a number").required("Age is required").positive().integer(),
-  email: yup.string().email("Invalid email").required("Email is required"),
-  dateOfBirth: yup.string().required("Date of birth is required"),
-  role: yup.string().required("Role is required"),
-  password: yup.string().min(6, "Password must be at least 6 characters").required("Password is required"),
-});
 
 const ROLE_OPTIONS = [
   { value: "all", label: "All Roles" },
@@ -60,19 +45,6 @@ const AdminStaff = () => {
   // Full Staff Profile Modal
   const [selectedStaff, setSelectedStaff] = useState(null);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-
-  // Onboard Staff Modal
-  const [showOnboardModal, setShowOnboardModal] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm({
-    resolver: yupResolver(registrationSchema),
-  });
 
   const loadStaff = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
@@ -116,29 +88,6 @@ const AdminStaff = () => {
   }, [staff, roleFilter, searchQuery]);
 
   const pagination = usePagination(filteredStaff, 15);
-
-  const handleOnboard = async (data) => {
-    setSubmitting(true);
-    try {
-      await usersAPI.createUser({
-        firstName: data.firstName.trim(),
-        lastName: data.lastName.trim(),
-        age: Number(data.age),
-        email: data.email.trim().toLowerCase(),
-        dateOfBirth: data.dateOfBirth,
-        accountType: data.role,
-        password: data.password,
-      });
-      toast.success("Staff member onboarded successfully");
-      reset();
-      setShowOnboardModal(false);
-      loadStaff(true);
-    } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to onboard staff");
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleExportCsv = () => {
     exportToCsv(
@@ -189,14 +138,6 @@ const AdminStaff = () => {
             >
               <FaDownload className="w-3.5 h-3.5" />
               Export CSV
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowOnboardModal(true)}
-              className="btn btn-sm btn-primary rounded-xl gap-1.5"
-            >
-              <FaUserPlus className="w-3.5 h-3.5" />
-              Onboard Staff
             </button>
           </div>
         </div>
@@ -331,123 +272,6 @@ const AdminStaff = () => {
         user={selectedStaff}
         onUserUpdated={() => loadStaff(true)}
       />
-
-      {/* Onboard New Staff Modal */}
-      {showOnboardModal && (
-        <div className="modal modal-open">
-          <div className="modal-box rounded-2xl max-w-lg max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold">Onboard New Staff</h3>
-              <button
-                type="button"
-                onClick={() => setShowOnboardModal(false)}
-                className="btn btn-ghost btn-sm btn-circle"
-              >
-                <FaTimes />
-              </button>
-            </div>
-            <form onSubmit={handleSubmit(handleOnboard)} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="label text-xs font-semibold">First Name *</label>
-                  <input
-                    type="text"
-                    {...register("firstName")}
-                    className="input input-bordered input-sm w-full rounded-xl"
-                  />
-                  {errors.firstName && (
-                    <p className="text-error text-xs mt-1">{errors.firstName.message}</p>
-                  )}
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold">Last Name *</label>
-                  <input
-                    type="text"
-                    {...register("lastName")}
-                    className="input input-bordered input-sm w-full rounded-xl"
-                  />
-                  {errors.lastName && (
-                    <p className="text-error text-xs mt-1">{errors.lastName.message}</p>
-                  )}
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="label text-xs font-semibold">Age *</label>
-                  <input
-                    type="number"
-                    {...register("age")}
-                    className="input input-bordered input-sm w-full rounded-xl"
-                  />
-                  {errors.age && <p className="text-error text-xs mt-1">{errors.age.message}</p>}
-                </div>
-                <div>
-                  <label className="label text-xs font-semibold">Date of Birth *</label>
-                  <input
-                    type="date"
-                    {...register("dateOfBirth")}
-                    className="input input-bordered input-sm w-full rounded-xl"
-                  />
-                  {errors.dateOfBirth && (
-                    <p className="text-error text-xs mt-1">{errors.dateOfBirth.message}</p>
-                  )}
-                </div>
-              </div>
-              <div>
-                <label className="label text-xs font-semibold">Email *</label>
-                <input
-                  type="email"
-                  {...register("email")}
-                  className="input input-bordered input-sm w-full rounded-xl"
-                />
-                {errors.email && <p className="text-error text-xs mt-1">{errors.email.message}</p>}
-              </div>
-              <div>
-                <label className="label text-xs font-semibold">Role *</label>
-                <select
-                  {...register("role")}
-                  className="select select-bordered select-sm w-full rounded-xl"
-                >
-                  <option value="">Select role</option>
-                  {ROLE_OPTIONS.filter((r) => r.value !== "all" && r.value !== "admin").map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-                {errors.role && <p className="text-error text-xs mt-1">{errors.role.message}</p>}
-              </div>
-              <div>
-                <label className="label text-xs font-semibold">Default Password *</label>
-                <input
-                  type="password"
-                  {...register("password")}
-                  className="input input-bordered input-sm w-full rounded-xl"
-                />
-                {errors.password && (
-                  <p className="text-error text-xs mt-1">{errors.password.message}</p>
-                )}
-              </div>
-              <div className="modal-action">
-                <button
-                  type="button"
-                  onClick={() => setShowOnboardModal(false)}
-                  className="btn btn-ghost btn-sm rounded-xl"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="btn btn-primary btn-sm rounded-xl"
-                >
-                  {submitting ? "Saving..." : "Create Staff"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </AdminLayout>
   );
 };
