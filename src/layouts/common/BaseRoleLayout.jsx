@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Header } from '@/components/common';
+import ShiftCountdown from '@/components/common/ShiftCountdown';
 
 /**
  * Unified Layout Shell for all role-based dashboards in KOLAK HMS.
@@ -37,6 +38,7 @@ const BaseRoleLayout = ({ children, Sidebar, sidebarProps = {} }) => {
         <Header onToggleSidebar={toggleSidebar} />
 
         <main className="hms-main flex h-full min-h-0 flex-1 flex-col overflow-y-auto p-2 py-1 sm:p-4 lg:p-6">
+          <ShiftCountdown />
           {children}
         </main>
       </div>

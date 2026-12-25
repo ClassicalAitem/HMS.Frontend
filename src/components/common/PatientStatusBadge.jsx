@@ -9,6 +9,7 @@ import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils';
  */
 const PatientStatusBadge = ({
   status,
+  label, // shown instead of the status name
   statusSenderName,
   statusUser,
   updatedAt,
@@ -16,7 +17,7 @@ const PatientStatusBadge = ({
   badgeClass: customBadgeClass,
   tooltipAlign = 'center', // 'right' | 'left' | 'center'
 }) => {
-  const displayStatus = getStatusDisplayText(status);
+  const displayStatus = label || getStatusDisplayText(status);
   const badgeClass = customBadgeClass || getStatusBadgeClass(status);
   const senderText = formatSenderShortName(statusSenderName, statusUser);
 

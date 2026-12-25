@@ -1,3 +1,4 @@
+import { formatPaymentDestinations, onlyDestinations } from '@/utils/paymentDestination';
 /* eslint-disable no-unused-vars */
 import React, { useState, useEffect, useMemo } from 'react';
 import { Header, DataTable } from '@/components/common';
@@ -32,7 +33,7 @@ const DoctorPaymentRecords = () => {
         const list = Array.isArray(raw) ? raw : (raw.receipts ?? []);
 
         const doctorDestinations = ['consultation', 'admission'];
-        const filteredList = list.filter(a => doctorDestinations.includes(a.paymentDestination));
+        const filteredList = list.map(a => onlyDestinations(a, doctorDestinations)).filter(Boolean);
 
         // Get start of today (midnight local time)
         const startOfToday = new Date();
@@ -52,7 +53,7 @@ const DoctorPaymentRecords = () => {
           transactionId: a.reference || `Kolak-${idx + 1}`,
           name: a.billing.patient ? `${a.billing.patient.firstName} ${a.billing.patient.lastName}` : 'N/A',
           paymentMethod: a.paymentMethod,
-          paymentDestination: a.paymentDestination || 'N/A',
+          paymentDestination: formatPaymentDestinations(a),
           paidBy: a.paidBy || 'N/A',
           status: a.status || 'pending',
           amount: `₦ ${Number(a.amountPaid).toLocaleString()}`,

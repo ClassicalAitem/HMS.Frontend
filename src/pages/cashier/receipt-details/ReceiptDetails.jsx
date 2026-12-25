@@ -1,3 +1,4 @@
+import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
@@ -141,7 +142,7 @@ const ReceiptDetails = () => {
             </div>
             <div className="bg-base-200/50 p-4 rounded-lg">
               <p className="text-xs text-base-content/60 uppercase tracking-wide">Destination</p>
-              <p className="text-lg font-bold text-base-content">{receipt.paymentDestination}</p>
+              <p className="text-lg font-bold text-base-content">{formatPaymentDestinations(receipt)}</p>
             </div>
             <div className="bg-base-200/50 p-4 rounded-lg">
               <p className="text-xs text-base-content/60 uppercase tracking-wide">Paid By</p>

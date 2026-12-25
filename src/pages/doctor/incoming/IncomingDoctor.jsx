@@ -409,7 +409,15 @@ const IncomingDoctor = () => {
                           />
                         </div>
                         <div className="md:col-span-2">
-                          <span className="text-sm text-base-content/60">{data.updatedAt}</span>
+                          {/* Date on top, time under it, so the buttons have room */}
+                          {String(data.updatedAt).split(", ").map((part, i) => (
+                            <span
+                              key={i}
+                              className={`block whitespace-nowrap ${i === 0 ? "text-sm text-base-content/70" : "text-xs text-base-content/50"}`}
+                            >
+                              {part}
+                            </span>
+                          ))}
                         </div>
                       </div>
 

@@ -122,6 +122,9 @@ const SurgeryDetails = lazy(() => import("@/pages/frontdesk/surgeries/SurgeryDet
 
 const PatientDetails = lazy(() => import("@/pages/frontdesk/patients/PatientDetails"));
 const PatientBilling = lazy(() => import("@/pages/shared/PatientBilling"));
+const OwedToPatients = lazy(() => import("@/pages/shared/OwedToPatients"));
+const AccountantLayout = lazy(() => import("@/layouts/accountant/AccountantLayout"));
+const SuperAdminLayout = lazy(() => import("@/layouts/superadmin/SuperAdminLayout"));
 const Registration = lazy(() => import("@/pages/frontdesk/registration/Registration"));
 const OpdPatients = lazy(() => import("@/pages/frontdesk/opd-patients/OpdPatients"));
 const AddOpdPatient = lazy(() => import("@/pages/frontdesk/opd-patients/AddOpdPatient"));
@@ -1119,6 +1122,11 @@ const AppRoutes = () => {
           <SuperAdminBillings />
         </ProtectedRoute>
       } />
+      <Route path="/superadmin/owed" element={
+        <ProtectedRoute allowedRoles={['super-admin']}>
+          <OwedToPatients Layout={SuperAdminLayout} patientPath="/superadmin/patients/patientDetails" />
+        </ProtectedRoute>
+      } />
       <Route path="/superadmin/admitted" element={
         <ProtectedRoute allowedRoles={['super-admin']}>
           <SuperAdminAdmittedList />
@@ -1640,6 +1648,11 @@ const AppRoutes = () => {
       <Route path="/accountant/expenses" element={
         <ProtectedRoute allowedRoles={['accountant', 'account-officer', 'admin', 'super-admin', 'medical-director']}>
           <AccountantExpenses />
+        </ProtectedRoute>
+      } />
+      <Route path="/accountant/owed" element={
+        <ProtectedRoute allowedRoles={['accountant', 'account-officer']}>
+          <OwedToPatients Layout={AccountantLayout} patientPath="/accountant/patients" canGiveBack />
         </ProtectedRoute>
       } />
       <Route path="/accountant/ledger" element={

@@ -209,13 +209,13 @@ const AccountantDashboard = () => {
 
         {/* Payment Channels + Revenue Streams */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-          {/* Revenue Streams (11 streams from screenshot) */}
+          {/* Revenue Streams  */}
           <div className="xl:col-span-2 bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-lg font-bold text-base-content">Revenue Streams</h2>
                 <p className="text-xs text-base-content/60">
-                  Breakdown across all 11 hospital service & billing streams
+                  Breakdown across all hospital service & billing streams
                 </p>
               </div>
               <Link

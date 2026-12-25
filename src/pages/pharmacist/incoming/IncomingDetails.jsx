@@ -643,6 +643,11 @@ const getDispenseInfo = (med) => {
         toast.success('Prescription verified and updated')
       }
       setEditingPrescription(null)
+      if (saved?.patientWaitingAt) {
+        toast.success(`The ${saved.patientWaitingAt === 'hmo' ? 'HMO' : 'cashier'} can continue. The patient kept their place.`)
+        refreshQueueCount()
+        navigate('/dashboard/pharmacist/incoming')
+      }
     } catch (err) {
       console.error('Failed to save prescription verification:', err)
       toast.error(getErrorMessage(err, 'Failed to update prescription'))

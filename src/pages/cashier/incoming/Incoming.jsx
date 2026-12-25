@@ -11,6 +11,8 @@ import { useNotifications } from "@/contexts/NotificationContext";
 import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
 import { PatientStatusBadge, EmptyState } from "@/components/common";
+import SentOnList, { QueueTabs } from "@/components/common/SentOnList";
+import { useSentOn } from "@/hooks/useSentOn";
 import {
   FaSearch,
   FaTimes,
@@ -25,6 +27,8 @@ const Incoming = () => {
   const navigate = useNavigate();
   const { refreshQueueCount, lastUpdate } = useNotifications();
   const hasLoaded = useRef(false);
+  const [activeList, setActiveList] = useState("waiting");
+  const { people: sentOn, reload: reloadSentOn } = useSentOn(lastUpdate);
 
   const [incomingPatients, setIncomingPatients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -223,7 +227,10 @@ const Incoming = () => {
 
             <div className="flex items-center gap-2 flex-wrap">
               <button
-                onClick={() => fetchIncoming(true)}
+                onClick={() => {
+                  fetchIncoming(true);
+                  reloadSentOn();
+                }}
                 disabled={refreshing}
                 className="btn btn-outline border-base-300 hover:border-primary hover:bg-primary/5 hover:text-primary btn-sm gap-2"
               >
@@ -231,11 +238,13 @@ const Incoming = () => {
                 <span className="text-xs font-semibold">{refreshing ? "Refreshing..." : "Refresh"}</span>
               </button>
 
-              <ClearAllButton
-                items={incomingPatients}
-                updateStatusFn={handleClear}
-                onCleared={() => fetchIncoming(true)}
-              />
+              {activeList === "waiting" && (
+                <ClearAllButton
+                  items={incomingPatients}
+                  updateStatusFn={handleClear}
+                  onCleared={() => fetchIncoming(true)}
+                />
+              )}
             </div>
           </div>
 
@@ -272,16 +281,18 @@ const Incoming = () => {
                     Reset Search
                   </button>
                 )}
-                <div className="badge badge-lg bg-primary/10 border-none text-primary font-bold text-xs px-3 py-3 gap-1">
-                  <span>Queue:</span>
-                  <span className="text-sm font-extrabold">{filteredPatients.length}</span>
-                  <span className="font-normal text-primary/80">patients</span>
-                </div>
+                <QueueTabs
+                  active={activeList}
+                  onChange={setActiveList}
+                  waitingCount={incomingPatients.length}
+                  sentOnCount={sentOn.length}
+                />
               </div>
             </div>
 
             {/* LIST ITEMS TABLE HEADER (DESKTOP) */}
-            {!loading && filteredPatients.length > 0 && (
+            {activeList === "sent" && <SentOnList people={sentOn} query={searchQuery} />}
+            {activeList === "waiting" && !loading && filteredPatients.length > 0 && (
               <div className="hidden md:grid grid-cols-12 gap-2 px-5 py-3 bg-base-200/60 border-b border-base-200 text-xs font-semibold text-base-content/50 uppercase tracking-wider">
                 <div className="col-span-1">S/N</div>
                 <div className="col-span-3">Patient Profile</div>
@@ -294,7 +305,7 @@ const Incoming = () => {
             )}
 
             {/* LIST ITEMS */}
-            <div className="divide-y divide-base-200">
+            <div className={`divide-y divide-base-200 ${activeList === "sent" ? "hidden" : ""}`}>
               {loading ? (
                 <div className="py-20 flex justify-center">
                   <KolakLoader />
@@ -406,6 +417,11 @@ const Incoming = () => {
                             updatedAt={patient.updatedAt}
                             tooltipAlign="left"
                           />
+                          {patient.snapshot?.needsPharmacistCheck && (
+                            <span className="block mt-1 text-[11px] font-medium text-base-content/60 whitespace-nowrap">
+                              Waiting for pharmacy
+                            </span>
+                          )}
                         </div>
 
                         {/* Time & Date */}
@@ -443,7 +459,7 @@ const Incoming = () => {
             </div>
 
             {/* PAGINATION (10 PER PAGE) */}
-            {!loading && totalPages > 1 && (
+            {activeList === "waiting" && !loading && totalPages > 1 && (
               <div className="p-4 border-t border-base-200 flex flex-col sm:flex-row items-center justify-between gap-3 bg-base-100">
                 <span className="text-xs text-base-content/60">
                   Showing <strong className="text-base-content">{startIndex + 1}</strong> to{" "}

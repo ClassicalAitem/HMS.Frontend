@@ -5,7 +5,7 @@ import MyShiftsPanel from '@/components/rota/MyShiftsPanel';
 
 /**
  * Quick view of the shifts and times set for the signed-in staff member.
- * Opened from anywhere with Ctrl+S (wired in GlobalShortcutManager).
+ * Opened from the account menu or with Ctrl+S (wired in GlobalShortcutManager).
  */
 const ShiftScheduleModal = ({ isOpen, onClose }) => {
   useEffect(() => {
@@ -30,7 +30,7 @@ const ShiftScheduleModal = ({ isOpen, onClose }) => {
       <div className="fixed inset-0 w-[100vw] bg-black/70 backdrop-blur-sm" onClick={onClose} />
 
       {/* Modal */}
-      <div className="relative z-10 w-full max-w-2xl shadow-xl card bg-base-100">
+      <div className="relative z-10 w-full max-w-3xl shadow-xl card bg-base-100">
         <div className="p-5 sm:p-6 card-body space-y-4">
           <div className="flex items-start justify-between gap-3 border-b border-base-200 pb-4">
             <div className="flex items-center gap-2.5">
@@ -38,8 +38,8 @@ const ShiftScheduleModal = ({ isOpen, onClose }) => {
                 <FaCalendarAlt className="w-4 h-4" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-base-content">My shifts</h2>
-                <p className="text-xs text-base-content/60">The shifts and times set for you.</p>
+                <h2 className="text-base font-bold text-base-content">Shifts</h2>
+                <p className="text-xs text-base-content/60">Your shifts, and everyone in your role.</p>
               </div>
             </div>
             <button

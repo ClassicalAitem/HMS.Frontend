@@ -1,14 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaClock, FaPaperPlane, FaSignOutAlt } from 'react-icons/fa';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { logoutUser } from '@/store/slices/authSlice';
 import shiftAccessAPI from '@/services/api/shiftAccessAPI';
 import { getSocket } from '@/services/socket';
+import { ShiftContext } from '@/contexts/shiftContext';
 import { isShiftExempt, lagosClock, lagosDayAndTime } from '@/utils/shiftTimes';
+import { serverNow, syncServerClock } from '@/utils/serverClock';
+import { formatCountdown, isDashboardPath, SHIFT_WARNING_MS } from '@/utils/shiftCountdown';
 
 const RECHECK_LOCKED_MS = 30_000;
+const RECHECK_OPEN_MS = 5 * 60_000;
 const SIGN_OUT_AFTER_MS = 10 * 60_000;
+const WARNED_KEY = 'shift-warning-seen';
+
+const wasWarned = (endsAt) => {
+  try {
+    return sessionStorage.getItem(WARNED_KEY) === String(endsAt);
+  } catch {
+    return false;
+  }
+};
+const rememberWarning = (endsAt) => {
+  try {
+    sessionStorage.setItem(WARNED_KEY, String(endsAt));
+  } catch {
+    // Without storage the reminder may show again after a reload.
+  }
+};
 
 const RequestForm = ({ onSent }) => {
   const [reason, setReason] = useState('');
@@ -59,10 +81,11 @@ const ShiftGuard = ({ children }) => {
   const userId = user?.id || user?._id;
   const applies = Boolean(isAuthenticated && userId && !isShiftExempt(user?.role || user?.accountType));
   const [status, setStatus] = useState(null);
-  const [minutesLeft, setMinutesLeft] = useState(null);
+  const [timeLeft, setTimeLeft] = useState(null);
+  const [warnedFor, setWarnedFor] = useState(null);
+  const { pathname } = useLocation();
   const [asking, setAsking] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const clockOffset = useRef(0);
   const locked = applies && Boolean(status?.isLocked);
 
   const check = useCallback(async () => {
@@ -70,7 +93,7 @@ const ShiftGuard = ({ children }) => {
       const response = await shiftAccessAPI.getShiftStatus();
       const next = response?.data?.data;
       if (!next) return;
-      clockOffset.current = new Date(next.serverTime).getTime() - Date.now();
+      syncServerClock(next.serverTime);
       setStatus(next);
     } catch {
       // Keep the last known state. The server still decides on every request.
@@ -89,8 +112,9 @@ const ShiftGuard = ({ children }) => {
   useEffect(() => {
     setStatus(null);
     setAsking(false);
+    if (!isAuthenticated || !userId) return undefined;
+    check(); // Also sets the clock for people who are never locked.
     if (!applies) return undefined;
-    check();
     const onLocked = (event) => setStatus({ ...event.detail, isLocked: true });
     const onVisible = () => document.visibilityState === 'visible' && check();
     const socket = getSocket();
@@ -102,26 +126,33 @@ const ShiftGuard = ({ children }) => {
       window.removeEventListener('shift-locked', onLocked);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [applies, userId, check]);
+  }, [applies, isAuthenticated, userId, check]);
+
+  // Catches a computer that slept, or a rota change it did not hear about.
+  useEffect(() => {
+    if (!applies || locked) return undefined;
+    const recheck = setInterval(check, RECHECK_OPEN_MS);
+    return () => clearInterval(recheck);
+  }, [applies, locked, check]);
 
   // Count down to the end of the shift, then ask the server again.
   useEffect(() => {
-    setMinutesLeft(null);
+    setTimeLeft(null);
     if (!applies || locked || !status?.autoLogoutTime) return undefined;
     const end = new Date(status.autoLogoutTime).getTime();
     let asked = false;
     const tick = () => {
-      const left = end - (Date.now() + clockOffset.current);
-      setMinutesLeft(left <= 15 * 60_000 ? Math.max(0, Math.ceil(left / 60_000)) : null);
+      const left = end - serverNow();
+      setTimeLeft(left <= SHIFT_WARNING_MS ? Math.max(0, left) : null);
       if (left <= 0 && !asked) {
         asked = true;
         check();
       }
     };
     tick();
-    const timer = setInterval(tick, 5_000);
+    const timer = setInterval(tick, 1_000);
     return () => clearInterval(timer);
-  }, [applies, locked, status?.autoLogoutTime, check]);
+  }, [applies, locked, status?.autoLogoutTime, status?.serverTime, check]);
 
   // A closed account opens by itself soon after a grant, but not hours later on an empty desk.
   useEffect(() => {
@@ -135,6 +166,19 @@ const ShiftGuard = ({ children }) => {
   }, [locked, check, signOut]);
 
   const waiting = Boolean(status?.pendingRequest);
+  const endsAt = status?.autoLogoutTime;
+  const isOffDay = Boolean(status?.isOffDay);
+  const askForTime = useCallback(() => setAsking(true), []);
+  const shift = useMemo(
+    () => ({ timeLeft: locked ? null : timeLeft, endsAt, isOffDay, waiting, askForTime }),
+    [locked, timeLeft, endsAt, isOffDay, waiting, askForTime]
+  );
+  // Shown once for each shift end, so extra time brings a new reminder.
+  const showWarning = applies && timeLeft > 0 && !asking && warnedFor !== endsAt && !wasWarned(endsAt);
+  const closeWarning = () => {
+    rememberWarning(endsAt);
+    setWarnedFor(endsAt);
+  };
   const sent = () => {
     setAsking(false);
     check();
@@ -148,7 +192,7 @@ const ShiftGuard = ({ children }) => {
             <FaClock />
           </span>
           <div className="space-y-2">
-            <h1 id="shift-locked-title" className="text-xl font-semibold text-base-content">{status.isOffDay ? 'Today is your off day' : 'Your shift has ended'}</h1>
+            <h1 id="shift-locked-title" className="text-xl font-semibold text-base-content">{status.isOffDay ? 'Today is your off day' : 'You are not on shift'}</h1>
             <p className="text-sm text-base-content/75">
               {status.nextAllowedLoginTime
                 ? `Your account opens again on ${lagosDayAndTime(status.nextAllowedLoginTime)}.`
@@ -171,32 +215,57 @@ const ShiftGuard = ({ children }) => {
   }
 
   return (
-    <>
+    <ShiftContext.Provider value={shift}>
       {children}
-      {minutesLeft !== null && (
+      {/* On the page body, above every other window, so it is always seen. */}
+      {showWarning && createPortal(
+        <div className="modal modal-open z-[100001]" role="alertdialog" aria-modal="true" aria-labelledby="shift-ending-title" aria-describedby="shift-ending-text" onKeyDown={(e) => e.key === 'Escape' && closeWarning()}>
+          <div className="modal-box max-w-md space-y-4 text-center">
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-warning/20 text-2xl text-base-content">
+              <FaClock />
+            </span>
+            <h2 id="shift-ending-title" className="text-xl font-semibold">
+              {isOffDay ? 'Your off day starts soon' : 'Your shift is almost over'}
+            </h2>
+            <p role="timer" className="text-4xl font-bold tabular-nums">{formatCountdown(timeLeft)}</p>
+            <p id="shift-ending-text" className="text-sm text-base-content/75">
+              Your account closes at {lagosClock(endsAt)}. Save your work and hand over before then.
+            </p>
+            <div className="flex flex-col gap-2">
+              <button type="button" autoFocus className="btn btn-primary" onClick={closeWarning}>Okay, I understand</button>
+              {!waiting && (
+                <button type="button" className="btn btn-ghost" onClick={() => { closeWarning(); askForTime(); }}>Ask for more time</button>
+              )}
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+      {timeLeft !== null && timeLeft <= SHIFT_WARNING_MS / 2 && !showWarning && !isDashboardPath(pathname) && (
         <div role="status" className="fixed inset-x-3 bottom-4 z-[80] mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border border-warning bg-base-100 p-4 shadow-xl sm:flex-row sm:items-center">
           <FaClock className="hidden h-5 w-5 shrink-0 text-warning sm:block" />
           <p className="flex-1 text-sm text-base-content">
-            <strong>{status.isOffDay ? 'Your off day starts' : 'Your shift ends'} at {lagosClock(status.autoLogoutTime)}</strong>
-            {` (${minutesLeft <= 1 ? 'less than a minute' : `${minutesLeft} minutes`} left). Save your work before then.`}
+            <strong>{isOffDay ? 'Your off day starts' : 'Your shift ends'} at {lagosClock(endsAt)}</strong>
+            <span className="tabular-nums">{` (${formatCountdown(timeLeft)} left)`}</span>. Save your work before then.
           </p>
           {waiting ? (
             <span className="text-sm text-base-content/70">Request sent</span>
           ) : (
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => setAsking(true)}>Ask for more time</button>
+            <button type="button" className="btn btn-sm btn-primary" onClick={askForTime}>Ask for more time</button>
           )}
         </div>
       )}
-      {asking && (
-        <div className="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="more-time-title">
+      {asking && createPortal(
+        <div className="modal modal-open z-[100001]" role="dialog" aria-modal="true" aria-labelledby="more-time-title">
           <div className="modal-box space-y-4">
             <h2 id="more-time-title" className="text-lg font-semibold">Ask for more time</h2>
             <RequestForm onSent={sent} />
             <button type="button" className="btn btn-ghost w-full" onClick={() => setAsking(false)}>Cancel</button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
-    </>
+    </ShiftContext.Provider>
   );
 };
 

@@ -1,3 +1,4 @@
+import { formatPaymentDestinations, onlyDestinations } from '@/utils/paymentDestination';
 /* eslint-disable no-unused-vars */
 import React, { useState, useEffect, useMemo } from 'react';
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
@@ -114,9 +115,7 @@ const PharmacistPaymentRecords = () => {
       const list = Array.isArray(raw) ? raw : raw.receipts ?? [];
 
       const pharmacistDestinations = ['pharmacy'];
-      const filteredList = list.filter((a) =>
-        pharmacistDestinations.includes(a.paymentDestination)
-      );
+      const filteredList = list.map((a) => onlyDestinations(a, pharmacistDestinations)).filter(Boolean);
 
       // Check for missing dependants
       const missingDependantIds = [
@@ -164,7 +163,7 @@ const PharmacistPaymentRecords = () => {
           guardianName,
           paymentMethod: a.paymentMethod || 'N/A',
           methodLower: String(a.paymentMethod || '').toLowerCase(),
-          paymentDestination: a.paymentDestination || 'N/A',
+          paymentDestination: formatPaymentDestinations(a),
           paidBy: a.paidBy || 'N/A',
           status: a.status || 'pending',
           statusLower: String(a.status || 'pending').toLowerCase(),

@@ -11,6 +11,8 @@ import { PATIENT_STATUS } from '@/constants/patientStatus'
 import { PatientStatusBadge, EmptyState } from '@/components/common'
 import ClearItemButton from '@/components/common/ClearIncomingButton'
 import ClearAllButton from '@/components/common/ClearAllButton'
+import OpenedElsewhereNote from '@/components/common/OpenedElsewhereNote'
+import { markPatientOpened } from '@/utils/openedPatient'
 import { FaSearch, FaTimes, FaArrowRight, FaClock } from 'react-icons/fa'
 import { RiRefreshLine } from 'react-icons/ri'
 
@@ -19,7 +21,7 @@ const Incoming = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'awaiting' | 'completed'
+  const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'confirm' | 'dispense'
   const [currentPage, setCurrentPage] = useState(1)
   const [patientsPerPage, setPatientsPerPage] = useState(10)
   const navigate = useNavigate()
@@ -65,6 +67,8 @@ const Incoming = () => {
           companyName: p?.companyName || '',
           gender: p?.gender || null,
           dob: p?.dob || p?.dateOfBirth || null,
+          needsCheck: Boolean(p?.needsPharmacistCheck),
+          openedElsewhere: p?.openedElsewhere,
           snapshot: p,
           statusUser: p?.statusUser,
           statusSenderName: p?.statusSenderName,
@@ -114,6 +118,8 @@ const Incoming = () => {
             companyName: '',
             gender: d?.gender || null,
             dob: d?.dob || d?.dateOfBirth || null,
+            needsCheck: Boolean(d?.needsPharmacistCheck),
+            openedElsewhere: d?.openedElsewhere,
             snapshot: d,
             statusUser: d?.statusUser,
             statusSenderName: d?.statusSenderName,
@@ -143,23 +149,31 @@ const Incoming = () => {
   const processed = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return patients.filter(p => {
+      if (statusFilter !== 'all' && p.needsCheck !== (statusFilter === 'confirm')) return false
       if (!q) return true
       const matchName = p.name.toLowerCase().includes(q)
       const matchId = String(p.displayId || '').toLowerCase().includes(q)
       const matchStatus = String(p.status || '').toLowerCase().includes(q)
       return matchName || matchId || matchStatus
     })
-  }, [patients, searchQuery])
+  }, [patients, searchQuery, statusFilter])
 
   const totalPages = Math.max(1, Math.ceil(processed.length / patientsPerPage))
   const startIndex = (currentPage - 1) * patientsPerPage
   const current = processed.slice(startIndex, startIndex + patientsPerPage)
 
-  const awaitingCount = patients.length
+  const confirmCount = patients.filter((p) => p.needsCheck).length
+  const queueTabs = [
+    { key: 'all', label: 'All', count: patients.length },
+    { key: 'confirm', label: 'To confirm', count: confirmCount },
+    { key: 'dispense', label: 'To dispense', count: patients.length - confirmCount },
+  ]
 
   const handleViewDetails = (p) => {
     const id = p?.patientId || p?.id
     if (!id) return
+    // Confirming a prescription does not need the patient, so it says nothing about where they are.
+    if (!p.needsCheck) markPatientOpened(p.type, p.id)
     navigate(`/dashboard/pharmacist/incoming/${id}`, {
       state: {
         dependantId: p.dependantId || null,
@@ -257,11 +271,21 @@ const Incoming = () => {
               )}
             </div>
 
-            {/* Queue Badge (Only Awaiting Pharmacy) */}
             <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-primary text-primary-content shadow-xs flex items-center gap-1.5">
-                Awaiting Pharmacy ({processed.length})
-              </span>
+              {queueTabs.map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  aria-pressed={statusFilter === tab.key}
+                  onClick={() => {
+                    setStatusFilter(tab.key)
+                    setCurrentPage(1)
+                  }}
+                  className={`btn btn-sm rounded-xl text-xs ${statusFilter === tab.key ? 'btn-primary' : 'btn-ghost border border-base-300'}`}
+                >
+                  {tab.label} ({tab.count})
+                </button>
+              ))}
             </div>
           </div>
 
@@ -320,7 +344,7 @@ const Incoming = () => {
                     searchQuery
                       ? 'No matching patients found for your search query.'
                       : statusFilter !== 'all'
-                      ? 'No patients found under this specific status filter.'
+                      ? 'Nobody is waiting here right now.'
                       : 'There are currently no patients in the pharmacy queue.'
                   }
                   actionLabel={searchQuery ? 'Clear search' : 'Refresh Queue'}
@@ -359,6 +383,7 @@ const Incoming = () => {
                                 .filter(Boolean).join(' • ')}
                             </p>
                           )}
+                          <OpenedElsewhereNote opened={p.openedElsewhere} />
                         </div>
                       </div>
                     </div>
@@ -387,6 +412,7 @@ const Incoming = () => {
                     <div className="col-span-6 md:col-span-2" onClick={(e) => e.stopPropagation()}>
                       <PatientStatusBadge
                         status={p.status}
+                        label={p.needsCheck ? 'To confirm' : 'To dispense'}
                         statusSenderName={p.statusSenderName}
                         statusUser={p.statusUser}
                         updatedAt={p.updatedAt}

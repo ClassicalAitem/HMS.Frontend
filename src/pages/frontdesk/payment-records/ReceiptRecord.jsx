@@ -1,3 +1,4 @@
+import { formatPaymentDestinations, getPaymentShares } from '@/utils/paymentDestination';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FrontdeskLayout } from '@/layouts/frontdesk';
 import KolakLoader from '@/components/common/KolakLoader';
@@ -87,7 +88,8 @@ const FrontDeskPaymentRecords = () => {
 
       const frontdeskDestinations = ['form', 'consultation', 'laboratory', 'pharmacy', 'admission'];
       const filteredList = list.filter((a) =>
-        !a.paymentDestination || frontdeskDestinations.includes(a.paymentDestination)
+        getPaymentShares(a).length === 0 ||
+        getPaymentShares(a).some((share) => frontdeskDestinations.includes(share.destination))
       );
 
       // Check missing dependants
@@ -128,7 +130,7 @@ const FrontDeskPaymentRecords = () => {
         const amountNum = Number(a.amountPaid || 0);
         const statusLower = String(a.status || 'pending').toLowerCase();
         const methodLower = String(a.paymentMethod || 'cash').toLowerCase();
-        const destLower = String(a.paymentDestination || 'general').toLowerCase();
+        const destLower = getPaymentShares(a).map((share) => share.destination).join(' ') || 'general';
         const rawDate = a.paidAt || a.updatedAt || a.createdAt;
 
         return {
@@ -139,7 +141,7 @@ const FrontDeskPaymentRecords = () => {
           guardianName,
           paymentMethod: a.paymentMethod || 'N/A',
           methodLower,
-          paymentDestination: a.paymentDestination || 'General',
+          paymentDestination: formatPaymentDestinations(a, 'General'),
           destLower,
           paidBy: a.paidBy || 'N/A',
           status: a.status || 'pending',

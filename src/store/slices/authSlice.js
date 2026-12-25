@@ -1,4 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
+import { syncFromNewToken } from '@/utils/serverClock';
 import { authAPI } from '../../services/api/authAPI';
 import { getErrorMessage } from '../../utils/errorHandler';
 
@@ -26,6 +27,7 @@ export const loginUser = createAsyncThunk(
       // Handle the API response structure
       if (response.data.success) {
         const { token, ...userData } = response.data.data;
+        syncFromNewToken(token);
         
         const processedData = {
           token,

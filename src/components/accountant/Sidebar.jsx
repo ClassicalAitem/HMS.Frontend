@@ -1,6 +1,6 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
-import { FaThLarge, FaMoneyBillWave, FaReceipt, FaBoxes, FaBook, FaUsers } from "react-icons/fa";
+import { FaThLarge, FaMoneyBillWave, FaReceipt, FaBoxes, FaBook, FaUsers, FaHandHoldingUsd } from "react-icons/fa";
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
 const Sidebar = ({ onCloseSidebar }) => {
@@ -24,6 +24,12 @@ const Sidebar = ({ onCloseSidebar }) => {
       label: "Expenses",
       path: "/accountant/expenses",
       active: location.pathname === "/accountant/expenses",
+    },
+    {
+      icon: FaHandHoldingUsd,
+      label: "Owed to Patients",
+      path: "/accountant/owed",
+      active: location.pathname === "/accountant/owed",
     },
     {
       icon: FaBook,

@@ -1,3 +1,4 @@
+import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
@@ -261,7 +262,7 @@ const PaymentReceiptHistory = () => {
                           ₦ {Number(receipt.amountPaid).toLocaleString()}
                         </td>
                         <td>{receipt.paymentMethod}</td>
-                        <td>{receipt.paymentDestination}</td>
+                        <td>{formatPaymentDestinations(receipt)}</td>
                         <td>
                           <span className={`badge badge-sm ${
                             receipt.status === "paid" ? "badge-success" :

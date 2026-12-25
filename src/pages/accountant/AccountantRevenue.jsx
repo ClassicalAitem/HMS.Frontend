@@ -184,7 +184,7 @@ const AccountantRevenue = () => {
               Revenue Streams & Payment Channels
             </h1>
             <p className="text-xs sm:text-sm text-base-content/70 mt-1">
-              Track all 11 hospital revenue streams, Cash / POS / Transfer / HMO channels, and individual patient bills.
+              Track all hospital revenue streams, Cash / POS / Transfer / HMO channels, and individual patient bills.
             </p>
           </div>
           <button
@@ -218,7 +218,7 @@ const AccountantRevenue = () => {
               }`}
               onClick={() => setActiveTab("streams")}
             >
-              11 Revenue Streams
+              Revenue Streams
             </button>
             <button
               className={`tab tab-sm sm:tab-md rounded-lg font-semibold ${
@@ -252,7 +252,7 @@ const AccountantRevenue = () => {
           )}
         </div>
 
-        {/* Tab 1: 11 Revenue Streams */}
+        {/* Tab 1: Revenue Streams */}
         {activeTab === "streams" && (
           <div className="bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm overflow-x-auto">
             <table className="table w-full">

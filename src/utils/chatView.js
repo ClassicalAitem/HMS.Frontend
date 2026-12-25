@@ -66,6 +66,9 @@ export const describeConversation = (conv, userRole) => {
   if (conv?.type === "broadcast") return "Announcements from management";
   if (String(conv?.targetRole || "").startsWith("support:")) return "Help from the support team";
   if (conv?.type === "group") return "Group chat";
+  if (conv?.isObserving && conv.people?.length) {
+    return `${conv.people.map((person) => readableRole(person.role)).join(" and ")}, view only`;
+  }
   if (conv?.type !== "role_group") return "Direct message";
   const crossDepartment =
     (conv.targetRole === "nurse" && (userRole === "doctor" || userRole === "surgeon")) ||

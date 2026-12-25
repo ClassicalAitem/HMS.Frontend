@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAppSelector } from '../../store/hooks';
+import { isTokenExpired } from '@/utils/serverClock';
 
 const ProtectedRoute = ({ children, allowedRoles = [] }) => {
   const { isAuthenticated, user, needsPasswordChange } = useAppSelector((state) => state.auth);
@@ -13,18 +14,7 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
   console.log('🔒 ProtectedRoute: needsPasswordChange:', needsPasswordChange);
 
   const token = useAppSelector((state) => state.auth.token);
-  const isExpired = useMemo(() => {
-    if (!token) return false;
-    try {
-      const parts = String(token).split('.');
-      if (parts.length !== 3) return false;
-      const payload = JSON.parse(decodeURIComponent(escape(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))));
-      const expMs = Number(payload?.exp || 0) * 1000;
-      return expMs > 0 && Date.now() >= expMs;
-    } catch {
-      return false;
-    }
-  }, [token]);
+  const isExpired = useMemo(() => isTokenExpired(token), [token]);
 
   if (isExpired) {
     return <Navigate to="/login" state={{ from: location }} replace />;

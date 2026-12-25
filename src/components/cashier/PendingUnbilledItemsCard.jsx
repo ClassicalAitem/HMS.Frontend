@@ -399,6 +399,15 @@ const PendingUnbilledItemsCard = ({
               isUnavailable,
               isPharmacistVerified,
               hasPharmacistConfirmedPrice: hasVerifiedValues || isUnavailable,
+              // The same rule the server applies before the cashier can bill or take money.
+              isPharmacistConfirmed:
+                isUnavailable ||
+                m.dispensedStatus === 'dispensed' ||
+                ['dispensed', 'completed'].includes(String(p.status || '').toLowerCase()) ||
+                (isPharmacistVerified &&
+                  Number(m.billedQuantity) > 0 &&
+                  m.unitPrice !== undefined &&
+                  m.unitPrice !== null),
               orderedBy: p.doctorName || 'Doctor',
             });
           });
@@ -567,6 +576,7 @@ const PendingUnbilledItemsCard = ({
           awaitingServiceChargePrice: Boolean(
             item.investigationId && !item.hasConfiguredServiceChargePrice
           ),
+          awaitingPharmacist: Boolean(!isHmoMode && item.prescriptionId && !item.isPharmacistConfirmed),
         };
       });
       const visiblePendingItems = admissionIdFilter
@@ -600,7 +610,8 @@ const PendingUnbilledItemsCard = ({
         .filter((item) =>
           !item.awaitingPlacementReview &&
           !item.awaitingProcedurePrice &&
-          !item.awaitingServiceChargePrice
+          !item.awaitingServiceChargePrice &&
+          !item.awaitingPharmacist
         )
         .map((item) => item.key);
       const keepSelection = preserveSelection && hasShownItems.current;
@@ -689,7 +700,8 @@ const PendingUnbilledItemsCard = ({
     (item) =>
       !item.awaitingPlacementReview &&
       !item.awaitingProcedurePrice &&
-      !item.awaitingServiceChargePrice
+      !item.awaitingServiceChargePrice &&
+      !item.awaitingPharmacist
   );
   const allBillableSelected = billableItems.length > 0 && billableItems.every((item) => selectedKeys.has(item.key));
   const someSelected = selectedKeys.size > 0 && !allBillableSelected;
@@ -707,7 +719,8 @@ const PendingUnbilledItemsCard = ({
     if (
       item?.awaitingPlacementReview ||
       item?.awaitingProcedurePrice ||
-      item?.awaitingServiceChargePrice
+      item?.awaitingServiceChargePrice ||
+      item?.awaitingPharmacist
     ) return;
     setSelectedKeys((prev) => {
       const next = new Set(prev);
@@ -723,6 +736,7 @@ const PendingUnbilledItemsCard = ({
         !it.awaitingPlacementReview &&
         !it.awaitingProcedurePrice &&
         !it.awaitingServiceChargePrice &&
+        !it.awaitingPharmacist &&
         selectedKeys.has(it.key)
     ),
     [items, selectedKeys]
@@ -1036,6 +1050,7 @@ const PendingUnbilledItemsCard = ({
                       !it.awaitingPlacementReview &&
                       !it.awaitingProcedurePrice &&
                       !it.awaitingServiceChargePrice &&
+                      !it.awaitingPharmacist &&
                       selectedKeys.has(it.key);
                     const lineTotal = Number(it.price || 0) * Number(it.quantity || 1);
                     return (
@@ -1052,7 +1067,8 @@ const PendingUnbilledItemsCard = ({
                             disabled={
                               it.awaitingPlacementReview ||
                               it.awaitingProcedurePrice ||
-                              it.awaitingServiceChargePrice
+                              it.awaitingServiceChargePrice ||
+                              it.awaitingPharmacist
                             }
                             onChange={() => toggleItem(it.key)}
                           />
@@ -1075,6 +1091,9 @@ const PendingUnbilledItemsCard = ({
                             <span className="badge badge-error badge-xs mt-0.5">
                               Missing billable surgical service charge
                             </span>
+                          )}
+                          {it.awaitingPharmacist && (
+                            <span className="badge badge-warning badge-xs mt-0.5">Waiting for pharmacy</span>
                           )}
                           {it.awaitingServiceChargePrice && (
                             <span className="badge badge-error badge-xs mt-0.5">

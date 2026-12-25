@@ -10,6 +10,8 @@ import toast from "react-hot-toast";
 import { useNotifications } from "@/contexts/NotificationContext";
 import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
+import OpenedElsewhereNote from "@/components/common/OpenedElsewhereNote";
+import { markPatientOpened } from "@/utils/openedPatient";
 import {
   FaFlask,
   FaEye,
@@ -120,6 +122,7 @@ const IncomingLaboratory = () => {
             time: stacked.time,
             dateFormatted: stacked.date,
             formattedDate: formatNigeriaDateTime(rawDate),
+            openedElsewhere: p?.openedElsewhere,
             snapshot: p,
           };
         });
@@ -151,6 +154,7 @@ const IncomingLaboratory = () => {
             time: stacked.time,
             dateFormatted: stacked.date,
             formattedDate: formatNigeriaDateTime(rawDate),
+            openedElsewhere: d?.openedElsewhere,
             snapshot: d,
           };
         });
@@ -214,6 +218,7 @@ const IncomingLaboratory = () => {
       toast.error("Patient ID is missing.");
       return;
     }
+    markPatientOpened(patient.type, patient.id);
     navigate(`/dashboard/laboratory/patients/${patient.patientId}`, {
       state: patient.dependantId ? { dependantId: patient.dependantId } : {},
     });
@@ -353,6 +358,7 @@ const IncomingLaboratory = () => {
                                 <div>
                                   <p className="font-bold text-sm text-base-content">{patient.name}</p>
                                   <p className="text-xs font-mono font-bold text-primary">{patient.displayId}</p>
+                                  <OpenedElsewhereNote opened={patient.openedElsewhere} />
                                 </div>
                               </div>
                               <span
@@ -413,6 +419,7 @@ const IncomingLaboratory = () => {
                                   {patient.gender} {patient.dob ? `· ${formatNigeriaDate(patient.dob)}` : ""}
                                   {patient.guardianName ? ` · Guardian: ${patient.guardianName}` : ""}
                                 </p>
+                                <OpenedElsewhereNote opened={patient.openedElsewhere} />
                               </div>
                             </div>
 

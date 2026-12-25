@@ -760,7 +760,8 @@ export const MessagesPage = () => {
               onRetry={deliverMessage}
             />
             <MessageComposer
-              readOnly={!isPrivileged && selectedConv.type === "broadcast"}
+              readOnly={selectedConv.isObserving || (!isPrivileged && selectedConv.type === "broadcast")}
+              readOnlyText={selectedConv.isObserving ? "You are only viewing this chat." : undefined}
               value={inputText}
               onChange={handleInputChange}
               onKeyDown={handleKeyDown}

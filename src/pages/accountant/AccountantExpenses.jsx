@@ -16,6 +16,8 @@ const EXPENSE_CATEGORIES = [
   { value: "equipment_maintenance", label: "Equipment Maintenance" },
   { value: "ambulance_fuel", label: "Ambulance & Fuel" },
   { value: "administrative", label: "Administrative" },
+  // Recorded automatically from Owed to Patients, so it is not offered in the form.
+  { value: "patient_refunds", label: "Patient Refunds", automatic: true },
   { value: "other", label: "Other Expenses" },
 ];
 
@@ -461,7 +463,7 @@ const AccountantExpenses = () => {
                     onChange={(e) => setForm({ ...form, category: e.target.value })}
                     className="select select-bordered select-sm w-full rounded-xl"
                   >
-                    {EXPENSE_CATEGORIES.map((c) => (
+                    {EXPENSE_CATEGORIES.filter((c) => !c.automatic).map((c) => (
                       <option key={c.value} value={c.value}>
                         {c.label}
                       </option>

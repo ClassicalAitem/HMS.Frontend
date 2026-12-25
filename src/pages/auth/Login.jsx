@@ -12,6 +12,7 @@ import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import { loginUser, clearError, logoutUser } from "../../store/slices/authSlice";
 import shiftAccessAPI from "../../services/api/shiftAccessAPI";
 import { lagosDayAndTime } from "@/utils/shiftTimes";
+import { isTokenExpired } from "@/utils/serverClock";
 import toast from "react-hot-toast";
 import AuthTest from "../../components/common/AuthTest";
 import RouteProtectionTest from "../../components/common/RouteProtectionTest";
@@ -68,17 +69,7 @@ const Login = () => {
     const localToken = localStorage.getItem('token');
     if (!localToken) return; // Do not auto-redirect if token is missing from localStorage (e.g. during or after logout)
     if (isAuthenticated && user) {
-      let expired = false;
-      try {
-        const parts = String(token || '').split('.');
-        if (parts.length === 3) {
-          const payload = JSON.parse(decodeURIComponent(escape(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))));
-          const expMs = Number(payload?.exp || 0) * 1000;
-          expired = expMs > 0 && Date.now() >= expMs;
-        }
-      } catch {}
-
-      if (expired) {
+      if (isTokenExpired(token)) {
         dispatch(logoutUser());
         return;
       }
@@ -421,7 +412,7 @@ const Login = () => {
               </div>
 
               <h3 className="text-xl font-bold text-base-content mb-1">
-                {shiftLockData?.isOffDay ? 'Today is your off day' : 'Your shift has ended'}
+                {shiftLockData?.isOffDay ? 'Today is your off day' : 'You are not on shift'}
               </h3>
               <p className="text-xs text-base-content/50 uppercase tracking-wider font-semibold mb-4">
                 Hospital Shift Schedule Policy

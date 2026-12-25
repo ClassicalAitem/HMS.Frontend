@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { logoutUser } from '../../store/slices/authSlice';
 import toast from 'react-hot-toast';
+import { isTokenExpired } from '@/utils/serverClock';
 
 const TokenExpirationHandler = () => {
   const navigate = useNavigate();
@@ -42,16 +43,9 @@ const TokenExpirationHandler = () => {
     window.addEventListener('auth:token-expired', handleTokenExpiration);
 
     const checkToken = () => {
-      if (!token) return;
-      try {
-        const parts = String(token).split('.');
-        if (parts.length !== 3) return;
-        const payload = JSON.parse(decodeURIComponent(escape(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))));
-        const expMs = Number(payload?.exp || 0) * 1000;
-        if (expMs > 0 && Date.now() >= expMs && !notified) {
-          window.dispatchEvent(new CustomEvent('auth:token-expired', { detail: { message: 'Your session has expired. Please log in again.' } }));
-        }
-      } catch {}
+      if (token && isTokenExpired(token) && !notified) {
+        window.dispatchEvent(new CustomEvent('auth:token-expired', { detail: { message: 'Your session has expired. Please log in again.' } }));
+      }
     };
 
     const intervalId = setInterval(checkToken, 60000);

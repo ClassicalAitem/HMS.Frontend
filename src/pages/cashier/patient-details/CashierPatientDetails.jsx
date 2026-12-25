@@ -1,3 +1,4 @@
+import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
@@ -996,7 +997,7 @@ const CashierPatientDetails = () => {
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-base-200 pb-4">
             <div>
               <h3 className="text-xl font-bold text-primary">Patient Credit Ledger</h3>
-              <p className="text-sm text-base-content/60">Credits owed to this patient, across care types</p>
+              <p className="text-sm text-base-content/60">Money we owe this patient: they paid too much, or paid for a service they did not get</p>
             </div>
             <div className="text-right">
               <p className="text-xs uppercase text-base-content/60">Credit Owed</p>
@@ -1026,7 +1027,7 @@ const CashierPatientDetails = () => {
                 value={creditForm.reason}
                 onChange={(event) => setCreditForm((current) => ({ ...current, reason: event.target.value }))}
                 className="input input-bordered input-sm"
-                placeholder="Why is this amount owed?"
+                placeholder="e.g. Paid for a scan but did not get it"
               />
             </label>
             <button type="submit" className="btn btn-primary btn-sm" disabled={savingCredit || creditsLoading}>
@@ -1064,7 +1065,7 @@ const CashierPatientDetails = () => {
                   <tr key={credit.id}>
                     <td>{formatNigeriaDateTime(credit.createdAt)}</td>
                     <td>{credit.reason}</td>
-                    <td>{credit.sourceReference || '—'}</td>
+                    <td>{credit.sourceReference?.replace(/^(change:|bill:|paidback:.*)/, '') || '—'}</td>
                     <td>{credit.createdByName || 'Staff'}</td>
                     <td className="text-right font-semibold">₦{Number(credit.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                   </tr>
@@ -1115,7 +1116,7 @@ const CashierPatientDetails = () => {
                       <td>{date}</td>
                       <td>₦ {Number(payment.amountPaid).toLocaleString()}</td>
                       <td>{payment.paymentMethod}</td>
-                      <td>{payment.paymentDestination}</td>
+                      <td>{formatPaymentDestinations(payment)}</td>
                       <td>
                         <span className={`badge badge-sm ${
                           payment.status === "paid" ? "badge-success" :

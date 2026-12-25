@@ -1,5 +1,5 @@
 import { MdOutlineDashboard, MdSupervisorAccount, MdSecurity, MdSettings, MdAnalytics, MdCalendarMonth, MdPregnantWoman, MdBiotech, MdEventNote, MdAccessTime, MdDirectionsWalk, MdInventory2 } from "react-icons/md";
-import { FaBed, FaFileInvoiceDollar, FaClipboardCheck, FaProcedures, FaIdCard, FaExclamationTriangle } from "react-icons/fa";
+import { FaBed, FaFileInvoiceDollar, FaClipboardCheck, FaProcedures, FaIdCard, FaExclamationTriangle, FaHandHoldingUsd } from "react-icons/fa";
 
 /** The hospital pages. The super admin and the developer share this list. */
 export const getSuperAdminMenu = (pathname) => {
@@ -51,6 +51,12 @@ export const getSuperAdminMenu = (pathname) => {
       label: 'Patient Billings',
       path: '/superadmin/billings',
       active: pathname.startsWith('/superadmin/billings')
+    },
+    {
+      icon: FaHandHoldingUsd,
+      label: 'Owed to Patients',
+      path: '/superadmin/owed',
+      active: pathname === '/superadmin/owed'
     },
     {
       icon: FaBed,

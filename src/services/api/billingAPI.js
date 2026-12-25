@@ -277,22 +277,30 @@ export const getReceiptsByOpdPatientId = async (opdPatientId) => {
   }
 };
 
+/** Which department each line of a bill belongs to. */
+export const getPaymentDestinations = async (billingId) => {
+  const response = await apiClient.get(`/receipt/destinations/${billingId}`, { skipErrorToast: true });
+  return Array.isArray(response.data?.data) ? response.data.data : [];
+};
+
 export const createReceipt = async (billingId, receiptData) => {
   if (!billingId) throw new Error('Billing ID is required');
   if (!receiptData || typeof receiptData !== 'object') throw new Error('receiptData must be an object');
 
-  const { amountPaid, paymentMethod, paidBy, hmoId, paymentDestination, bankName, senderName, cashierName, sessionId, dependantId, paidItemIndices } = receiptData;
+  const { amountPaid, paymentMethod, paidBy, hmoId, paymentDestination, bankName, senderName, cashierName, sessionId, dependantId, paidItemIndices, itemDestinations, excessHandling } = receiptData;
   if (amountPaid == null || isNaN(Number(amountPaid))) throw new Error('Valid amountPaid is required');
   if (!paymentMethod) throw new Error('Payment method is required');
   if (!paidBy) throw new Error('Payer information is required');
-  if (!paymentDestination) throw new Error('Payment destination is required');
 
   const payload = {
     amountPaid: Number(amountPaid),
     paymentMethod,
     paidBy,
-    paymentDestination,
   };
+
+  if (paymentDestination) payload.paymentDestination = paymentDestination;
+  if (itemDestinations && Object.keys(itemDestinations).length) payload.itemDestinations = itemDestinations;
+  if (excessHandling) payload.excessHandling = excessHandling;
 
   if (hmoId) payload.hmoId = hmoId;
   if (dependantId != null && dependantId !== '') payload.dependantId = dependantId;

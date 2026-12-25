@@ -73,6 +73,9 @@ const roleConfig = {
   },
 };
 
+// One Send can reach all of these together; the patient waits on each list until that department is done.
+const MULTI_SEND_ROLES = ['medical-laboratory', 'labtechnician', 'sonographer', 'pharmacist'];
+
 const initials = (firstName = '', lastName = '') =>
   `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase() || '?';
 
@@ -95,6 +98,7 @@ const SendPatientModal = ({
   const isMedicalDirector = location.pathname.includes('/medical-director/');
   const isFrontDesk = location.pathname.includes('/frontdesk/');
   const isCashier = location.pathname.includes('/cashier/');
+  const isHmo = location.pathname.includes('/hmo/');
   const isNurse = location.pathname.includes('/nurse/');
 
   const [isOpen, setIsOpen] = useState(false);
@@ -108,6 +112,7 @@ const SendPatientModal = ({
   const [consultationType, setConsultationType] = useState('Doctor');
   const [pendingInvestigationsList, setPendingInvestigationsList] = useState([]);
   const [pendingActionParams, setPendingActionParams] = useState(null);
+  const [tickedRoles, setTickedRoles] = useState([]);
 
   const getRoleStatuses = (role) => {
     return roleConfig[role]?.status;
@@ -128,8 +133,9 @@ const SendPatientModal = ({
     if (roles.includes('medical-laboratory') && roles.includes('labtechnician')) {
       roles = roles.filter(r => r !== 'labtechnician');
     }
-    if (isDoctor) {
-      roles = roles.filter(r => r !== 'medical-laboratory' && r !== 'labtechnician');
+    if (isDoctor || isMedicalDirector) {
+      // Patients pay first. The pharmacist already gets the prescription to confirm.
+      roles = roles.filter(r => !MULTI_SEND_ROLES.includes(r));
     }
     if (isFrontDesk && !notForConsultation) {
       // Restrict frontdesk to Cashier or HMO if they are here for consultation
@@ -144,7 +150,12 @@ const SendPatientModal = ({
       }
     }
     return roles;
-  }, [allowedRoles, isFrontDesk, notForConsultation, isNurse, activeConsultationType]);
+  }, [allowedRoles, isDoctor, isMedicalDirector, isFrontDesk, notForConsultation, isNurse, activeConsultationType]);
+
+  const tickableRoles = visibleRoles.filter((role) => MULTI_SEND_ROLES.includes(role));
+  const canTickSeveral = (isCashier || isHmo) && tickableRoles.length > 1;
+  const toggleRole = (role) =>
+    setTickedRoles((prev) => (prev.includes(role) ? prev.filter((r) => r !== role) : [...prev, role]));
 
     // Resolve the locked subject once, if we're scoped to a dependant
 const lockedSubject = useMemo(() => {
@@ -216,6 +227,7 @@ const lockedSubject = useMemo(() => {
   };
 
   const open = async () => {
+    setTickedRoles([]);
     setNotForConsultation(false);
     setConsultationType('Doctor');
     setPendingInvestigationsList([]);
@@ -362,7 +374,7 @@ const lockedSubject = useMemo(() => {
     setIsSending(false);
   }
 };
-  const handleSend = async (role, status, subject, force = false) => {
+  const handleSend = async (role, status, subject, force = false, alsoRoles = []) => {
     if (!subject?.id) {
       toast.error('No subject selected');
       return;
@@ -375,6 +387,10 @@ const lockedSubject = useMemo(() => {
         return;
       }
     }
+
+    const sendTo = alsoRoles.map((r) => roleConfig[r].status);
+    const statusUpdate = { status, ...(sendTo.length > 0 && { sendTo }) };
+    const destination = [role, ...alsoRoles].map((r) => roleConfig[r].label).join(', ');
 
     setIsSending(true);
     try {
@@ -394,17 +410,17 @@ const lockedSubject = useMemo(() => {
 
       let promise;
       if (isOpdPatient) {
-        promise = updateOpdPatient(subject.id, { status });
+        promise = updateOpdPatient(subject.id, statusUpdate);
       } else if (isDependent) {
-        promise = updateDependantStatus(subject.id, { status });
+        promise = updateDependantStatus(subject.id, statusUpdate);
       } else {
-        promise = updatePatientStatus(subject.id, { status });
+        promise = updatePatientStatus(subject.id, statusUpdate);
       }
 
       toast.promise(promise, {
-        loading: `Sending ${subject.label} to ${roleConfig[role].label}...`,
-        success: `${subject.label} sent to ${roleConfig[role].label}`,
-        error: (err) => err?.response?.data?.message || `Failed to send to ${roleConfig[role].label}`,
+        loading: `Sending ${subject.label} to ${destination}...`,
+        success: `${subject.label} sent to ${destination}`,
+        error: (err) => err?.response?.data?.message || `Failed to send to ${destination}`,
       });
 
       await promise;
@@ -415,6 +431,11 @@ const lockedSubject = useMemo(() => {
     } finally {
       setIsSending(false);
     }
+  };
+
+  const handleSendTicked = () => {
+    const [first, ...others] = tickableRoles.filter((role) => tickedRoles.includes(role));
+    if (first) handleSend(first, roleConfig[first].status, selectedSubject, false, others);
   };
 
   const handleConfirmStatus = () => {
@@ -569,8 +590,34 @@ const lockedSubject = useMemo(() => {
                     </div>
                   )}
 
+                  {canTickSeveral && (
+                    <div className="space-y-2 rounded-lg border border-base-300 p-3">
+                      <p className="text-sm font-medium">Tick everywhere the patient needs to go</p>
+                      {tickableRoles.map((role) => (
+                        <label key={role} className="flex items-center gap-3 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="checkbox checkbox-primary checkbox-sm"
+                            checked={tickedRoles.includes(role)}
+                            onChange={() => toggleRole(role)}
+                            disabled={isSending}
+                          />
+                          <span className="text-sm">{roleConfig[role].icon} {roleConfig[role].label}</span>
+                        </label>
+                      ))}
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm w-full"
+                        onClick={handleSendTicked}
+                        disabled={isSending || tickedRoles.length === 0}
+                      >
+                        {isSending ? <span className="loading loading-spinner loading-sm" /> : 'Send'}
+                      </button>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2 mt-2">
-                    {visibleRoles.map(role => {
+                    {visibleRoles.filter((role) => !canTickSeveral || !tickableRoles.includes(role)).map(role => {
                     const config = roleConfig[role];
                     const isDoctorRole = role === 'doctor' || role === 'medical-director';
                     const isBlocked = isDoctorRole && pendingInvestigationsList.length > 0;

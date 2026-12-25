@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { FaChevronLeft, FaChevronRight } from 'react-icons/fa';
-import { getHolidays, getMySchedules, getSchedules } from '@/services/api/rotaAPI';
-import { lagosClock } from '@/utils/shiftTimes';
+import { getHolidays, getMySchedules, getSchedules, getTeamSchedules } from '@/services/api/rotaAPI';
+import { useAppSelector } from '@/store/hooks';
+import TeamShifts from './TeamShifts';
+import { isFullDayShift, lagosClock } from '@/utils/shiftTimes';
+import { lagosToday } from '@/utils/serverClock';
 
 // --- Shift schedule helpers (local, noon-anchored to avoid timezone drift) ---
 const toDayKey = (value) => {
@@ -35,11 +38,16 @@ const MyShiftsPanel = ({ userId, isViewingOther = false }) => {
   const [schedule, setSchedule] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [weekStart, setWeekStart] = useState(() => startOfShiftWeek(new Date()));
+  const [tab, setTab] = useState('mine');
+  const [team, setTeam] = useState(null);
+  const [teamFailed, setTeamFailed] = useState(false);
+  const user = useAppSelector((state) => state.auth.user);
+  const showTeam = tab === 'team' && !isViewingOther;
+  const [weekStart, setWeekStart] = useState(() => startOfShiftWeek(lagosToday()));
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addShiftDays(weekStart, i)), [weekStart]);
   const keys = useMemo(() => days.map(toDayKey), [days]);
-  const todayKey = toDayKey(new Date());
+  const todayKey = toDayKey(lagosToday());
   const holidaySet = useMemo(() => new Set(holidays.map((h) => toDayKey(h.date))), [holidays]);
 
   const fetchSchedule = useCallback(async () => {
@@ -66,8 +74,30 @@ const MyShiftsPanel = ({ userId, isViewingOther = false }) => {
     fetchSchedule();
   }, [fetchSchedule]);
 
+  useEffect(() => {
+    if (!showTeam) return undefined;
+    let current = true;
+    setTeam(null);
+    setTeamFailed(false);
+    getTeamSchedules({ date: keys.join(',') })
+      .then((rows) => current && setTeam(rows))
+      .catch(() => current && setTeamFailed(true));
+    return () => {
+      current = false;
+    };
+  }, [showTeam, keys]);
+
   return (
     <div className="space-y-4">
+      {!isViewingOther && (
+        <div role="tablist" aria-label="Shifts" className="tabs tabs-box w-fit">
+          {[['mine', 'My shifts'], ['team', 'My team']].map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={`tab ${tab === id ? 'tab-active' : ''}`} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -84,7 +114,7 @@ const MyShiftsPanel = ({ userId, isViewingOther = false }) => {
           <button
             type="button"
             className="btn btn-ghost btn-xs"
-            onClick={() => setWeekStart(startOfShiftWeek(new Date()))}
+            onClick={() => setWeekStart(startOfShiftWeek(lagosToday()))}
           >
             This week
           </button>
@@ -99,7 +129,15 @@ const MyShiftsPanel = ({ userId, isViewingOther = false }) => {
         </button>
       </div>
 
-      {loading ? (
+      {showTeam ? (
+        teamFailed ? (
+          <p className="py-6 text-center text-sm">Your team&apos;s shifts could not be loaded. Close this and try again.</p>
+        ) : team ? (
+          <TeamShifts team={team} days={days} keys={keys} todayKey={todayKey} userId={user?.id || user?._id} />
+        ) : (
+          <div className="skeleton h-40 w-full rounded-xl" />
+        )
+      ) : loading ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
           {Array.from({ length: 7 }).map((_, i) => (
             <div key={i} className="skeleton h-20 w-full rounded-xl" />
@@ -129,7 +167,7 @@ const MyShiftsPanel = ({ userId, isViewingOther = false }) => {
                 {entry ? (
                   <div className="mt-1.5">
                     <p className={`text-xs font-bold ${isOff ? 'text-base-content/50' : 'text-primary'}`}>
-                      {SHIFT_LABELS[entry.shift] || entry.shift}
+                      {isFullDayShift(entry) ? '24 hours' : SHIFT_LABELS[entry.shift] || entry.shift}
                     </p>
                     {!isOff && (
                       <p className="text-[11px] text-base-content/60 mt-0.5">
@@ -148,7 +186,7 @@ const MyShiftsPanel = ({ userId, isViewingOther = false }) => {
           })}
         </div>
       )}
-      {!loading && schedule.length === 0 && (
+      {!showTeam && !loading && schedule.length === 0 && (
         <p className="text-xs text-base-content/50 text-center">No shifts have been set for this week yet.</p>
       )}
     </div>

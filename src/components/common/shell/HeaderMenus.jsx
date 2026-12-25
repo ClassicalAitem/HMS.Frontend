@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiBell, FiMoon, FiSun, FiUser, FiLock, FiLogOut, FiCommand } from 'react-icons/fi';
+import { FiBell, FiMoon, FiSun, FiUser, FiLock, FiLogOut, FiCommand, FiCalendar } from 'react-icons/fi';
 import { FaVial, FaUserClock } from 'react-icons/fa';
 import { useAppSelector } from '@/store/hooks';
 import { useNotifications } from '@/contexts/NotificationContext';
@@ -146,6 +146,9 @@ export const UserMenu = () => {
           </div>
           <div className="p-2">
             <Link to="/profile" onClick={close} className={row}><FiUser /> My profile</Link>
+            <button type="button" className={row} onClick={() => { close(); window.dispatchEvent(new Event('open-shifts')); }}>
+              <FiCalendar /> Shifts
+            </button>
             <Link to="/change-password" onClick={close} className={row}><FiLock /> Change password</Link>
             <button type="button" className={row} onClick={() => { close(); window.openShortcutsGuide?.(); }}>
               <FiCommand /> Keyboard shortcuts

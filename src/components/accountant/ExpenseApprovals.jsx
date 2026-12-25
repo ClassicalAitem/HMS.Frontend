@@ -12,6 +12,7 @@ const CATEGORY_LABELS = {
   equipment_maintenance: 'Equipment Maintenance',
   ambulance_fuel: 'Ambulance & Fuel',
   administrative: 'Administrative',
+  patient_refunds: 'Patient Refunds',
   other: 'Other Expenses',
 }
 
@@ -195,6 +196,9 @@ const ExpenseApprovals = () => {
                       {`${approved ? 'Approved' : 'Rejected'} by ${expense.reviewedByName || 'approver'}${expense.reviewedByRole ? ` (${roleLabel(expense.reviewedByRole)})` : ''}`}
                       {expense.reviewedAt ? ` · ${formatNigeriaDateTimeShort(expense.reviewedAt)}` : ''}
                     </p>
+                    {expense.description && (
+                      <p className="text-sm text-base-content/80 whitespace-pre-wrap">{expense.description}</p>
+                    )}
                     {expense.reviewNote && (
                       <p className="text-xs text-base-content/60 whitespace-pre-wrap">{`“${expense.reviewNote}”`}</p>
                     )}
@@ -244,7 +248,7 @@ const ExpenseApprovals = () => {
                         : ''}
                     </p>
                     {expense.description && (
-                      <p className="text-xs text-base-content/60 whitespace-pre-wrap">{expense.description}</p>
+                      <p className="text-sm text-base-content/80 whitespace-pre-wrap">{expense.description}</p>
                     )}
                   </div>
 

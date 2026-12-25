@@ -71,6 +71,7 @@ const MessageBubble = ({
   showName,
   isFollowUp,
   canChange,
+  viewOnly,
   highlight,
   currentUserId,
   actionsOpen,
@@ -122,11 +123,11 @@ const MessageBubble = ({
             } ${actionsOpen ? "visible opacity-100" : "invisible opacity-0"}`}
           >
             <div className="flex rounded-full border border-base-300 bg-base-100 p-0.5 shadow-md">
-              <ActionButton label="React" icon={FaSmile} onClick={act(() => onPickerChange(true))} />
-              <ActionButton label="Reply" icon={FaReply} onClick={act(onReply)} />
+              {!viewOnly && <ActionButton label="React" icon={FaSmile} onClick={act(() => onPickerChange(true))} />}
+              {!viewOnly && <ActionButton label="Reply" icon={FaReply} onClick={act(onReply)} />}
               {isMe && canChange && <ActionButton label="Edit" icon={FaPencilAlt} onClick={act(onEdit)} />}
               <ActionButton label="Seen by" icon={FaInfoCircle} onClick={act(onInfo)} />
-              {canChange && <ActionButton label="Delete" icon={FaTrashAlt} onClick={act(onDelete)} danger />}
+              {canChange && !viewOnly && <ActionButton label="Delete" icon={FaTrashAlt} onClick={act(onDelete)} danger />}
             </div>
           </div>
         )}
@@ -225,8 +226,8 @@ const MessageBubble = ({
       <MessageReactionBadges
         reactions={msg.reactions}
         currentUserId={currentUserId}
-        onToggleReaction={onReact}
-        onOpenPicker={() => onPickerChange(true)}
+        onToggleReaction={viewOnly ? () => {} : onReact}
+        onOpenPicker={() => !viewOnly && onPickerChange(true)}
         align={isMe ? "end" : "start"}
       />
     </div>
@@ -303,7 +304,8 @@ const MessageThread = ({
               <MessageBubble
                 msg={msg}
                 isMe={isMe}
-                showName={!isMe && !isFollowUp && conversation.type !== "direct"}
+                showName={!isMe && !isFollowUp && (conversation.type !== "direct" || conversation.isObserving)}
+                viewOnly={conversation.isObserving}
                 isFollowUp={isFollowUp}
                 canChange={age <= EDIT_LIMIT_MINUTES && (isMe || isPrivileged)}
                 highlight={highlight}

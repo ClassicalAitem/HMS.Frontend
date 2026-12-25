@@ -1,3 +1,4 @@
+import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   FaDownload,
@@ -53,7 +54,7 @@ const TransactionsTab = () => {
             : a.senderName || a.patientName || 'Medical Patient';
 
           const serviceName =
-            a.paymentDestination ||
+            formatPaymentDestinations(a, '') ||
             (a.billing?.itemDetails && a.billing.itemDetails.length > 0
               ? `${a.billing.itemDetails[0].description || a.billing.itemDetails[0].code || 'Item'} (${a.billing.itemDetails.length} items)`
               : 'Clinical Services');

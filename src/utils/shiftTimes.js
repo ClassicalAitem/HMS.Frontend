@@ -7,6 +7,15 @@ export const lagosClock = (value) =>
 export const lagosDayAndTime = (value) =>
   `${new Date(value).toLocaleDateString('en-GB', { timeZone: LAGOS, weekday: 'short', day: 'numeric', month: 'short' })}, ${lagosClock(value)}`;
 
+/** A 24 hour shift, for example 08:00 to 08:00 the next day. */
+export const isFullDayShift = (entry) =>
+  Boolean(entry?.shift !== 'off' && entry?.startsAt && entry?.endsAt)
+  && new Date(entry.endsAt) - new Date(entry.startsAt) === 86_400_000;
+
+/** Finished shifts are kept as a record. One without times is over when its day ends in Lagos. */
+export const isShiftOver = (entry, now) =>
+  (entry.endsAt ? new Date(entry.endsAt).getTime() : Date.parse(`${String(entry.date).slice(0, 10)}T23:00:00Z`)) <= now;
+
 /** Value for a datetime-local input, in Lagos time. */
 export const toLagosInput = (date) => {
   const shifted = new Date(date.getTime() + 3600000);

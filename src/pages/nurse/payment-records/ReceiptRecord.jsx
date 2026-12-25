@@ -1,3 +1,4 @@
+import { formatPaymentDestinations, onlyDestinations } from '@/utils/paymentDestination';
 /* eslint-disable no-unused-vars */
 import React, { useState, useEffect, useMemo } from 'react';
 import { NurseLayout } from '@/layouts/nurse';
@@ -26,7 +27,7 @@ const NursePaymentRecords = () => {
         const list = Array.isArray(raw) ? raw : (raw.receipts ?? []);
 
         const nurseDestinations = ['medication', 'treatment', 'nursing'];
-        const filteredList = list.filter(a => nurseDestinations.includes(String(a.paymentDestination || '').toLowerCase()));
+        const filteredList = list.map(a => onlyDestinations(a, nurseDestinations)).filter(Boolean);
 
         // Get start of today (midnight local time)
         const startOfToday = new Date();
@@ -53,7 +54,7 @@ const NursePaymentRecords = () => {
             transactionId: a.reference || `Kolak-${idx + 1}`,
             name: patientName || 'N/A',
             paymentMethod: a.paymentMethod || 'N/A',
-            paymentDestination: a.paymentDestination || 'N/A',
+            paymentDestination: formatPaymentDestinations(a),
             paidBy: a.paidBy || 'N/A',
             status: a.status || 'pending',
             amount: `₦ ${Number(a.amountPaid || 0).toLocaleString()}`,

@@ -4,6 +4,7 @@ import { FaPlus } from 'react-icons/fa';
 import shiftAccessAPI from '@/services/api/shiftAccessAPI';
 import { getDisplayName, getRoleLabel } from '@/utils/rolePaths';
 import { fromLagosInput, isShiftExempt, lagosDayAndTime, toLagosInput } from '@/utils/shiftTimes';
+import { serverNow } from '@/utils/serverClock';
 
 const HOUR = 3600000;
 const roleText = (role) => String(role || '').replace(/-/g, ' ');
@@ -11,7 +12,7 @@ const roleText = (role) => String(role || '').replace(/-/g, ' ');
 /** Choose until when a person may keep using their account. */
 export const GrantDialog = ({ staff, member, request, onClose, onSaved }) => {
   const [userId, setUserId] = useState(member?.id || request?.userId || '');
-  const [until, setUntil] = useState(() => toLagosInput(new Date(Date.now() + 8 * HOUR)));
+  const [until, setUntil] = useState(() => toLagosInput(new Date(serverNow() + 8 * HOUR)));
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -53,8 +54,8 @@ export const GrantDialog = ({ staff, member, request, onClose, onSaved }) => {
             type="datetime-local"
             required
             className="input input-bordered mt-1 w-full"
-            min={toLagosInput(new Date())}
-            max={toLagosInput(new Date(Date.now() + 48 * HOUR))}
+            min={toLagosInput(new Date(serverNow()))}
+            max={toLagosInput(new Date(serverNow() + 48 * HOUR))}
             value={until}
             onChange={(e) => setUntil(e.target.value)}
           />
@@ -98,7 +99,7 @@ const SettingsCard = ({ settings, onSaved }) => {
       <label className="flex items-start justify-between gap-4">
         <span>
           <span className="block font-semibold">Lock accounts when a shift ends</span>
-          <span className="block text-sm text-base-content/65">Turn this off in an emergency. Every account opens within half a minute.</span>
+          <span className="block text-sm text-base-content/65">Staff who have never been given a shift stay open. Turn this off in an emergency and every account opens within half a minute.</span>
         </span>
         <input
           type="checkbox"
@@ -117,7 +118,7 @@ const SettingsCard = ({ settings, onSaved }) => {
       >
         <div>
           <h3 className="font-semibold">Usual shift times</h3>
-          <p className="text-sm text-base-content/65">Filled in when you add a shift. Shifts already on the rota do not change.</p>
+          <p className="text-sm text-base-content/65">Used until a person has their own times. Shifts already on the rota do not change.</p>
         </div>
         {Object.keys(presets).map((kind) => (
           <div key={kind} className="grid grid-cols-[6rem_1fr_1fr] items-center gap-3 text-sm">

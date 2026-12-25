@@ -27,6 +27,12 @@ const GlobalShortcutManager = () => {
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false);
 
+  useEffect(() => {
+    const openShifts = () => setIsShiftModalOpen(true);
+    window.addEventListener('open-shifts', openShifts);
+    return () => window.removeEventListener('open-shifts', openShifts);
+  }, []);
+
   // Automatically reset any open modals when user logs out
   useEffect(() => {
     if (!isLoggedIn) {

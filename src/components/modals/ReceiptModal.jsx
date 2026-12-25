@@ -3,6 +3,8 @@ import { FaTimes } from 'react-icons/fa';
 import { toast } from 'react-hot-toast';
 import { useAppSelector } from '../../store/hooks';
 import { getDiscountDisplay } from '@/utils/discountUtils';
+import { getPaymentDestinations } from '@/services/api/billingAPI';
+import { DESTINATION_LABELS, splitPayment } from '@/utils/paymentDestination';
 import { applyPatientCreditToBill, getPatientCredits } from '@/services/api/patientCreditAPI';
 
 const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, onSubmit, onCreditApplied }) => {
@@ -12,25 +14,29 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
 
   const [formData, setFormData] = useState({
     amountPaid: '',
-    paymentMethod: 'Select payment method',
+    paymentMethod: '',
     paidBy: 'self',
-    paymentDestination: 'Select Destination',
+    paymentDestination: '',
     bankName: '',
     senderName: '',
     sessionId: '',
   });
 
   const [selectedItems, setSelectedItems] = useState([]);
+  const [billLines, setBillLines] = useState([]);
+  const [linesFailed, setLinesFailed] = useState(false);
+  const [corrections, setCorrections] = useState({});
   // A discount on the bill was approved by the Medical Director / Super Admin; the cashier cannot switch it off.
   const applyDiscount = Number(activeBilling?.discountAmount) > 0;
-  const [excessHandling, setExcessHandling] = useState('credit');
+  const [excessHandling, setExcessHandling] = useState('');
   const [creditBalance, setCreditBalance] = useState(0);
   const [applyingCredit, setApplyingCredit] = useState(false);
   const canHoldCredit = Boolean(activeBilling?.patientId || (!activeBilling?.opdPatientId && patientId));
 
   useEffect(() => {
     let active = true;
-    setExcessHandling(canHoldCredit ? 'credit' : 'change');
+    // The cashier must say what happened to the extra money. Nothing is assumed.
+    setExcessHandling(canHoldCredit ? '' : 'change');
     if (isOpen && canHoldCredit && (activeBilling?.patientId || patientId)) {
       getPatientCredits(
         activeBilling?.patientId || patientId,
@@ -50,6 +56,19 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
     patientId,
     canHoldCredit,
   ]);
+
+  const lineCount = activeBilling?.itemDetails?.length || 0;
+  useEffect(() => {
+    setBillLines([]);
+    setCorrections({});
+    setLinesFailed(false);
+    if (!isOpen || !billingId || !lineCount) return undefined;
+    let active = true;
+    getPaymentDestinations(billingId)
+      .then((lines) => { if (active) setBillLines(lines); })
+      .catch(() => { if (active) setLinesFailed(true); });
+    return () => { active = false; };
+  }, [isOpen, billingId, lineCount]);
 
   // Initialize selected items (unpaid items)
   useEffect(() => {
@@ -114,15 +133,16 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
     onSubmit({
       ...formData,
       paidItemIndices: selectedItems,
-      excessHandling,
+      excessHandling: excess > 0 ? excessHandling : '',
+      itemDestinations: corrections,
     });
     onClose();
     // Reset form
     setFormData({
       amountPaid: '',
-      paymentMethod: 'Select payment method',
+      paymentMethod: '',
       paidBy: 'self',
-      paymentDestination: 'Select Destination',
+      paymentDestination: '',
       bankName: '',
       senderName: userFullName,
       sessionId: '',
@@ -134,9 +154,9 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
     // Reset form
     setFormData({
       amountPaid: '',
-      paymentMethod: 'Select payment method',
+      paymentMethod: '',
       paidBy: 'self',
-      paymentDestination: 'Select Destination',
+      paymentDestination: '',
       bankName: '',
       senderName: userFullName,
       sessionId: '',
@@ -158,6 +178,11 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
   const netPayable = Math.min(itemsNet, billBalance);
   const tendered = Number(formData.amountPaid) || 0;
   const excess = Math.max(0, tendered - billBalance);
+  const linesWithDestination = billLines.map((line) => ({
+    ...line,
+    destination: corrections[line.index] || line.destination,
+  }));
+  const paymentShares = splitPayment(Math.min(tendered, billBalance), linesWithDestination, selectedItems);
   const creditToUse = Math.floor(Math.min(creditBalance, billBalance));
 
   const handlePayFromCredit = async () => {
@@ -228,12 +253,12 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
                     Select All
                   </label>
                 </div>
-                <div className="bg-base-200 rounded-lg p-2 max-h-40 overflow-y-auto space-y-1">
+                <div className="bg-base-200 rounded-lg p-2 max-h-56 overflow-y-auto space-y-1">
                   {activeBilling.itemDetails.map((item, index) => {
                     const isPaid = item.paymentStatus === 'paid' || item.hmoStatus === 'approved' || item.isCleared === true || activeBilling.isCleared;
                     return (
-                      <label key={index} className={`flex items-center justify-between p-2 rounded-md ${isPaid ? 'opacity-50' : 'cursor-pointer hover:bg-base-100'}`}>
-                        <div className="flex items-center gap-3">
+                      <div key={index} className={`flex items-center justify-between gap-2 p-2 rounded-md ${isPaid ? 'opacity-50' : 'hover:bg-base-100'}`}>
+                        <label className={`flex min-w-0 flex-1 items-center gap-3 ${isPaid ? '' : 'cursor-pointer'}`}>
                           <input
                             type="checkbox"
                             className="checkbox checkbox-sm checkbox-primary"
@@ -251,11 +276,26 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
                             <span className="text-sm font-medium">{item.description} {item.code ? `(${item.code})` : ''}</span>
                             <span className="text-xs opacity-70">Qty: {item.quantity}</span>
                           </div>
+                        </label>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span className="text-sm font-bold">₦{Number(item.total).toLocaleString()}</span>
+                          {!isPaid && linesWithDestination[index] && (
+                            <select
+                              className="select select-bordered select-xs w-36"
+                              aria-label={`Destination for ${item.description}`}
+                              value={linesWithDestination[index].destination}
+                              onChange={(e) => {
+                                const { value } = e.target;
+                                setCorrections((prev) => ({ ...prev, [index]: value }));
+                              }}
+                            >
+                              {Object.entries(DESTINATION_LABELS).map(([key, label]) => (
+                                <option key={key} value={key}>{label}</option>
+                              ))}
+                            </select>
+                          )}
                         </div>
-                        <div className="text-sm font-bold">
-                          ₦{Number(item.total).toLocaleString()}
-                        </div>
-                      </label>
+                      </div>
                     );
                   })}
                 </div>
@@ -347,27 +387,40 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
                   ₦{tendered.toLocaleString()} received for a ₦{billBalance.toLocaleString()} balance — ₦{excess.toLocaleString()} extra.
                 </p>
                 <p className="text-xs text-base-content/70">Only ₦{billBalance.toLocaleString()} is recorded against this bill.</p>
-                <div className="flex flex-wrap gap-4">
-                  <label className={`flex items-center gap-2 ${canHoldCredit ? 'cursor-pointer' : 'opacity-50'}`}>
-                    <input
-                      type="radio"
-                      className="radio radio-sm radio-primary"
-                      checked={excessHandling === 'credit'}
-                      disabled={!canHoldCredit}
-                      onChange={() => setExcessHandling('credit')}
-                    />
-                    Keep ₦{excess.toLocaleString()} as patient credit
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      className="radio radio-sm radio-primary"
-                      checked={excessHandling === 'change'}
-                      onChange={() => setExcessHandling('change')}
-                    />
-                    Gave it back as change
-                  </label>
-                </div>
+                <fieldset>
+                  <legend className="mb-2 font-semibold">What happened to the extra ₦{excess.toLocaleString()}?</legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {[
+                      { id: 'change', title: 'I gave it back', note: 'The patient left with the change.', disabled: false },
+                      {
+                        id: 'credit',
+                        title: 'We are keeping it',
+                        note: canHoldCredit ? 'Saved as credit for their next bill.' : 'This patient has no file to hold credit.',
+                        disabled: !canHoldCredit,
+                      },
+                    ].map((choice) => (
+                      <label
+                        key={choice.id}
+                        className={`flex items-start gap-2 rounded-lg border p-3 ${
+                          excessHandling === choice.id ? 'border-primary bg-primary/10' : 'border-base-300 bg-base-100'
+                        } ${choice.disabled ? 'opacity-50' : 'cursor-pointer'}`}
+                      >
+                        <input
+                          type="radio"
+                          name="excessHandling"
+                          className="radio radio-sm radio-primary mt-0.5"
+                          checked={excessHandling === choice.id}
+                          disabled={choice.disabled}
+                          onChange={() => setExcessHandling(choice.id)}
+                        />
+                        <span>
+                          <span className="block font-semibold">{choice.title}</span>
+                          <span className="block text-xs text-base-content/70">{choice.note}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
               </div>
             )}
 
@@ -394,25 +447,37 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
                 <label className="block mb-2 text-sm font-medium text-base-content">
                   Payment Destination
                 </label>
-                <select
-                  name="paymentDestination"
-                  value={formData.paymentDestination}
-                  onChange={handleInputChange}
-                  className="w-full select select-bordered"
-                  required
-                >
-                  <option value="">Select Destination</option>
-                  <option value="form">Form Registration</option>
-                  <option value="pharmacy">pharmacy</option>
-                  <option value="lab_test">Lab Test</option>
-                  <option value="consultation">Consultation</option>
-                  <option value="surgery">Surgery</option>
-                  <option value="radiology">Radiology</option>
-                  <option value="admission">Admission</option>
-                  <option value="nursing">Nursing</option>
-                  <option value="vaccination">Vaccination</option>
-                  <option value="laboratory">Laboratory</option>
-                </select>
+                {lineCount > 0 ? (
+                  <div className="rounded-lg border border-base-300 bg-base-200/60 p-3 text-sm" aria-live="polite">
+                    {paymentShares.length > 0 ? (
+                      <ul className="space-y-1">
+                        {paymentShares.map((share) => (
+                          <li key={share.destination} className="flex justify-between gap-3">
+                            <span>{DESTINATION_LABELS[share.destination]}</span>
+                            <span className="font-semibold">₦{share.amount.toLocaleString()}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="text-base-content/60">
+                        {linesFailed ? 'Will be worked out when you save.' : 'Pick the items being paid for.'}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <select
+                    name="paymentDestination"
+                    value={formData.paymentDestination}
+                    onChange={handleInputChange}
+                    className="w-full select select-bordered"
+                    required
+                  >
+                    <option value="">Select Destination</option>
+                    {['form', 'consultation', 'laboratory', 'radiology', 'pharmacy', 'admission', 'surgery', 'nursing', 'vaccination'].map((key) => (
+                      <option key={key} value={key}>{DESTINATION_LABELS[key]}</option>
+                    ))}
+                  </select>
+                )}
               </div>
             </div>
 
@@ -483,6 +548,7 @@ const ReceiptModal = ({ isOpen, onClose, billingId, billing, bill, patientId, on
                 disabled={
                   !formData.amountPaid ||
                   !formData.paymentMethod ||
+                  (excess > 0 && !excessHandling) ||
                   (formData.paymentMethod === 'transfer' && (!formData.bankName || !formData.senderName))
                 }
               >

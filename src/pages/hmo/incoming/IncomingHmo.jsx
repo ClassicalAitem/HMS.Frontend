@@ -12,6 +12,8 @@ import { getDependants, updateDependantStatus } from "@/services/api/dependantAP
 import KolakLoader from "@/components/common/KolakLoader";
 import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
+import SentOnList, { QueueTabs } from "@/components/common/SentOnList";
+import { useSentOn } from "@/hooks/useSentOn";
 import { useNotifications } from "@/contexts/NotificationContext";
 
 const IncomingHmo = () => {
@@ -26,6 +28,8 @@ const IncomingHmo = () => {
   const pageSize = 9;
 
   const { refreshQueueCount, lastUpdate } = useNotifications();
+  const [activeList, setActiveList] = useState("waiting");
+  const { people: sentOn, reload: reloadSentOn } = useSentOn(lastUpdate);
 
   useEffect(() => {
     const handleStorageChange = (e) => {
@@ -143,7 +147,10 @@ const IncomingHmo = () => {
     return () => { mounted = false; };
   }, [refreshKey, lastUpdate]);
 
-  const onRefresh = () => setRefreshKey((k) => k + 1);
+  const onRefresh = () => {
+    setRefreshKey((k) => k + 1);
+    reloadSentOn();
+  };
 
   useEffect(() => {
     setPage(0);
@@ -234,12 +241,22 @@ const IncomingHmo = () => {
                 <button onClick={onRefresh} className="btn btn-outline btn-sm" disabled={loading}>
                   Refresh
                 </button>
-                <ClearAllButton items={items} updateStatusFn={handleClear} onCleared={onRefresh} />
+                {activeList === "waiting" && (
+                  <ClearAllButton items={items} updateStatusFn={handleClear} onCleared={onRefresh} />
+                )}
               </div>
             </div>
 
+            <QueueTabs
+              active={activeList}
+              onChange={setActiveList}
+              waitingCount={items.length}
+              sentOnCount={sentOn.length}
+            />
+
             <div className="card overflow-hidden border border-base-200 bg-base-100 shadow-sm">
-              {!loading && items.length > 0 && (
+              {activeList === "sent" && <SentOnList people={sentOn} query={query} />}
+              {activeList === "waiting" && !loading && items.length > 0 && (
                 <div className="hidden grid-cols-12 gap-2 border-b border-base-200 bg-base-200/60 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-base-content/50 md:grid">
                   <div className="col-span-3">Patient</div>
                   <div className="col-span-2">Patient ID</div>
@@ -257,7 +274,7 @@ const IncomingHmo = () => {
                 </div>
               )}
 
-              <div className="divide-y divide-base-200">
+              <div className={`divide-y divide-base-200 ${activeList === "sent" ? "hidden" : ""}`}>
                 {loading ? (
                   <div className="py-16">
                     <KolakLoader />
@@ -349,7 +366,7 @@ const IncomingHmo = () => {
                 )}
               </div>
 
-              {!loading && filtered.length > pageSize && (
+              {activeList === "waiting" && !loading && filtered.length > pageSize && (
                 <div className="mt-6 mb-4 flex items-center justify-center gap-3">
                   <button
                     className="btn btn-ghost btn-xs"

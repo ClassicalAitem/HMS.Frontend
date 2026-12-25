@@ -10,6 +10,8 @@ import { FaSearch } from "react-icons/fa";
 import { GiUltrasound } from "react-icons/gi";
 import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
+import OpenedElsewhereNote from "@/components/common/OpenedElsewhereNote";
+import { markPatientOpened } from "@/utils/openedPatient";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { formatNigeriaDateTimeShort } from "@/utils/formatDateTimeUtils";
@@ -192,6 +194,11 @@ const SonographerIncoming = () => {
 
     const patientIdValue = extractId(patient.id) || extractId(patient._id);
 
+    markPatientOpened(
+      patient.patientType === "regular" ? "patient" : patient.patientType,
+      extractId(patient.dependantId) || patientIdValue
+    );
+
     if (patient.patientType === "opd") {
       const opdId = extractId(patient.opdPatientInfo?.id) || extractId(patient.opdPatientId) || patientIdValue;
       navigate(`/dashboard/sonographer/incoming/${opdId}`, {
@@ -333,6 +340,7 @@ const SonographerIncoming = () => {
                           <span className="badge badge-warning badge-xs font-medium">
                             Awaiting Scan
                           </span>
+                          <OpenedElsewhereNote opened={patient.openedElsewhere} />
                         </div>
                         <div className="flex items-center gap-3 text-xs text-base-content/60 mt-0.5 font-mono">
                           <span>ID: {patient.displayId}</span>

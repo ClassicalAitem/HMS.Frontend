@@ -1,5 +1,7 @@
+import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import React, { useState, useEffect, useMemo } from 'react';
 import { DataTable } from '@/components/common';
+import OwedCredits from '@/components/cashier/OwedCredits';
 import { CashierLayout } from '@/layouts/cashier';
 import {
   FaEye,
@@ -165,7 +167,7 @@ const ReceiptRecord = () => {
           guardianName,
           paymentMethod: a.paymentMethod || 'N/A',
           methodLower,
-          paymentDestination: a.paymentDestination || 'N/A',
+          paymentDestination: formatPaymentDestinations(a),
           paidBy: a.paidBy || 'N/A',
           status: a.status || 'pending',
           statusLower,
@@ -470,6 +472,7 @@ const ReceiptRecord = () => {
         title: 'Destination',
         sortable: true,
         className: 'capitalize text-base-content/70 text-xs',
+        render: (value) => <span className="block w-52 whitespace-normal">{value}</span>,
       },
       {
         key: 'dateTime',
@@ -544,7 +547,8 @@ const ReceiptRecord = () => {
               Verify cashier transactions, audit payment receipts, and download financial reports.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <OwedCredits />
             <button
               onClick={handleExportCSV}
               className="btn btn-outline btn-primary gap-2 shadow-sm"

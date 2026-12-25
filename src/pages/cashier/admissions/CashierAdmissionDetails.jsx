@@ -1,3 +1,4 @@
+import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
@@ -1000,7 +1001,7 @@ const CashierAdmissionDetails = () => {
                       <td>{date}</td>
                       <td>₦ {Number(payment.amountPaid).toLocaleString()}</td>
                       <td>{payment.paymentMethod}</td>
-                      <td>{payment.paymentDestination}</td>
+                      <td>{formatPaymentDestinations(payment)}</td>
                       <td>
                         <span className={`badge badge-sm ${
                           payment.status === "paid" ? "badge-success" :

@@ -17,6 +17,7 @@ const Banner = ({ icon: Icon, title, text, onClose, closeLabel }) => (
 
 const MessageComposer = ({
   readOnly,
+  readOnlyText = "Only management can post here.",
   value,
   onChange,
   onKeyDown,
@@ -45,7 +46,7 @@ const MessageComposer = ({
   if (readOnly) {
     return (
       <p className="shrink-0 border-t border-base-300 bg-base-100 px-4 py-4 text-center text-sm text-base-content/60">
-        Only management can post here.
+        {readOnlyText}
       </p>
     );
   }
