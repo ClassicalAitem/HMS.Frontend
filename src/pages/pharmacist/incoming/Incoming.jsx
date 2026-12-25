@@ -7,6 +7,7 @@ import { getDependants, updateDependantStatus } from '@/services/api/dependantAP
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils'
 import KolakLoader from '@/components/common/KolakLoader'
 import { useNotifications } from '@/contexts/NotificationContext'
+import { gotNoAnswer, useKeepPageInRange, useKeptList } from '@/hooks/useKeptList'
 import { PATIENT_STATUS } from '@/constants/patientStatus'
 import { PatientStatusBadge, EmptyState } from '@/components/common'
 import ClearItemButton from '@/components/common/ClearIncomingButton'
@@ -17,8 +18,7 @@ import { FaSearch, FaTimes, FaArrowRight, FaClock } from 'react-icons/fa'
 import { RiRefreshLine } from 'react-icons/ri'
 
 const Incoming = () => {
-  const [patients, setPatients] = useState([])
-  const [loading, setLoading] = useState(true)
+  const { items: patients, setItems: setPatients, loading, refreshing, setLoading } = useKeptList('pharmacist-incoming')
   const [error, setError] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'confirm' | 'dispense'
@@ -132,14 +132,14 @@ const Incoming = () => {
         return bTime - aTime // newest first
       })
 
-      setPatients(combined)
+      setPatients(combined, gotNoAnswer(patientsRes, dependantsRes))
     } catch (err) {
       console.error('Incoming (pharmacist) failed to fetch patients', err)
       setError(err)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [setLoading, setPatients])
 
   useEffect(() => {
     fetchIncoming()
@@ -159,6 +159,7 @@ const Incoming = () => {
   }, [patients, searchQuery, statusFilter])
 
   const totalPages = Math.max(1, Math.ceil(processed.length / patientsPerPage))
+  useKeepPageInRange(setCurrentPage, totalPages)
   const startIndex = (currentPage - 1) * patientsPerPage
   const current = processed.slice(startIndex, startIndex + patientsPerPage)
 
@@ -233,7 +234,7 @@ const Incoming = () => {
               onClick={fetchIncoming}
               className="btn btn-ghost btn-sm gap-1.5 border border-base-300"
             >
-              <RiRefreshLine className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <RiRefreshLine className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
               <span className="text-xs font-semibold">Refresh</span>
             </button>
             <ClearAllButton
@@ -332,7 +333,7 @@ const Incoming = () => {
                   </div>
                 </div>
               ))
-            ) : error ? (
+            ) : error && patients.length === 0 ? (
               <div className="py-12 text-center text-error text-sm font-semibold">
                 Failed to load incoming patients. Please try refreshing.
               </div>

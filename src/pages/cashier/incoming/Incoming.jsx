@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { CashierLayout } from "@/layouts/cashier";
 import { useNavigate } from "react-router-dom";
 import { getPatients, getPatientById, updatePatientStatus } from "@/services/api/patientsAPI";
@@ -8,6 +8,7 @@ import KolakLoader from "@/components/common/KolakLoader";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { normalizeStatus } from "@/utils/statusUtils";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { gotNoAnswer, useKeepPageInRange, useKeptList } from '@/hooks/useKeptList';
 import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
 import { PatientStatusBadge, EmptyState } from "@/components/common";
@@ -26,13 +27,10 @@ import { RiRefreshLine, RiHandCoinLine } from "react-icons/ri";
 const Incoming = () => {
   const navigate = useNavigate();
   const { refreshQueueCount, lastUpdate } = useNotifications();
-  const hasLoaded = useRef(false);
   const [activeList, setActiveList] = useState("waiting");
   const { people: sentOn, reload: reloadSentOn } = useSentOn(lastUpdate);
 
-  const [incomingPatients, setIncomingPatients] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const { items: incomingPatients, setItems: setIncomingPatients, loading, refreshing, setLoading } = useKeptList('cashier-incoming');
 
   // Search Query
   const [searchQuery, setSearchQuery] = useState("");
@@ -41,9 +39,8 @@ const Incoming = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const patientsPerPage = 10;
 
-  const fetchIncoming = useCallback(async (isManual = false) => {
-    if (isManual) setRefreshing(true);
-    else setLoading(true);
+  const fetchIncoming = useCallback(async () => {
+    setLoading(true);
 
     try {
       const [patientsRes, dependantsRes] = await Promise.allSettled([
@@ -135,20 +132,17 @@ const Incoming = () => {
           };
         });
 
-      setIncomingPatients([...mappedPatients, ...mappedDependants]);
+      setIncomingPatients([...mappedPatients, ...mappedDependants], gotNoAnswer(patientsRes, dependantsRes));
     } catch (err) {
       console.error("Cashier Incoming: fetch error", err);
-      setIncomingPatients([]);
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
-  }, []);
+  }, [setIncomingPatients, setLoading]);
 
   // Loads again when any patient is sent on, without covering the page.
   useEffect(() => {
-    fetchIncoming(hasLoaded.current);
-    hasLoaded.current = true;
+    fetchIncoming();
   }, [fetchIncoming, lastUpdate]);
 
   // Filter & sort
@@ -172,6 +166,7 @@ const Incoming = () => {
   }, [searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPatients.length / patientsPerPage));
+  useKeepPageInRange(setCurrentPage, totalPages);
   const startIndex = (currentPage - 1) * patientsPerPage;
   const currentPatients = filteredPatients.slice(startIndex, startIndex + patientsPerPage);
 
@@ -196,7 +191,7 @@ const Incoming = () => {
     }
     localStorage.setItem("refreshIncoming", Date.now().toString());
     refreshQueueCount();
-    fetchIncoming(true);
+    fetchIncoming();
   };
 
   const handleClearFilters = () => {
@@ -228,7 +223,7 @@ const Incoming = () => {
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 onClick={() => {
-                  fetchIncoming(true);
+                  fetchIncoming();
                   reloadSentOn();
                 }}
                 disabled={refreshing}
@@ -242,7 +237,7 @@ const Incoming = () => {
                 <ClearAllButton
                   items={incomingPatients}
                   updateStatusFn={handleClear}
-                  onCleared={() => fetchIncoming(true)}
+                  onCleared={() => fetchIncoming()}
                 />
               )}
             </div>
@@ -320,7 +315,7 @@ const Incoming = () => {
                         : "There are currently no patients awaiting payment settlement."
                     }
                     actionLabel={isFiltered ? "Clear Search" : "Refresh"}
-                    onAction={isFiltered ? handleClearFilters : () => fetchIncoming(true)}
+                    onAction={isFiltered ? handleClearFilters : () => fetchIncoming()}
                   />
                 </div>
               ) : (
@@ -357,7 +352,7 @@ const Incoming = () => {
                             {patient.updatedAt ? formatNigeriaDateTime(patient.updatedAt) : "—"}
                           </span>
                           <div className="flex items-center gap-1.5">
-                            <ClearItemButton item={patient} onClear={handleClear} onCleared={() => fetchIncoming(true)} />
+                            <ClearItemButton item={patient} onClear={handleClear} onCleared={() => fetchIncoming()} />
                             <button
                               onClick={() => handleViewDetails(patient)}
                               className="btn btn-xs btn-primary gap-1 font-semibold"
@@ -441,7 +436,7 @@ const Incoming = () => {
                           <ClearItemButton
                             item={patient}
                             onClear={handleClear}
-                            onCleared={() => fetchIncoming(true)}
+                            onCleared={() => fetchIncoming()}
                           />
                           <button
                             onClick={() => handleViewDetails(patient)}

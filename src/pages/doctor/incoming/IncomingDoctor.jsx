@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Header, EmptyState } from "@/components/common";
 import Sidebar from "@/components/doctor/dashboard/Sidebar";
@@ -12,6 +12,7 @@ import ClearAllButton from "@/components/common/ClearAllButton";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { PatientStatusBadge } from "@/components/common";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { gotNoAnswer, useKeptList } from '@/hooks/useKeptList';
 import { useCallState } from "@/hook/useCallState";
 import { DoctorLayout } from "@/components/doctor/doctor";
 
@@ -33,13 +34,11 @@ const prettifyStatus = (status) =>
 const IncomingDoctor = () => {
   const navigate = useNavigate();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState([]);
+  const { items, setItems, loading, refreshing, setLoading } = useKeptList('doctor-incoming');
   const [refreshKey, setRefreshKey] = useState(0);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [navigatingId, setNavigatingId] = useState(null);
-  const hasLoadedRef = useRef(false);
   const pageSize = 10;
 
   const toggleSidebar = () => setIsSidebarOpen((v) => !v);
@@ -53,7 +52,7 @@ const IncomingDoctor = () => {
 
     const fetchIncoming = async () => {
       try {
-        if (!hasLoadedRef.current) setLoading(true);
+        setLoading(true);
 
         // Fetch both in parallel with server-side queue filtering
         const doctorStatusFilter = Array.from(DOCTOR_STATUSES).join(",");
@@ -169,11 +168,10 @@ const IncomingDoctor = () => {
             new Date(a.snapshot?.updatedAt || a.snapshot?.createdAt || 0).getTime() 
         );
 
-        if (mounted) setItems(merged);
+        if (mounted) setItems(merged, gotNoAnswer(patientsRes, dependantsRes));
       } catch (err) {
         console.error("IncomingDoctor: fetch error", err);
       } finally {
-        hasLoadedRef.current = true;
         if (mounted) setLoading(false);
       }
     };
@@ -324,7 +322,7 @@ const IncomingDoctor = () => {
               {query && (
                 <button onClick={() => setQuery("")} className="btn btn-ghost btn-sm">Clear</button>
               )}
-              <button onClick={onRefresh} className="btn btn-outline btn-sm">Refresh</button>
+              <button onClick={onRefresh} className={`btn btn-outline btn-sm ${refreshing ? 'opacity-60' : ''}`}>Refresh</button>
               <ClearAllButton items={items} updateStatusFn={handleClear} onCleared={onRefresh} />
             </div>
           </div>

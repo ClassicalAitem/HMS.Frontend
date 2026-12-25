@@ -8,6 +8,7 @@ import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { formatNigeriaDateTime, formatNigeriaDate } from "@/utils/formatDateTimeUtils";
 import toast from "react-hot-toast";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { gotNoAnswer, useKeepPageInRange, useKeptList } from '@/hooks/useKeptList';
 import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
 import OpenedElsewhereNote from "@/components/common/OpenedElsewhereNote";
@@ -58,23 +59,16 @@ const formatStackedDateTime = (rawDate) => {
 
 const IncomingLaboratory = () => {
   const navigate = useNavigate();
-  const [patients, setPatients] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const { items: patients, setItems: setPatients, loading, refreshing, setLoading } = useKeptList('lab-incoming');
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const hasLoadedRef = useRef(false);
   const patientsPerPage = 10;
 
   const { refreshQueueCount, lastUpdate } = useNotifications();
 
-  const fetchIncomingPatients = useCallback(async (isManual = false) => {
+  const fetchIncomingPatients = useCallback(async () => {
     try {
-      if (isManual) {
-        setRefreshing(true);
-      } else if (!hasLoadedRef.current) {
-        setLoading(true);
-      }
+      setLoading(true);
 
       const [patientsRes, dependantsRes] = await Promise.allSettled([
         getPatients({ status: "awaiting_lab" }),
@@ -163,17 +157,14 @@ const IncomingLaboratory = () => {
         (a, b) => new Date(b.date || 0) - new Date(a.date || 0)
       );
 
-      setPatients(combined);
+      setPatients(combined, gotNoAnswer(patientsRes, dependantsRes));
     } catch (err) {
       console.error("Error fetching incoming lab patients:", err);
       toast.error("Failed to load incoming lab queue");
-      setPatients([]);
     } finally {
       setLoading(false);
-      setRefreshing(false);
-      hasLoadedRef.current = true;
     }
-  }, []);
+  }, [setLoading, setPatients]);
 
   useEffect(() => {
     fetchIncomingPatients();
@@ -188,7 +179,7 @@ const IncomingLaboratory = () => {
       }
       localStorage.setItem("refreshIncoming", Date.now().toString());
       refreshQueueCount();
-      fetchIncomingPatients(true);
+      fetchIncomingPatients();
       toast.success("Patient cleared from queue");
     } catch (err) {
       console.error("Failed to clear patient:", err);
@@ -210,6 +201,7 @@ const IncomingLaboratory = () => {
   }, [patients, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPatients.length / patientsPerPage));
+  useKeepPageInRange(setCurrentPage, totalPages);
   const startIndex = (currentPage - 1) * patientsPerPage;
   const currentPatients = filteredPatients.slice(startIndex, startIndex + patientsPerPage);
 
@@ -247,7 +239,7 @@ const IncomingLaboratory = () => {
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => fetchIncomingPatients(true)}
+                onClick={() => fetchIncomingPatients()}
                 disabled={refreshing}
                 className="btn btn-outline border-base-300 hover:border-primary hover:bg-primary/5 hover:text-primary btn-sm gap-2"
                 title="Refresh incoming queue"
@@ -259,7 +251,7 @@ const IncomingLaboratory = () => {
               <ClearAllButton
                 items={patients}
                 updateStatusFn={handleClearPatient}
-                onCleared={() => fetchIncomingPatients(true)}
+                onCleared={() => fetchIncomingPatients()}
               />
             </div>
           </div>
@@ -388,7 +380,7 @@ const IncomingLaboratory = () => {
                               <ClearItemButton
                                 item={patient}
                                 onClear={handleClearPatient}
-                                onCleared={() => fetchIncomingPatients(true)}
+                                onCleared={() => fetchIncomingPatients()}
                                 className="btn btn-xs btn-outline btn-error gap-1 font-medium"
                               />
                               <button
@@ -471,7 +463,7 @@ const IncomingLaboratory = () => {
                               <ClearItemButton
                                 item={patient}
                                 onClear={handleClearPatient}
-                                onCleared={() => fetchIncomingPatients(true)}
+                                onCleared={() => fetchIncomingPatients()}
                                 className="btn btn-xs btn-outline btn-error gap-1 font-medium whitespace-nowrap"
                               />
                             </div>

@@ -98,8 +98,8 @@ const LaboratoryPatientDetails = () => {
   const [updatingInvestigationId, setUpdatingInvestigationId] = useState(null);
   const { refreshQueueCount } = useNotifications();
 
-  const loadDetails = useCallback(async () => {
-    setLoading(true);
+  const loadDetails = useCallback(async ({ quiet = false } = {}) => {
+    if (!quiet) setLoading(true);
     try {
       const [patientResponse, investigationResponse, billingResponse, labResultsResponse] = await Promise.all([
         getPatientById(patientId),
@@ -173,7 +173,7 @@ const LaboratoryPatientDetails = () => {
 
   const handlePatientUpdated = () => {
     refreshQueueCount?.();
-    loadDetails();
+    loadDetails({ quiet: true });
   };
 
   const subject = dependant || patient;

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { SonographerLayout } from "@/layouts/sonographer";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -14,27 +14,26 @@ import OpenedElsewhereNote from "@/components/common/OpenedElsewhereNote";
 import { markPatientOpened } from "@/utils/openedPatient";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { gotNoAnswer, useKeptList } from '@/hooks/useKeptList';
 import { formatNigeriaDateTimeShort } from "@/utils/formatDateTimeUtils";
 
 const SonographerIncoming = () => {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [patients, setPatients] = useState([]);
+  const { items: patients, setItems: setPatients, loading, setLoading } = useKeptList('sonographer-incoming');
   const [error, setError] = useState(null);
   const [searchValue, setSearchValue] = useState("");
   const { refreshQueueCount, lastUpdate } = useNotifications();
-  const hasLoadedRef = useRef(false);
 
   const fetchIncomingPatients = useCallback(async () => {
     try {
-      if (!hasLoadedRef.current) setLoading(true);
+      setLoading(true);
       setError(null);
 
       // Directly look for patients awaiting sonography for fast, lightweight loading
       const [patientsRes, dependantsRes, opdRes] = await Promise.allSettled([
         getPatients({ status: PATIENT_STATUS.AWAITING_SONOGRAPHER, limit: 100 }),
         getDependants({ status: PATIENT_STATUS.AWAITING_SONOGRAPHER, limit: 100 }),
-        getAllOpdPatients({ status: PATIENT_STATUS.AWAITING_SONOGRAPHER, limit: 100 }).catch(() => []),
+        getAllOpdPatients({ status: PATIENT_STATUS.AWAITING_SONOGRAPHER, limit: 100 }),
       ]);
 
       const rawPatients = patientsRes.status === "fulfilled"
@@ -138,8 +137,7 @@ const SonographerIncoming = () => {
         return bTime - aTime;
       });
 
-      setPatients(allIncoming);
-      hasLoadedRef.current = true;
+      setPatients(allIncoming, gotNoAnswer(patientsRes, dependantsRes, opdRes));
     } catch (err) {
       console.error("SonographerIncoming: fetch error", err);
       setError(err);
@@ -147,7 +145,7 @@ const SonographerIncoming = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setLoading, setPatients]);
 
   useEffect(() => {
     fetchIncomingPatients();
@@ -288,7 +286,7 @@ const SonographerIncoming = () => {
           <div className="py-12 flex justify-center">
             <KolakLoader />
           </div>
-        ) : error ? (
+        ) : error && patients.length === 0 ? (
           <div className="rounded-xl border border-error/30 bg-error/5 p-5 text-center text-error text-sm">
             Unable to load patients. Please refresh the page.
           </div>

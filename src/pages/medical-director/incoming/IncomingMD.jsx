@@ -11,6 +11,7 @@ import ClearAllButton from "@/components/common/ClearAllButton";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { PatientStatusBadge } from "@/components/common";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { gotNoAnswer, useKeepPageInRange, useKeptList } from '@/hooks/useKeptList';
 import { useCallState } from "@/hook/useCallState";
 import { MedicalDirectorLayout } from "@/layouts/medical-director";
 
@@ -27,8 +28,7 @@ const prettifyStatus = (status) =>
 const IncomingMD = () => {
   const navigate = useNavigate();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState([]);
+  const { items, setItems, loading, refreshing, setLoading } = useKeptList('md-incoming');
   const [refreshKey, setRefreshKey] = useState(0);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -160,7 +160,7 @@ const IncomingMD = () => {
             new Date(a.snapshot?.updatedAt || a.snapshot?.createdAt || 0).getTime() 
         );
 
-        if (mounted) setItems(merged);
+        if (mounted) setItems(merged, gotNoAnswer(patientsRes, dependantsRes));
       } catch (err) {
         console.error("IncomingDoctor: fetch error", err);
       } finally {
@@ -180,7 +180,7 @@ const IncomingMD = () => {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-  useEffect(() => { setPage(0); }, [query, items]);
+  useEffect(() => { setPage(0); }, [query]);
 
   const onRefresh = () => setRefreshKey((k) => k + 1);
 
@@ -193,6 +193,7 @@ const IncomingMD = () => {
     : items;
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  useKeepPageInRange(setPage, totalPages - 1);
   const visible = filteredItems.slice(page * pageSize, (page + 1) * pageSize);
 
   const handleView = async (data) => {
@@ -300,7 +301,7 @@ const IncomingMD = () => {
               {query && (
                 <button onClick={() => setQuery("")} className="btn btn-ghost btn-sm">Clear</button>
               )}
-              <button onClick={onRefresh} className="btn btn-outline btn-sm">Refresh</button>
+              <button onClick={onRefresh} className={`btn btn-outline btn-sm ${refreshing ? 'opacity-60' : ''}`}>Refresh</button>
               <ClearAllButton items={items} updateStatusFn={handleClear} onCleared={onRefresh} />
             </div>
           </div>

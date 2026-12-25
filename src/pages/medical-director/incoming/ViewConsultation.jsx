@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Header } from '@/components/common';
 import Sidebar from '@/components/medical-director/dashboard/Sidebar';
@@ -212,9 +212,12 @@ const ViewConsultation = () => {
     );
   }, [consultation]);
 
+  // Only opening a consultation shows the loader. Reloads after saving happen behind the page.
+  const loadedForRef = useRef(null);
   const loadData = async () => {
+    const openedKey = `${patientId}:${consultationId}`;
     try {
-      setLoading(true);
+      if (loadedForRef.current !== openedKey) setLoading(true);
       const res = await getConsultationById(consultationId);
       const data = res?.data ?? res;
       setConsultation(data);
@@ -373,6 +376,7 @@ const ViewConsultation = () => {
     } catch (error) {
       console.error('Error loading consultation details:', error);
     } finally {
+      loadedForRef.current = openedKey;
       setLoading(false);
     }
   };

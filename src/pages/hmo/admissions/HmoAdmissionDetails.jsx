@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getDependantById } from "@/services/api/dependantAPI";
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useAppSelector } from '@/store/hooks';
@@ -83,6 +83,7 @@ const HmoAdmissionDetails = () => {
 
   const { patientId, admissionId } = useParams();
   const [reloadKey, setReloadKey] = useState(0);
+  const loadedForRef = useRef(null);
   const [treatmentPreview, setTreatmentPreview] = useState(null);
   const [billingTreatment, setBillingTreatment] = useState(false);
   const navigate = useNavigate();
@@ -167,8 +168,10 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
+    const openedKey = `${patientId}:${admissionId}:${dependantId}`;
     const loadAll = async () => {
-      setLoading(true);
+      // Only opening the page shows the loader. Reloads after saving happen behind it.
+      if (loadedForRef.current !== openedKey) setLoading(true);
       try {
         const [patientRes, billingsRes, vitalsRes, labRes, hmosRes, prescriptionsRes] = await Promise.allSettled([
           snapshot
@@ -314,7 +317,10 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
         setVitalsLoading(false);
         setLabLoading(false);
       } finally {
-        if (mounted) setLoading(false);
+        if (mounted) {
+          loadedForRef.current = openedKey;
+          setLoading(false);
+        }
       }
     };
     loadAll();
@@ -544,9 +550,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
       await saveDecisions();
       setHasSavedDecisions(true);
       toast.success('HMO items saved');
-      setTimeout(() => {
-        window.location.reload();
-      }, 700);
+      setReloadKey((k) => k + 1);
     } catch (err) {
       console.error('Save items error', err);
       toast.error(err?.response?.data?.message || 'Failed to save items');

@@ -15,12 +15,12 @@ import ClearAllButton from "@/components/common/ClearAllButton";
 import SentOnList, { QueueTabs } from "@/components/common/SentOnList";
 import { useSentOn } from "@/hooks/useSentOn";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { gotNoAnswer, useKeepPageInRange, useKeptList } from '@/hooks/useKeptList';
 
 const IncomingHmo = () => {
   const navigate = useNavigate();
   const [patient, setPatient] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState([]);
+  const { items, setItems, loading, refreshing, setLoading } = useKeptList('hmo-incoming');
   const [refreshKey, setRefreshKey] = useState(0);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -135,10 +135,9 @@ const IncomingHmo = () => {
           return bTime - aTime;
         });
 
-        if (mounted) setItems(merged);
+        if (mounted) setItems(merged, gotNoAnswer(patientsRes, dependantsRes));
       } catch (err) {
         console.error("IncomingHmo: failed to load patients", err);
-        if (mounted) setItems([]);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -154,7 +153,7 @@ const IncomingHmo = () => {
 
   useEffect(() => {
     setPage(0);
-  }, [query, items]);
+  }, [query]);
 
   const viewPatient = (item) => {
     if (!item?.patientId) return;
@@ -187,6 +186,7 @@ const IncomingHmo = () => {
   }, [items, query, sortOrder]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  useKeepPageInRange(setPage, totalPages - 1);
   const start = page * pageSize;
   const visible = filtered.slice(start, start + pageSize);
   
@@ -238,7 +238,7 @@ const IncomingHmo = () => {
                 </button>
               )}
               <div className="flex gap-2 sm:ml-auto">
-                <button onClick={onRefresh} className="btn btn-outline btn-sm" disabled={loading}>
+                <button onClick={onRefresh} className={`btn btn-outline btn-sm ${refreshing ? 'opacity-60' : ''}`} disabled={loading}>
                   Refresh
                 </button>
                 {activeList === "waiting" && (

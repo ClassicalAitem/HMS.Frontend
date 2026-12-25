@@ -24,11 +24,11 @@ import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { gotNoAnswer, useKeepPageInRange, useKeptList } from '@/hooks/useKeptList';
 
 const SurgeonIncoming = () => {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState([]);
+  const { items, setItems, loading, refreshing, setLoading } = useKeptList('surgeon-incoming');
   const [refreshKey, setRefreshKey] = useState(0);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -150,7 +150,7 @@ const SurgeonIncoming = () => {
 
         const mapped = [...standaloneSurgeries, ...mappedFromAppointments];
 
-        if (mounted) setItems(mapped);
+        if (mounted) setItems(mapped, gotNoAnswer(appointmentsResponse, surgeryResponse));
       } catch (err) {
         console.error("Surgeon Incoming: fetch error", err);
       } finally {
@@ -165,7 +165,7 @@ const SurgeonIncoming = () => {
 
   useEffect(() => {
     setPage(0);
-  }, [query, statusFilter, items]);
+  }, [query, statusFilter]);
 
 
   const handleClear = async (data) => {
@@ -205,6 +205,7 @@ const SurgeonIncoming = () => {
   });
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / pageSize));
+  useKeepPageInRange(setPage, totalPages - 1);
   const start = page * pageSize;
   const visible = filteredItems.slice(start, start + pageSize);
 
@@ -233,7 +234,7 @@ const SurgeonIncoming = () => {
                 className="btn btn-sm btn-ghost gap-1.5 font-medium border border-base-300"
                 title="Refresh requests"
               >
-                <RiRefreshLine className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+                <RiRefreshLine className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
                 Refresh
               </button>
               <ClearAllButton items={items} updateStatusFn={handleClear} onCleared={onRefresh} />

@@ -2,6 +2,7 @@ import React from 'react';
 import { FaCheck } from 'react-icons/fa';
 import { EmptyState } from '@/components/common';
 import { formatNigeriaTime } from '@/utils/openedPatient';
+import { getStatusBadgeClass, getStatusDisplayText } from '@/utils/statusUtils';
 
 const TYPE_LABELS = { patient: 'Patient', dependant: 'Dependant', opd: 'Walk-in' };
 
@@ -16,6 +17,8 @@ const describe = ({ state, sentAt, openedAt, finishedAt }) => {
   if (openedAt) return `opened ${formatWhen(openedAt)}`;
   return `waiting since ${formatWhen(sentAt)}`;
 };
+
+const statusText = (status) => getStatusDisplayText(status).replace(/\b(Hmo|Md)\b/g, (word) => word.toUpperCase());
 
 /** The switch between a desk's own list and the people it has sent on. */
 export const QueueTabs = ({ active, onChange, waitingCount, sentOnCount }) => (
@@ -72,6 +75,14 @@ const SentOnList = ({ people, query = '' }) => {
             <p className="text-xs text-base-content/60">
               {[person.hospitalId, TYPE_LABELS[person.type]].filter(Boolean).join(' · ')}
             </p>
+            {person.currentStatus && (
+              <p className="mt-1.5 flex items-center gap-1.5 text-xs text-base-content/70">
+                Now:
+                <span className={`${getStatusBadgeClass(person.currentStatus)} badge-sm whitespace-nowrap font-medium`}>
+                  {statusText(person.currentStatus)}
+                </span>
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             {person.departments.map((department) => (

@@ -13,11 +13,11 @@ import KolakLoader from "@/components/common/KolakLoader";
 import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { gotNoAnswer, useKeepPageInRange, useKeptList } from '@/hooks/useKeptList';
 
 const Incoming = () => {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(true);
-  const [items, setItems] = useState([]);
+  const { items, setItems, loading, refreshing, setLoading } = useKeptList('nurse-incoming');
   const [refreshKey, setRefreshKey] = useState(0);
   const [query, setQuery] = useState("");
   const [activeFilter, setActiveFilter] = useState("all");
@@ -160,7 +160,7 @@ const Incoming = () => {
           return bTime - aTime;
         });
 
-        if (mounted) setItems(merged);
+        if (mounted) setItems(merged, gotNoAnswer(patientsRes, dependantsRes));
       } catch (err) {
         console.error("Incoming page: fetch error", err);
       } finally {
@@ -238,10 +238,11 @@ const Incoming = () => {
     return list;
   }, [items, activeFilter, query]);
 
-  // Reset to first page when search query, filter, or items change
+  // Back to the first page when the search or filter changes, but not when the queue updates
   useEffect(() => {
     setPage(0);
-  }, [query, activeFilter, items]);
+  }, [query, activeFilter]);
+  useKeepPageInRange(setPage, Math.max(0, Math.ceil(filteredItems.length / pageSize) - 1));
 
   const statusBadgeClass = (status) => {
     const s = (status || "").toLowerCase();
@@ -298,7 +299,7 @@ const Incoming = () => {
             <div className="flex gap-2 self-end sm:self-center">
               <button
                 onClick={onRefresh}
-                className="btn btn-outline btn-primary btn-sm rounded-xl font-medium shadow-2xs"
+                className={`btn btn-outline btn-primary btn-sm rounded-xl font-medium shadow-2xs ${refreshing ? 'opacity-60' : ''}`}
               >
                 Refresh Queue
               </button>
