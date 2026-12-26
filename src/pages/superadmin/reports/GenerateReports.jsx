@@ -26,11 +26,10 @@ import {
 } from 'react-icons/fa';
 import { getAllBillings } from '@/services/api/billingAPI';
 import { getPrescriptions } from '@/services/api/prescriptionsAPI';
-import { getLabResults } from '@/services/api/labResultsAPI';
+import { getLabResultList } from '@/services/api/labResultsAPI';
 import { getPatients } from '@/services/api/patientsAPI';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
 import { getInventories } from '@/services/api/inventoryAPI';
-import { getInvestigations } from '@/services/api/investigationAPI';
 import { isDateInPeriod, exportRowsToCsv } from './reportUtils';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
@@ -245,20 +244,7 @@ const GenerateReports = () => {
             };
           });
         } else if (reportType === 'Lab Report') {
-          const [resultsPayload, investigationsPayload] = await Promise.allSettled([
-            getLabResults(),
-            getInvestigations(),
-          ]);
-
-          const results = resultsPayload.status === 'fulfilled' ? extractArrayFromPayload(resultsPayload.value) : [];
-          const allInvestigations =
-            investigationsPayload.status === 'fulfilled' ? extractArrayFromPayload(investigationsPayload.value) : [];
-
-          const investigationMap = new Map();
-          allInvestigations.forEach((inv) => {
-            const key = inv?._id || inv?.id;
-            if (key) investigationMap.set(key, inv);
-          });
+          const results = await getLabResultList({ include: 'investigation' });
 
           rows = results.map((record, index) => {
             const parentPatient = record?.patient || resolveEmbeddedEntity(record?.patientId);
@@ -268,20 +254,17 @@ const GenerateReports = () => {
               parentPatient;
             const technician = record?.technician || resolveEmbeddedEntity(record?.labTechnicianId) || null;
 
-            const matchedInvestigation = investigationMap.get(record?.investigationRequestId);
-            const firstTest = Array.isArray(matchedInvestigation?.tests) ? matchedInvestigation.tests[0] : null;
             const resultEntry = Array.isArray(record?.result) ? record.result[0] : null;
             const testName =
               resultEntry?.code ||
               resultEntry?.value ||
               record?.testName ||
-              firstTest?.name ||
-              firstTest?.code ||
+              record?.investigation?.testName ||
               record?.form?.clinicalDiagnosis ||
               record?.form?.natureOfSpecimen ||
               'Standard Laboratory Analysis';
 
-            const rawStatus = matchedInvestigation?.status || record?.status || 'completed';
+            const rawStatus = record?.investigation?.status || record?.status || 'completed';
 
             return {
               id: record?._id || record?.id || `${reportType}-${index}`,

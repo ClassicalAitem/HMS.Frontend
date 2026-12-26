@@ -11,7 +11,7 @@ import { getDependantById } from '@/services/api/dependantAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { getInvestigationByPatientId, updateInvestigation } from '@/services/api/investigationRequestAPI';
 import { getAllBillings } from '@/services/api/billingAPI';
-import { getLabResults } from '@/services/api/labResultsAPI';
+import { getLabResultsByRequest } from '@/services/api/labResultsAPI';
 import { enrichInvestigationTestPayment } from '@/utils/investigationVisibility';
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
@@ -101,33 +101,18 @@ const LaboratoryPatientDetails = () => {
   const loadDetails = useCallback(async ({ quiet = false } = {}) => {
     if (!quiet) setLoading(true);
     try {
-      const [patientResponse, investigationResponse, billingResponse, labResultsResponse] = await Promise.all([
+      const [patientResponse, investigationResponse, billingResponse] = await Promise.all([
         getPatientById(patientId),
         getInvestigationByPatientId(patientId).catch((error) => {
           if (error?.response?.status !== 404) throw error;
           return [];
         }),
         getAllBillings({ patientId }).catch(() => []),
-        getLabResults().catch((error) => {
-          console.warn('Could not check existing lab results:', error);
-          return null;
-        }),
       ]);
       const patientRecord = unwrapRecord(patientResponse);
       const patientData = Array.isArray(patientRecord) ? patientRecord[0] : patientRecord;
       const billingRecord = billingResponse?.data?.data ?? billingResponse?.data ?? billingResponse;
       const billings = Array.isArray(billingRecord) ? billingRecord : [];
-      const labResults = labResultsResponse === null ? [] : unwrapList(labResultsResponse);
-      const resultsByInvestigationId = {};
-      labResults
-        .slice()
-        .sort((first, second) => new Date(second.createdAt || 0) - new Date(first.createdAt || 0))
-        .forEach((result) => {
-          const linkedInvestigationId = getId(result.investigationRequestId || result.investigationId || result.investigation);
-          if (linkedInvestigationId && !resultsByInvestigationId[linkedInvestigationId]) {
-            resultsByInvestigationId[linkedInvestigationId] = result;
-          }
-        });
       let dependantData = null;
 
       if (dependantId) {
@@ -154,11 +139,18 @@ const LaboratoryPatientDetails = () => {
         }))
         .sort((first, second) => new Date(second.createdAt || 0) - new Date(first.createdAt || 0));
 
+      const resultsByInvestigationId = await getLabResultsByRequest(
+        labRequests.map((request) => request._id || request.id)
+      ).catch((error) => {
+        console.warn('Could not check existing lab results:', error);
+        return null;
+      });
+
       setPatient(patientData || null);
       setDependant(dependantData);
       setInvestigations(labRequests);
-      setLabResultsByInvestigationId(resultsByInvestigationId);
-      setLabResultLookupFailed(labResultsResponse === null);
+      setLabResultsByInvestigationId(resultsByInvestigationId || {});
+      setLabResultLookupFailed(resultsByInvestigationId === null);
     } catch (error) {
       console.error('Failed to load laboratory patient details:', error);
       toast.error('Failed to load patient details and lab requests.');

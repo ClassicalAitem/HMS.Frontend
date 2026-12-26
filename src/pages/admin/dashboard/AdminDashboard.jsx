@@ -100,7 +100,7 @@ const AdminDashboard = () => {
           getAllOpdPatients(),
           getAdmissions(),
           getAllSurgeries(),
-          getLabResults(),
+          getLabResults({ fields: "createdAt" }), // Only counted here
           getAllAnteNatalRecords(),
           usersAPI.getUsers(),
         ]);

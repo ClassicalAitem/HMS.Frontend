@@ -11,6 +11,28 @@ export const getLabResultHistory = async (params = {}) => {
   return response.data?.data;
 };
 
+/** Every result, newest first, with only what lists show: names, dates and the first test. */
+export const getLabResultList = async (params = {}) => {
+  const response = await apiClient.get('/labResult/list', { params });
+  return response.data?.data || [];
+};
+
+const REQUESTS_PER_CALL = 100;
+
+/** The newest result of each investigation request, by request ID. */
+export const getLabResultsByRequest = async (requestIds) => {
+  const ids = [...new Set(requestIds.filter(Boolean))];
+  const calls = [];
+  for (let i = 0; i < ids.length; i += REQUESTS_PER_CALL) {
+    calls.push(getLabResultList({ investigationRequestIds: ids.slice(i, i + REQUESTS_PER_CALL).join(',') }));
+  }
+  const byRequest = {};
+  (await Promise.all(calls)).flat().forEach((result) => {
+    byRequest[result.investigationRequestId] ??= result; // Newest first
+  });
+  return byRequest;
+};
+
 export const getLabResultById = async (id) => {
   if (!id) throw new Error('Lab result ID is required');
   const response = await apiClient.get(`/labResult/${id}`);

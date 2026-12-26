@@ -3,10 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Header, EmptyState, DataTable } from "@/components/common";
 import Sidebar from "@/components/doctor/dashboard/Sidebar";
 import { FaDownload } from 'react-icons/fa';
-import { getLabResults } from '@/services/api/labResultsAPI';
-import { getPatients } from '@/services/api/patientsAPI';
-import { getDependantById } from '@/services/api/dependantAPI';
-import { LabResultDetailsModal } from '@/components/modals';
+import { getLabResultList } from '@/services/api/labResultsAPI';
 import { formatNigeriaDate, formatNigeriaTime } from '@/utils/formatDateTimeUtils';
 
 const LabResults = () => {
@@ -14,21 +11,13 @@ const LabResults = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [labResults, setLabResults] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [patientsById, setPatientsById] = useState({});
-  const [dependantCache, setDependantCache] = useState({});
-  const [hospitalIdsById, setHospitalIdsById] = useState({});
-  const [patientsStatusById, setPatientsStatusById] = useState({});
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [selectedLabId, setSelectedLabId] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
     const load = async () => {
       try {
         setLoading(true);
-        const res = await getLabResults();
-        const raw = res?.data ?? res ?? [];
-        const list = Array.isArray(raw) ? raw : (raw?.data ?? []);
+        const list = await getLabResultList();
         const mapped = list.map((r) => ({
           id: r?._id || r?.id,
           labId: r?.form?.labNo || r?._id || r?.id,
@@ -52,61 +41,6 @@ const LabResults = () => {
     load();
   }, []);
 
-  useEffect(() => {
-    const fetchPatients = async () => {
-      try {
-        const res = await getPatients();
-        const raw = res?.data ?? res ?? [];
-        const list = Array.isArray(raw) ? raw : (raw?.data ?? []);
-        const patientMap = {};
-        const hospMap = {};
-        const statusMap = {};
-        list.forEach((p) => {
-          const idKeys = [p?.id, p?.patientId, p?.hospitalId, p?._id].filter(Boolean);
-          idKeys.forEach((k) => {
-            patientMap[k] = p;
-            if (p?.hospitalId) hospMap[k] = p.hospitalId;
-            statusMap[k] = p?.status || p?.patientStatus || '';
-          });
-        });
-        setPatientsById(patientMap);
-        setHospitalIdsById(hospMap);
-        setPatientsStatusById(statusMap);
-      } catch {
-        setPatientsById({});
-      }
-    };
-    fetchPatients();
-  }, []);
-
-  // Fetch dependants on-demand
-  useEffect(() => {
-    const dependantIdsNeeded = labResults
-      .filter((r) => r?.dependantId && dependantCache[r.dependantId] === undefined)
-      .map((r) => r.dependantId)
-      .filter((id, index, arr) => arr.indexOf(id) === index);
-
-    if (dependantIdsNeeded.length === 0) return;
-
-    const fetchMissing = async () => {
-      for (const dependantId of dependantIdsNeeded) {
-        try {
-          const res = await getDependantById(dependantId);
-           const dep =
-           res?.data?.data?.dependant ??
-           res?.data?.dependant ??
-            res?.dependant ??
-            res;
-          setDependantCache((prev) => ({ ...prev, [dependantId]: dep }));
-        } catch (err) {
-          console.error(`Failed to load dependant ${dependantId}:`, err);
-          setDependantCache((prev) => ({ ...prev, [dependantId]: null }));
-        }
-      }
-    };
-    fetchMissing();
-  }, [labResults], dependantCache);
-
   const toggleSidebar = () => setIsSidebarOpen((p) => !p);
   const closeSidebar = () => setIsSidebarOpen(false);
 
@@ -114,7 +48,7 @@ const LabResults = () => {
     {
       key: 'patientName',
       title: 'Patient',
-      render: (row) => (
+      render: (_, row) => (
         <div className="flex items-center gap-2">
           <span
             className={`badge badge-sm ${
@@ -135,65 +69,28 @@ const LabResults = () => {
     { key: 'status', title: 'Status', sortable: true, className: 'text-base-content/70' },
   ], []);
 
-const resolvedData = useMemo(() => {
-  return labResults.map((r) => {
-    const isDependant = !!r.dependantId;
-    const dependant = dependantCache[r.dependantId];
-
-    // DEFAULTS
-    let patientName = 'Unknown';
-    let hospitalId = r.patientId;
-    let patientType = isDependant ? 'Dependant' : 'Patient';
-
-   if (isDependant) {
-  const dependant = dependantCache[r.dependantId];
-
-  if (dependant === undefined) {
-    patientName = 'Loading...';
-  } else if (dependant === null) {
-    patientName = 'Unknown Dependant';
-  } else {
-    patientName =
-      `${dependant.firstName || ''} ${dependant.lastName || ''}`.trim() ||
-      'Unknown Dependant';
-
-    hospitalId =
-      dependant?.patient?.hospitalId ||
-      patientsById[dependant?.patientId]?.hospitalId ||
-      hospitalIdsById[r.patientId] ||
-      r.patientId;
-  }
-} else {
-      const patient = patientsById[r.patientId];
-
-      if (patient) {
-        patientName =
-          `${patient.firstName || ''} ${patient.lastName || ''}`.trim() ||
-          patient.fullName ||
-          'Unknown';
-
-        hospitalId =
-          patient.hospitalId ||
-          hospitalIdsById[r.patientId] ||
-          r.patientId;
-      }
-    }
+  // Every result arrives with the names it is shown under.
+  const resolvedData = useMemo(() => labResults.map((r) => {
+    const { patient, dependant, opdPatient } = r.raw;
+    const isDependant = Boolean(r.dependantId);
+    const subject = isDependant ? dependant : patient;
+    const name = `${subject?.firstName || ''} ${subject?.lastName || ''}`.trim();
 
     return {
       ...r,
-      patientName,
-      patientType,
-      hospitalId,
+      patientName: name || opdPatient?.fullName || (isDependant ? 'Unknown Dependant' : 'Unknown'),
+      patientType: isDependant ? 'Dependant' : 'Patient',
+      hospitalId: (isDependant && dependant?.patient?.hospitalId) || patient?.hospitalId || r.patientId,
     };
-  });
-}, [labResults, patientsById, dependantCache, hospitalIdsById]);
+  }), [labResults]);
+
   const filteredData = useMemo(() => {
     const excluded = new Set(['awaiting_cashier', 'awaiting_pharmacy']);
 
     return resolvedData.filter((r) => {
       // For status filtering: always check the parent patient's status
       // For dependants, r.patientId is still the parent patient's ID
-      const status = patientsStatusById[r.patientId] || '';
+      const status = r.raw.patient?.status || '';
       if (excluded.has(status)) return false;
 
       // Search filter
@@ -205,7 +102,7 @@ const resolvedData = useMemo(() => {
         (r.hospitalId || '').toLowerCase().includes(q)
       );
     });
-  }, [resolvedData, patientsStatusById, searchQuery]);
+  }, [resolvedData, searchQuery]);
 
   const handleExport = () => {
     const header = ['Patient Name', 'Patient Type', 'Hospital ID', 'Date', 'Time', 'Status'];
