@@ -19,6 +19,8 @@ import {
 import toast from 'react-hot-toast';
 import { getAuditLogs, getAuditLogStats } from '@/services/api/auditLogAPI';
 import { getAttendanceLogs } from '@/services/api/attendanceAPI';
+import { AttendanceHead, AttendanceRow } from '@/components/attendance/AttendanceRows';
+import { ATTENDANCE_COLUMNS, attendanceForExport } from '@/utils/attendanceRow';
 import { exportRowsToCsv } from '../reports/reportUtils';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import { showErrorToast } from '@/utils/errorHandler';
@@ -253,14 +255,7 @@ const AuditLogs = () => {
         toast.error('No attendance logs available to export.');
         return;
       }
-      const columns = [
-        { key: 'date', label: 'Date' },
-        { key: 'userName', label: 'User Name' },
-        { key: 'userRole', label: 'Role' },
-        { key: 'checkInTime', label: 'Check-In Time' },
-        { key: 'checkOutTime', label: 'Check-Out Time' },
-      ];
-      exportRowsToCsv(attendanceLogs, columns, `staff_attendance_${new Date().toISOString().slice(0, 10)}.csv`);
+      exportRowsToCsv(attendanceLogs.map(attendanceForExport), ATTENDANCE_COLUMNS, `staff_attendance_${new Date().toISOString().slice(0, 10)}.csv`);
       toast.success('Attendance logs downloaded as CSV');
     }
   };
@@ -638,22 +633,13 @@ const AuditLogs = () => {
                 <h3 className="font-bold text-base text-base-content">
                   Staff Attendance Records ({attendanceTotal})
                 </h3>
-                <p className="text-xs text-base-content/60">Silently tracked login/last-active records</p>
+                <p className="text-xs text-base-content/60">One row per shift. A night shift stays on the day it started.</p>
               </div>
             </div>
 
             <div className="overflow-x-auto">
               <table className="table table-zebra w-full">
-                <thead className="bg-base-200/50 text-xs font-semibold uppercase tracking-wider text-base-content/70">
-                  <tr>
-                    <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4">Staff Name</th>
-                    <th className="py-3 px-4">Role</th>
-                    <th className="py-3 px-4">Check-In Time (First Login)</th>
-                    <th className="py-3 px-4">Check-Out Time (Last Active)</th>
-                    <th className="py-3 px-4">Total Hours</th>
-                  </tr>
-                </thead>
+                <AttendanceHead />
                 <tbody className="text-sm divide-y divide-base-200">
                   {loadingAttendance ? (
                     [...Array(6)].map((_, i) => (
@@ -663,12 +649,13 @@ const AuditLogs = () => {
                         <td className="py-3.5 px-4"><div className="h-5 bg-base-300 rounded-full w-20"></div></td>
                         <td className="py-3.5 px-4"><div className="h-4 bg-base-300 rounded w-28"></div></td>
                         <td className="py-3.5 px-4"><div className="h-4 bg-base-300 rounded w-28"></div></td>
+                        <td className="py-3.5 px-4"><div className="h-4 bg-base-300 rounded w-28"></div></td>
                         <td className="py-3.5 px-4"><div className="h-5 bg-base-300 rounded-full w-16"></div></td>
                       </tr>
                     ))
                   ) : attendanceLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-base-content/60">
+                      <td colSpan={7} className="py-12 text-center text-base-content/60">
                         <FaClock className="w-10 h-10 mx-auto text-base-content/20 mb-2" />
                         <p className="font-semibold text-sm">No attendance records found</p>
                         <p className="text-xs text-base-content/40 mt-1">
@@ -677,54 +664,9 @@ const AuditLogs = () => {
                       </td>
                     </tr>
                   ) : (
-                    attendanceLogs.map((log) => {
-                      const checkIn = new Date(log.checkInTime);
-                      const checkOut = new Date(log.checkOutTime);
-                      const diffMs = checkOut - checkIn;
-                      const hours = Math.floor(diffMs / (1000 * 60 * 60));
-                      const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-
-                      return (
-                      <tr key={log._id || log.id} className="hover:bg-base-200/40 transition-colors">
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="font-semibold text-xs text-base-content/80">
-                            {formatNigeriaDate(log.date)}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-bold text-base-content text-xs">
-                            {log.userName}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span
-                            className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full capitalize ${getRoleBadgeStyle(
-                              log.userRole
-                            )}`}
-                          >
-                            {log.userRole}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-mono text-xs text-success font-semibold flex items-center gap-1.5">
-                            <FaClock className="w-3 h-3 opacity-60" />
-                            {checkIn.toLocaleTimeString()}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="font-mono text-xs text-error font-semibold flex items-center gap-1.5">
-                            <FaClock className="w-3 h-3 opacity-60" />
-                            {checkOut.toLocaleTimeString()}
-                          </div>
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="font-bold text-xs text-base-content">
-                            {hours}h {mins}m
-                          </span>
-                        </td>
-                      </tr>
-                      );
-                    })
+                    attendanceLogs.map((log) => (
+                      <AttendanceRow key={log._id} log={log} roleStyle={getRoleBadgeStyle(log.userRole)} />
+                    ))
                   )}
                 </tbody>
               </table>
