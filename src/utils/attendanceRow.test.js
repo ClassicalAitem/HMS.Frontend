@@ -18,9 +18,21 @@ test('a night shift shows the next day beside its later times', () => {
   assert.equal(row.shift, '5:00 PM to 8:00 AM');
   assert.equal(row.firstLogin, '5:05 PM');
   assert.equal(row.lastLogin, '26 Dec, 2:10 AM');
-  assert.equal(row.lastActive, '26 Dec, 8:02 AM');
+  assert.equal(row.range, '25 Dec, 5:05 PM to 26 Dec, 8:02 AM');
+  assert.equal(row.lastActivity, '');
   assert.equal(row.hours, '14h 57m');
   assert.equal(row.late + row.leftEarly, '');
+});
+
+test('the last action is shown in words with its time, and can be newer than the row', () => {
+  const lastAction = { action: 'POST /api/v1/vital', status: 'Success', at: '2026-12-26T07:05:00Z' };
+  const row = readAttendance({ ...night, lastAction }, after);
+  assert.equal(row.lastActivity, 'Recorded vitals');
+  assert.equal(row.lastActivityTime, '26 Dec, 8:05 AM');
+  assert.equal(row.endpoint, 'POST /vital');
+  assert.equal(row.hours, '15h 0m');
+  const day = { ...night, checkOutTime: '2026-12-25T18:00:00Z' };
+  assert.equal(readAttendance(day, after).range, '5:05 PM to 7:00 PM');
 });
 
 test('late and early are shown, but not early while the shift is still on', () => {

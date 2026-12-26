@@ -1,3 +1,5 @@
+import { describeAction } from './staffAction.js';
+
 const TZ = 'Africa/Lagos';
 const MINUTE = 60_000;
 /** A few minutes either side of the shift time is still on time. */
@@ -12,6 +14,11 @@ const shortDay = (value) =>
 /** The time, with the date in front when it is not the day the shift started. */
 const timeOn = (value, date) => (dayOf(value) === date ? clock(value) : `${shortDay(value)}, ${clock(value)}`);
 
+const withDay = (value) => `${shortDay(value)}, ${clock(value)}`;
+/** Both days are named when a shift passes midnight. */
+const rangeOf = (from, to) =>
+  dayOf(from) === dayOf(to) ? `${clock(from)} to ${clock(to)}` : `${withDay(from)} to ${withDay(to)}`;
+
 export const formatLength = (minutes) => {
   const total = Math.max(0, Math.floor(minutes));
   return `${Math.floor(total / 60)}h ${total % 60}m`;
@@ -22,14 +29,21 @@ const minutesBetween = (from, to) => (new Date(to) - new Date(from)) / MINUTE;
 
 /** What the attendance tables show for one shift. All times are Lagos. */
 export const readAttendance = (log, now = new Date()) => {
-  const { date, checkInTime, checkOutTime, shiftStart, shiftEnd } = log;
+  const { date, checkInTime, shiftStart, shiftEnd, lastAction } = log;
+  // The row is saved every few minutes, so an action can be a little newer.
+  const checkOutTime =
+    lastAction && new Date(lastAction.at) > new Date(log.checkOutTime) ? lastAction.at : log.checkOutTime;
+  const action = lastAction && describeAction(lastAction.action);
   const late = shiftStart ? minutesBetween(shiftStart, checkInTime) : 0;
   const early = shiftEnd && new Date(shiftEnd) <= now ? minutesBetween(checkOutTime, shiftEnd) : 0;
   return {
     shift: shiftStart && shiftEnd ? `${clock(shiftStart)} to ${clock(shiftEnd)}` : '',
     firstLogin: timeOn(checkInTime, date),
     lastLogin: timeOn(log.lastLoginTime || checkInTime, date),
-    lastActive: timeOn(checkOutTime, date),
+    lastActivity: action ? `${action.text}${lastAction.status === 'Success' ? '' : ' (did not save)'}` : '',
+    lastActivityTime: action ? timeOn(lastAction.at, date) : '',
+    endpoint: action?.endpoint || '',
+    range: rangeOf(checkInTime, checkOutTime),
     hours: formatLength(minutesBetween(checkInTime, checkOutTime)),
     late: late > GRACE ? `Late ${shortLength(late)}` : '',
     leftEarly: early > GRACE ? `Left ${shortLength(early)} early` : '',
@@ -45,8 +59,11 @@ export const ATTENDANCE_COLUMNS = [
   { key: 'shift', label: 'Shift Time' },
   { key: 'firstLogin', label: 'First Login' },
   { key: 'lastLogin', label: 'Last Login' },
-  { key: 'lastActive', label: 'Last Active' },
-  { key: 'hours', label: 'Hours' },
+  { key: 'range', label: 'From and To' },
+  { key: 'hours', label: 'Total Hours' },
+  { key: 'lastActivity', label: 'Last Activity' },
+  { key: 'lastActivityTime', label: 'Last Activity Time' },
+  { key: 'endpoint', label: 'Endpoint' },
   { key: 'note', label: 'Note' },
 ];
 
