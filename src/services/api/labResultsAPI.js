@@ -5,6 +5,12 @@ export const getLabResults = async (params = {}) => {
   return response.data;
 };
 
+/** One page of results: { items, page, total, all }. */
+export const getLabResultHistory = async (params = {}) => {
+  const response = await apiClient.get('/labResult/history', { params });
+  return response.data?.data;
+};
+
 export const getLabResultById = async (id) => {
   if (!id) throw new Error('Lab result ID is required');
   const response = await apiClient.get(`/labResult/${id}`);

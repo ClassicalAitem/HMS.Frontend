@@ -269,6 +269,7 @@ useEffect(() => {
         durationOfPregnancy: item.durationOfPregnancy || '',
         birthWeight: item.birthWeight || '',
         complication: item.complicationInPregnancy || '',
+        delivery: item.delivery || '',
         aliveOrDead: item.aliveOrDead || '',
         ageOfDeath: item.ageAtDeath || '',
         causeOfDeath: item.causeOfDeath || ''
@@ -345,12 +346,13 @@ useEffect(() => {
     if (Object.keys(fam).length > 0) out.familyHistories = [fam];
 
     const obs = fd.previousObstetricHistory
-      .filter(i => i.date?.trim() || i.durationOfPregnancy?.trim() || i.birthWeight?.trim() || i.complication?.trim() || i.aliveOrDead?.trim())
+      .filter(i => i.date?.trim() || i.durationOfPregnancy?.trim() || i.birthWeight?.trim() || i.complication?.trim() || i.delivery || i.aliveOrDead?.trim())
       .map(i => ({
         ...(i.date?.trim() && !isNaN(new Date(i.date).getTime()) && { Date: new Date(i.date) }),
         ...(i.durationOfPregnancy?.trim() && { durationOfPregnancy: i.durationOfPregnancy.trim() }),
         ...(i.birthWeight?.trim() && { birthWeight: i.birthWeight.trim() }),
         ...(i.complication?.trim() && { complicationInPregnancy: i.complication.trim() }),
+        ...(i.delivery && { delivery: i.delivery }),
         ...(i.aliveOrDead?.trim() && { aliveOrDead: i.aliveOrDead.trim() }),
         ...(i.ageOfDeath?.trim() && { ageAtDeath: i.ageOfDeath.trim() }),
         ...(i.causeOfDeath?.trim() && { causeOfDeath: i.causeOfDeath.trim() }),
@@ -431,7 +433,7 @@ useEffect(() => {
   }));
   const addComplaint = () => setFormData(p => ({ ...p, complaints: [...p.complaints, createAntenatalComplaint()] }));
   const removeComplaint = (idx) => setFormData(p => ({ ...p, complaints: p.complaints.filter((_, i) => i !== idx) }));
-  const addObstetric = () => setFormData(p => ({ ...p, previousObstetricHistory: [...p.previousObstetricHistory, { date: '', durationOfPregnancy: '', birthWeight: '', complication: '', aliveOrDead: '', ageOfDeath: '', causeOfDeath: '' }] }));
+  const addObstetric = () => setFormData(p => ({ ...p, previousObstetricHistory: [...p.previousObstetricHistory, { date: '', durationOfPregnancy: '', birthWeight: '', complication: '', delivery: '', aliveOrDead: '', ageOfDeath: '', causeOfDeath: '' }] }));
   const updateObstetric = (idx, field, value) => setFormData(p => ({ ...p, previousObstetricHistory: p.previousObstetricHistory.map((item, i) => i === idx ? { ...item, [field]: value } : item) }));
   const removeObstetric = (idx) => setFormData(p => ({ ...p, previousObstetricHistory: p.previousObstetricHistory.filter((_, i) => i !== idx) }));
   const addExamination = () => setFormData(p => ({ ...p, antenatalExaminations: [...p.antenatalExaminations, {
@@ -579,7 +581,7 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
                 <table className="table w-full min-w-[900px]">
                   <thead>
                     <tr className="border-b border-base-200">
-                      {['Date', 'Duration Of Pregnancy', 'Birth Weight', 'Complication', 'Alive or Dead', 'Age of Death', 'Cause Of Death', ''].map(h => (
+                      {['Date', 'Duration Of Pregnancy', 'Birth Weight', 'Complication', 'Delivery', 'Alive or Dead', 'Age of Death', 'Cause Of Death', ''].map(h => (
                         <th key={h} className="font-medium text-base-content/70 py-2">{h}</th>
                       ))}
                     </tr>
@@ -591,6 +593,13 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
                         <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="e.g. 9 months" value={item.durationOfPregnancy} onChange={(e) => updateObstetric(idx, 'durationOfPregnancy', e.target.value)} /></td>
                         <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="e.g. 3.5 kg" value={item.birthWeight} onChange={(e) => updateObstetric(idx, 'birthWeight', e.target.value)} /></td>
                         <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="Complications" value={item.complication} onChange={(e) => updateObstetric(idx, 'complication', e.target.value)} /></td>
+                        <td className="py-2">
+                          <select aria-label="Delivery" className="select select-bordered select-sm w-full min-w-32" value={item.delivery} onChange={(e) => updateObstetric(idx, 'delivery', e.target.value)}>
+                            <option value="">Select</option>
+                            <option value="SVD">SVD</option>
+                            <option value="C-Section">C-Section</option>
+                          </select>
+                        </td>
                         <td className="py-2">
                           <select className="select select-bordered select-sm w-full" value={item.aliveOrDead} onChange={(e) => updateObstetric(idx, 'aliveOrDead', e.target.value)}>
                             <option value="">Select</option>

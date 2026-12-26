@@ -1046,6 +1046,7 @@ const handleOrderCreated = () => {
                                 <th className="font-semibold">Duration of Pregnancy</th>
                                 <th className="font-semibold">Birth Weight</th>
                                 <th className="font-semibold">Complication</th>
+                                <th className="font-semibold">Delivery</th>
                                 <th className="font-semibold">Alive/Dead</th>
                                 <th className="font-semibold">Age of Death</th>
                                 <th className="font-semibold">Cause of Death</th>
@@ -1058,6 +1059,7 @@ const handleOrderCreated = () => {
                                   <td>{item.durationOfPregnancy || '-'}</td>
                                   <td>{item.birthWeight || '-'}</td>
                                   <td>{item.complicationInPregnancy || '-'}</td>
+                                  <td>{item.delivery || '-'}</td>
                                   <td>
                                     <span className={`badge ${item.aliveOrDead === 'Alive' ? 'badge-success' : 'badge-error'}`}>
                                       {item.aliveOrDead || '-'}
@@ -1089,6 +1091,9 @@ const handleOrderCreated = () => {
                               </div>
                               <div className="flex justify-between text-xs text-base-content/60">
                                 <span>Complication</span><span className="text-base-content text-right">{item.complicationInPregnancy || '-'}</span>
+                              </div>
+                              <div className="flex justify-between text-xs text-base-content/60">
+                                <span>Delivery</span><span className="text-base-content text-right">{item.delivery || '-'}</span>
                               </div>
                               <div className="flex justify-between text-xs text-base-content/60">
                                 <span>Age of Death</span><span className="text-base-content text-right">{item.ageAtDeath || '-'}</span>

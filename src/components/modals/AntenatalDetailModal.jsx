@@ -586,6 +586,7 @@ const AntenatalDetailModal = ({
                           <div>Duration: <span className="font-medium text-base-content">{item.durationOfPregnancy || '—'}</span></div>
                           <div>Birth Weight: <span className="font-medium text-base-content">{item.birthWeight || '—'}</span></div>
                           <div>Complication: <span className="font-medium text-base-content">{item.complicationInPregnancy || '—'}</span></div>
+                          <div>Delivery: <span className="font-medium text-base-content">{item.delivery || '—'}</span></div>
                           {item.ageAtDeath && (
                             <div>Age at Death: <span className="font-medium text-base-content">{item.ageAtDeath}</span></div>
                           )}

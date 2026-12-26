@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import LaboratoryLayout from "@/layouts/laboratory";
 import KolakLoader from "@/components/common/KolakLoader";
-import { getLabResults } from "@/services/api/labResultsAPI";
-import toast from "react-hot-toast";
+import { getLabResultHistory } from "@/services/api/labResultsAPI";
 import { FiSearch, FiEye, FiRefreshCw } from "react-icons/fi";
 import { FaFlask } from "react-icons/fa";
 
@@ -55,127 +54,94 @@ const formatDate = (dateString) => {
   return new Date(dateString).toLocaleDateString();
 };
 
-const isDateInPeriod = (dateVal, period, customStart, customEnd) => {
-  if (period === "all") return true;
-  if (!dateVal) return false;
-
-  const d = new Date(dateVal);
-  if (isNaN(d.getTime())) return false;
-
-  const now = new Date();
+/** The first and last moment of the chosen period, or nothing for all time. */
+const getPeriodRange = (period, customStart, customEnd) => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
 
   if (period === "today") {
-    return (
-      d.getDate() === now.getDate() &&
-      d.getMonth() === now.getMonth() &&
-      d.getFullYear() === now.getFullYear()
-    );
+    end.setDate(end.getDate() + 1);
+  } else if (period === "week") {
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); // Monday
+    end.setTime(start.getTime());
+    end.setDate(end.getDate() + 7);
+  } else if (period === "month") {
+    start.setDate(1);
+    end.setTime(start.getTime());
+    end.setMonth(end.getMonth() + 1);
+  } else if (period === "custom") {
+    return {
+      ...(customStart && { from: new Date(`${customStart}T00:00:00`).toISOString() }),
+      ...(customEnd && { to: new Date(`${customEnd}T23:59:59.999`).toISOString() }),
+    };
+  } else {
+    return {};
   }
-
-  if (period === "week") {
-    const startOfWeek = new Date(now);
-    const day = startOfWeek.getDay();
-    const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1);
-    startOfWeek.setDate(diff);
-    startOfWeek.setHours(0, 0, 0, 0);
-
-    const endOfWeek = new Date(startOfWeek);
-    endOfWeek.setDate(startOfWeek.getDate() + 6);
-    endOfWeek.setHours(23, 59, 59, 999);
-
-    return d >= startOfWeek && d <= endOfWeek;
-  }
-
-  if (period === "month") {
-    return (
-      d.getMonth() === now.getMonth() &&
-      d.getFullYear() === now.getFullYear()
-    );
-  }
-
-  if (period === "custom") {
-    if (!customStart && !customEnd) return true;
-    const start = customStart ? new Date(`${customStart}T00:00:00`) : new Date(0);
-    const end = customEnd ? new Date(`${customEnd}T23:59:59.999`) : new Date(8640000000000000);
-    return d >= start && d <= end;
-  }
-
-  return true;
+  return { from: start.toISOString(), to: new Date(end.getTime() - 1).toISOString() };
 };
+
+const RESULTS_PER_PAGE = 10;
+const SEARCH_WAIT_MS = 350;
 
 const LabResultsHistory = () => {
   const navigate = useNavigate();
-  const [allLabResults, setAllLabResults] = useState([]);
+  const [history, setHistory] = useState({ items: [], total: 0, all: 0 });
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
   const [periodFilter, setPeriodFilter] = useState("all");
   const [customStartDate, setCustomStartDate] = useState("");
   const [customEndDate, setCustomEndDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const resultsPerPage = 10;
+  const [query, setQuery] = useState("");
+  const latestRequest = useRef(0);
+
+  // Ask the server once the person stops typing.
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), SEARCH_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   const fetchLabResults = useCallback(async () => {
+    const request = ++latestRequest.current;
     try {
       setLoading(true);
-      const response = await getLabResults();
-      const results = Array.isArray(response)
-        ? response
-        : response?.data || response?.data?.data || response?.results || [];
-      setAllLabResults(results);
+      const data = await getLabResultHistory({
+        page: currentPage,
+        limit: RESULTS_PER_PAGE,
+        ...(query && { search: query }),
+        ...getPeriodRange(periodFilter, customStartDate, customEndDate),
+      });
+      if (request !== latestRequest.current) return; // A newer search has started
+      setHistory({ items: data?.items || [], total: data?.total || 0, all: data?.all || 0 });
       setError(null);
     } catch (err) {
+      if (request !== latestRequest.current) return;
       console.error("Error fetching lab results:", err);
       setError("Failed to load lab results history");
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) {
+        setLoading(false);
+        setHasLoaded(true);
+      }
     }
-  }, []);
+  }, [currentPage, query, periodFilter, customStartDate, customEndDate]);
 
   useEffect(() => {
     fetchLabResults();
   }, [fetchLabResults]);
 
-  // Synchronous filter in memory (no N+1 network requests)
-  const filteredLabResults = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    const baseList = Array.isArray(allLabResults) ? allLabResults : [];
-
-    return baseList.filter((result) => {
-      if (!isDateInPeriod(result.completedAt || result.createdAt, periodFilter, customStartDate, customEndDate)) {
-        return false;
-      }
-      if (!query) return true;
-
-          const patientInfo = extractPatientInfo(result);
-          const patientName = patientInfo.name.toLowerCase();
-          const testName = getTestName(result).toLowerCase();
-          const techName = extractTechnicianName(result).toLowerCase();
-          const hospitalId = String(getDisplayPatientId(result)).toLowerCase();
-
-          return (
-            patientName.includes(query) ||
-            testName.includes(query) ||
-            techName.includes(query) ||
-            hospitalId.includes(query)
-          );
-        });
-  }, [allLabResults, search, periodFilter, customStartDate, customEndDate]);
-
-  const totalResults = filteredLabResults.length;
-  const totalPages = Math.max(1, Math.ceil(totalResults / resultsPerPage));
-  const paginatedLabResults = useMemo(() => {
-    const start = (currentPage - 1) * resultsPerPage;
-    return filteredLabResults.slice(start, start + resultsPerPage);
-  }, [currentPage, filteredLabResults]);
+  const labResults = history.items;
+  const totalResults = history.total;
+  const totalPages = Math.max(1, Math.ceil(totalResults / RESULTS_PER_PAGE));
 
   useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(1);
-    }
-  }, [currentPage, totalPages]);
+    if (hasLoaded && currentPage > totalPages) setCurrentPage(1);
+  }, [hasLoaded, currentPage, totalPages]);
 
-  if (loading && !allLabResults.length) {
+  if (!hasLoaded) {
     return (
       <LaboratoryLayout>
         <KolakLoader fullscreen text="Loading lab results history..." />
@@ -229,7 +195,10 @@ const LabResultsHistory = () => {
               />
               {search && (
                 <button
-                  onClick={() => setSearch("")}
+                  onClick={() => {
+                    setSearch("");
+                    setCurrentPage(1);
+                  }}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-base-content/40 hover:text-base-content"
                 >
                   ✕
@@ -237,7 +206,7 @@ const LabResultsHistory = () => {
               )}
             </div>
             <span className="text-xs text-base-content/60 self-end sm:self-auto">
-              Showing: <strong className="text-primary font-bold">{filteredLabResults.length}</strong> of {allLabResults.length} reports
+              Showing: <strong className="text-primary font-bold">{totalResults}</strong> of {history.all} reports
             </span>
           </div>
 
@@ -276,6 +245,7 @@ const LabResultsHistory = () => {
                   setCustomStartDate("");
                   setCustomEndDate("");
                   setSearch("");
+                  setCurrentPage(1);
                 }}
                 className="btn btn-ghost btn-xs text-error"
               >
@@ -316,6 +286,7 @@ const LabResultsHistory = () => {
                   onClick={() => {
                     setCustomStartDate("");
                     setCustomEndDate("");
+                    setCurrentPage(1);
                   }}
                   className="btn btn-ghost btn-xs text-error"
                 >
@@ -327,12 +298,7 @@ const LabResultsHistory = () => {
         </div>
 
         {/* Table / Cards */}
-        {loading ? (
-          <div className="py-12 flex justify-center">
-            <KolakLoader text="Loading reports..." />
-          </div>
-        ) : (
-          <>
+        <div className={`space-y-3 transition-opacity ${loading ? "opacity-50" : ""}`} aria-busy={loading}>
             {/* Desktop Table */}
             <div className="hidden lg:block bg-base-100 rounded-xl border border-base-300/80 shadow-sm overflow-hidden">
               <div className="overflow-x-auto max-h-[60vh] sm:max-h-[65vh] 2xl:max-h-[70vh]">
@@ -349,7 +315,7 @@ const LabResultsHistory = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {paginatedLabResults.map((result) => {
+                      {labResults.map((result) => {
                         const resId = result._id || result.id;
                         const patientInfo = extractPatientInfo(result);
                         const techName = extractTechnicianName(result);
@@ -367,7 +333,7 @@ const LabResultsHistory = () => {
                             </td>
                             <td>
                               <span
-                                className={`badge badge-sm font-medium ${
+                                className={`badge badge-sm font-medium whitespace-nowrap ${
                                   patientInfo.type === "Dependant"
                                     ? "badge-secondary"
                                     : patientInfo.type === "OPD Patient"
@@ -411,7 +377,7 @@ const LabResultsHistory = () => {
 
               {/* Mobile / Tablet Cards */}
               <div className="flex flex-col gap-3 lg:hidden">
-                {paginatedLabResults.map((result) => {
+                {labResults.map((result) => {
                   const resId = result._id || result.id;
                   const patientInfo = extractPatientInfo(result);
                   const techName = extractTechnicianName(result);
@@ -456,8 +422,8 @@ const LabResultsHistory = () => {
               {totalPages > 1 && (
                 <div className="flex items-center justify-between pt-2">
                   <span className="text-xs text-base-content/60">
-                    Showing {(currentPage - 1) * resultsPerPage + 1} to{" "}
-                    {Math.min(currentPage * resultsPerPage, totalResults)} of {totalResults}
+                    Showing {(currentPage - 1) * RESULTS_PER_PAGE + 1} to{" "}
+                    {Math.min(currentPage * RESULTS_PER_PAGE, totalResults)} of {totalResults}
                   </span>
                   <div className="flex items-center gap-1">
                     <button
@@ -481,18 +447,17 @@ const LabResultsHistory = () => {
                 </div>
               )}
 
-              {paginatedLabResults.length === 0 && (
+              {!error && labResults.length === 0 && (
                 <div className="text-center py-16 bg-base-100 rounded-xl border border-dashed border-base-300">
                   <FaFlask className="w-12 h-12 mx-auto text-base-content/30 mb-3" />
                   <h3 className="font-bold text-lg text-base-content">No lab results found</h3>
                   <p className="text-sm text-base-content/60 mt-1">
-                    {search ? "No reports match your current search query." : "No laboratory results have been recorded yet."}
+                    {query || periodFilter !== "all" ? "No reports match your search or dates." : "No laboratory results have been recorded yet."}
                   </p>
                 </div>
               )}
-            </>
-          )}
         </div>
+      </div>
     </LaboratoryLayout>
   );
 };

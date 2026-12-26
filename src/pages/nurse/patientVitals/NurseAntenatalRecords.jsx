@@ -1091,6 +1091,7 @@ const NurseAntenatalRecords = () => {
                                             <th>Duration</th>
                                             <th>Birth Weight</th>
                                             <th>Complication</th>
+                                            <th>Delivery</th>
                                             <th>Status</th>
                                             <th>Age / Cause of Death</th>
                                           </tr>
@@ -1102,6 +1103,7 @@ const NurseAntenatalRecords = () => {
                                               <td>{obs.durationOfPregnancy || '—'}</td>
                                               <td>{obs.birthWeight || '—'}</td>
                                               <td>{obs.complicationInPregnancy || obs.complication || '—'}</td>
+                                              <td>{obs.delivery || '—'}</td>
                                               <td>
                                                 <span className={`badge badge-xs ${obs.aliveOrDead === 'Alive' ? 'badge-success' : 'badge-error'}`}>
                                                   {obs.aliveOrDead || '—'}

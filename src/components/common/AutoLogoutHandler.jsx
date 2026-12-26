@@ -14,10 +14,13 @@ import {
   STORAGE_KEY_LOGOUT_EVENT,
 } from '@/utils/authSync';
 
-// 30 minutes of inactivity timeout; warning shows up 5 minutes before the 30 minutes is complete
-const INACTIVITY_TIMEOUT_MS = 30 * 60 * 1000; 
+// Staff are logged out after 1 hour without activity. The warning shows for the last 5 minutes.
+const INACTIVITY_TIMEOUT_MS = 60 * 60 * 1000;
 const WARNING_DURATION_MS = 5 * 60 * 1000; 
 const WARNING_THRESHOLD_MS = INACTIVITY_TIMEOUT_MS - WARNING_DURATION_MS; 
+// The messages use the times above, so they always say what really happens.
+const toMinutes = (ms) => Math.round(ms / 60_000);
+const TIMEOUT_TEXT = INACTIVITY_TIMEOUT_MS === 60 * 60 * 1000 ? '1 hour' : `${toMinutes(INACTIVITY_TIMEOUT_MS)} minutes`;
 const THROTTLE_MS = 1000; 
 const CHECK_INTERVAL_MS = 1000; // Interval for checking inactivity elapsed time
 
@@ -81,7 +84,7 @@ const AutoLogoutHandler = () => {
 
         if (isTimeout) {
           toast.dismiss();
-          toast.error('You were logged out due to 30 minutes of inactivity.', {
+          toast.error(`You were logged out due to ${TIMEOUT_TEXT} of inactivity.`, {
             id: 'inactivity-logout',
             duration: 6000,
             position: 'top-center',
@@ -270,7 +273,7 @@ const AutoLogoutHandler = () => {
       const now = Date.now();
       const elapsed = now - lastTime;
 
-      // 1. If user has reached the 30 minute timeout threshold:
+      // 1. If user has reached the timeout:
       // BEFORE logging out, verify if ANY other open tab is active/visible
       if (elapsed >= INACTIVITY_TIMEOUT_MS) {
         isCheckingOtherTabsRef.current = true;
@@ -328,7 +331,7 @@ const AutoLogoutHandler = () => {
   // If not authenticated or warning shouldn't be shown, render nothing
   if (!showWarning || !isAuthenticated) return null;
 
-  const totalWarningSeconds = WARNING_DURATION_MS / 1000; // 120 seconds (2 minutes)
+  const totalWarningSeconds = WARNING_DURATION_MS / 1000;
 
   return (
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
@@ -371,7 +374,7 @@ const AutoLogoutHandler = () => {
 
           {/* Explanation */}
           <p className="mt-1 text-sm text-base-content/70 leading-relaxed">
-            You have been inactive for over 13 minutes. For hospital security and patient privacy, your session will automatically log out when the countdown reaches zero.
+            You have been inactive for {toMinutes(WARNING_THRESHOLD_MS)} minutes. For hospital security and patient privacy, your session will automatically log out when the countdown reaches zero.
           </p>
 
           {/* Action Buttons */}
