@@ -1,13 +1,15 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { loginPath } from '@/utils/loginPath';
 import { useSelector } from 'react-redux';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { connectSocket, disconnectSocket, getSocket } from '@/services/socket';
 import { getQueueCount } from '@/services/api/notificationAPI';
 import { getPatients } from '@/services/api/patientsAPI';
 import { getDependants } from '@/services/api/dependantAPI';
 import { showErrorToast } from '@/utils/errorHandler';
 import toast from 'react-hot-toast';
+import { getAlertLink } from '@/utils/alertLink';
+import { markPatientOpened } from '@/utils/openedPatient';
 import PushNotificationPrompt from '@/components/common/PushNotificationPrompt';
 
 const NotificationContext = createContext(null);
@@ -15,6 +17,9 @@ const NotificationContext = createContext(null);
 export const NotificationProvider = ({ children }) => {
   const { isAuthenticated, user } = useSelector((state) => state.auth);
   const location = useLocation();
+  const navigate = useNavigate();
+  // A ref, so moving between pages does not reconnect the socket below.
+  const navigateRef = useRef(navigate);
   const [incomingCount, setIncomingCount] = useState(0);
   const [labReadyCount, setLabReadyCount] = useState(0);
   const [lastUpdate, setLastUpdate] = useState(Date.now());
@@ -110,6 +115,10 @@ export const NotificationProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
+
+  useEffect(() => {
     pathnameRef.current = location.pathname;
     const role = String(user?.role || user?.accountType || '').toLowerCase().trim().replace(/[_ ]/g, '-');
     if (
@@ -154,6 +163,27 @@ export const NotificationProvider = ({ children }) => {
       }
     };
 
+    const viewDetailsButton = (toastId, payload, isLabResult) => {
+      const link = getAlertLink(user, payload, isLabResult);
+      if (!link) return null;
+      return (
+        <button
+          type="button"
+          className="btn btn-sm btn-primary mt-2 w-full"
+          onClick={() => {
+            toast.dismiss(toastId);
+            // The pharmacist's page also covers confirming, which says nothing about where the patient is.
+            if (!isLabResult && ['medical-laboratory', 'lab-technician', 'sonographer'].includes(normalizedRole)) {
+              markPatientOpened(payload.subjectType, payload.subjectId);
+            }
+            navigateRef.current(link.path, { state: { ...link.state, alertKey: `alert-${Date.now()}` } });
+          }}
+        >
+          View details
+        </button>
+      );
+    };
+
     const handleIncoming = (payload) => {
       addToFeed('incoming', payload);
       setLastUpdate(Date.now());
@@ -170,7 +200,7 @@ export const NotificationProvider = ({ children }) => {
       playChime();
 
       toast.success(
-        <div className="flex flex-col gap-1 w-full">
+        (t) => <div className="flex flex-col gap-1 w-full">
           <span className="font-bold text-sm border-b border-gray-500 pb-1 mb-1">
             {payload?.isCalled ? '🔔 CALLED: ' : 'New Incoming '}
             {payload?.subjectType === 'dependant' ? 'Dependant' : 'Patient'}
@@ -185,6 +215,7 @@ export const NotificationProvider = ({ children }) => {
               {payload?.senderName || "From: Staff"} {payload?.fromRole ? `(${payload.fromRole})` : ""}
             </span>
           )}
+          {viewDetailsButton(t.id, payload, false)}
         </div>,
         { duration: 20000 }
       );
@@ -206,7 +237,7 @@ export const NotificationProvider = ({ children }) => {
       playChime();
 
       toast.success(
-        <div className="flex flex-col gap-1 w-full">
+        (t) => <div className="flex flex-col gap-1 w-full">
           <span className="font-bold text-sm border-b border-gray-500 pb-1 mb-1">
             🧪 Lab Result Ready — {payload?.subjectType === 'dependant' ? 'Dependant' : 'Patient'}
           </span>
@@ -217,8 +248,9 @@ export const NotificationProvider = ({ children }) => {
               {payload?.senderName || "From: Staff"} {payload?.fromRole ? `(${payload.fromRole})` : ""}
             </span>
           )}
+          {viewDetailsButton(t.id, payload, true)}
         </div>,
-        { duration: 7000 }
+        { duration: 20000 }
       );
 
     };

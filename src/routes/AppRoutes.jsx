@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
 import Login from "@/pages/auth/Login";
 import ForgotPassword from "@/pages/auth/ForgotPassword";
@@ -271,9 +271,11 @@ const RouteLoader = () => (
 );
 
 const AppRoutes = () => {
+  // Opening an alert starts the page fresh, so one patient's details never stay on screen for the next.
+  const { state } = useLocation();
   return (
     <Suspense fallback={<RouteLoader />}>
-      <Routes>
+      <Routes key={state?.alertKey || 'app'}>
       {/* Default route - redirect to login */}
       <Route path="/" element={<Navigate to="/login" replace />} />
 
