@@ -91,7 +91,7 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
 
       const labs = labsResult.status === 'fulfilled'
         ? toList(labsResult.value)
-          .filter((lab) => !lab.isBilled && String(lab.admissionId || '') === String(admissionId) && String(lab.status || '').toLowerCase() !== 'cancelled')
+          .filter((lab) => !lab.isBilled && !lab.procedureCoverage && String(lab.admissionId || '') === String(admissionId) && String(lab.status || '').toLowerCase() !== 'cancelled')
           .flatMap((lab) => {
             const tests = Array.isArray(lab.tests) && lab.tests.length ? lab.tests : [{ name: lab.type || 'Investigation' }]
             return tests.map((test) => {

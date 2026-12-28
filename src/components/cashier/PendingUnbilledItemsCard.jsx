@@ -233,6 +233,8 @@ const PendingUnbilledItemsCard = ({
           .filter(matchSubject)
           // Ward-round orders are billed from the admission page's ward-round sections.
           .filter((inv) => !inv.wardRoundId)
+          // The procedure fee covers tests ordered after the procedure was added.
+          .filter((inv) => !inv.procedureCoverage)
           .filter((inv) => !inv.isBilled && String(inv.status || '').toLowerCase() !== 'cancelled');
 
         invList.forEach((inv) => {
@@ -305,14 +307,8 @@ const PendingUnbilledItemsCard = ({
           .filter(matchSubject)
           // Ward-round prescriptions are billed per administered dose (treatment bill), never up front.
           .filter((p) => !p.wardRoundId)
-          // Procedure-linked admissions cover consultation/antenatal medications in the procedure package.
-          .filter((p) => {
-            if (p.surgeryId) return false;
-            const admissionGroupId = getAdmissionGroup(p);
-            return !isProcedureLinkedAdmission(
-              admissionGroupId ? admissionById.get(admissionGroupId) : null
-            );
-          })
+          // The procedure fee covers what was prescribed after the procedure was added.
+          .filter((p) => !p.surgeryId && !p.procedureCoverage)
           .filter((p) => !p.isBilled && String(p.status || '').toLowerCase() !== 'cancelled');
 
         presList.forEach((p) => {

@@ -182,7 +182,7 @@ const CashierAdmissionDetails = () => {
 
         rawLabs
           .filter(l => {
-            if (l.isBilled || String(l.admissionId || '') !== String(admissionId)) return false;
+            if (l.isBilled || l.procedureCoverage || String(l.admissionId || '') !== String(admissionId)) return false;
             if (!belongsToAdmissionSubject(l)) return false;
             // Orders from the admitting consultation / antenatal visit are billed in "Pending Orders" above.
             if (l.wardRoundId) return true;

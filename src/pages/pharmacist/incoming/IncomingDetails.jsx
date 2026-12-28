@@ -374,8 +374,14 @@ const getDispenseInfo = (med) => {
   }
 }
 
-  const getBillingStatusForMed = (prescriptionId, drugName) => {
-    if (!billings.length) return { hmoStatus: null, isPaid: false }
+  const getBillingStatusForMed = (prescription, drugName) => {
+    const prescriptionId = prescription._id
+    // The procedure fee pays for it, so there is no separate bill to wait for.
+    if (prescription.procedureCoverage === 'paid') {
+      return { hmoStatus: null, isPaid: true, procedureCoverage: 'paid' }
+    }
+    const notBilled = { hmoStatus: null, isPaid: false, procedureCoverage: prescription.procedureCoverage }
+    if (!billings.length) return notBilled
 
     for (const bill of billings) {
       const matchesSubject = isViewingDependant
@@ -395,11 +401,11 @@ const getDispenseInfo = (med) => {
         const isPaidCash = match.paymentStatus === 'paid'
         const isCleared = match.hmoStatus !== 'rejected' && (match.isCleared || bill.isCleared)
         const isPaid = isHmoApproved || isPaidCash || isCleared
-        return { hmoStatus: match.hmoStatus || 'pending', isPaid }
+        return { hmoStatus: match.hmoStatus || 'pending', isPaid, procedureCoverage: isPaid ? null : prescription.procedureCoverage }
       }
     }
 
-    return { hmoStatus: null, isPaid: false }
+    return notBilled
   }
 
   const toggleExpand = (id) => {
@@ -430,6 +436,10 @@ const getDispenseInfo = (med) => {
               <span className="badge badge-sm badge-warning font-medium">Partially Covered by HMO</span>
             ) : m.hmoStatus === 'rejected' ? (
               <span className="badge badge-sm badge-error font-medium">Rejected by HMO</span>
+            ) : m.procedureCoverage === 'paid' ? (
+              <span className="badge badge-sm badge-success font-medium">Covered by procedure</span>
+            ) : m.procedureCoverage === 'unpaid' ? (
+              <span className="badge badge-sm badge-warning font-medium">Procedure not paid yet</span>
             ) : m.isPaid ? (
               <span className="badge badge-sm badge-success text-white font-medium">Paid</span>
             ) : (
@@ -493,7 +503,7 @@ const getDispenseInfo = (med) => {
     return (p.medications || []).map((m) => {
       const dispenseInfo = getDispenseInfo(m)
       const availabilityInfo = getDrugAvailabilityStatus(m, dispenseInfo)
-      const billingStatus = getBillingStatusForMed(p._id, m.drugName)
+      const billingStatus = getBillingStatusForMed(p, m.drugName)
 
       const hasStaleInfusionBilling =
         String(m.medicationType || '').toLowerCase() === 'infusion' &&
@@ -537,6 +547,7 @@ const getDispenseInfo = (med) => {
         availabilityInfo,
         hmoStatus: billingStatus.hmoStatus,
         isPaid: billingStatus.isPaid,
+        procedureCoverage: billingStatus.procedureCoverage,
       }
     })
   }
@@ -555,7 +566,7 @@ const getDispenseInfo = (med) => {
       return (p.medications || []).map((m) => {
         const dispenseInfo = getDispenseInfo(m)
         const availabilityInfo = getDrugAvailabilityStatus(m, dispenseInfo)
-        const billingStatus = getBillingStatusForMed(p._id, m.drugName)
+        const billingStatus = getBillingStatusForMed(p, m.drugName)
 
         return {
           key: `${p._id}-${m.drugName}`,
@@ -581,6 +592,7 @@ const getDispenseInfo = (med) => {
           availabilityInfo,
           hmoStatus: billingStatus.hmoStatus,
           isPaid: billingStatus.isPaid,
+          procedureCoverage: billingStatus.procedureCoverage,
         }
       })
     })
@@ -774,7 +786,7 @@ const getDispenseInfo = (med) => {
       const meds = prescription.medications || []
       // Exclude HMO-rejected items as they are not eligible for dispensing
       const activeMeds = meds.filter((m) => {
-        const billingStatus = getBillingStatusForMed(prescription._id, m.drugName)
+        const billingStatus = getBillingStatusForMed(prescription, m.drugName)
         return billingStatus.hmoStatus !== 'rejected'
       })
 
@@ -948,6 +960,7 @@ const getDispenseInfo = (med) => {
                 >
                   Verify & Edit
                 </button>
+                {p.procedureCoverage !== 'paid' && (<>
                 <button
                   type="button"
                   className="btn btn-success btn-sm text-white"
@@ -964,6 +977,7 @@ const getDispenseInfo = (med) => {
                 >
                   {sendingToHmo ? <span className="loading loading-spinner loading-xs" /> : 'Send to HMO'}
                 </button>
+                </>)}
                 <button
                   className="btn btn-primary btn-sm"
                   disabled={dispenseSubmitting}

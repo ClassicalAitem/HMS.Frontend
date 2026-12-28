@@ -268,7 +268,7 @@ const SendToHmoModal = ({
             const filteredInv = invList.filter(inv => {
               if (dependantId) return String(inv.dependantId || '') === String(dependantId);
               return !inv.dependantId;
-            }).filter(inv => !inv.isBilled && !inv.billId && String(inv.status || '').toLowerCase() !== 'cancelled')
+            }).filter(inv => !inv.isBilled && !inv.procedureCoverage && !inv.billId && String(inv.status || '').toLowerCase() !== 'cancelled')
             .filter(inv => {
               if (consultationId) {
                 const invCId = inv.consultationId || inv.consultation?._id || inv.consultation?.id || inv.consultation;
@@ -324,7 +324,7 @@ const SendToHmoModal = ({
             const filteredPres = presList.filter(p => {
               if (dependantId) return String(p.dependantId || '') === String(dependantId);
               return !p.dependantId;
-            }).filter(p => !p.isBilled && !p.billId && String(p.status || '').toLowerCase() !== 'cancelled')
+            }).filter(p => !p.isBilled && !p.surgeryId && !p.procedureCoverage && !p.billId && String(p.status || '').toLowerCase() !== 'cancelled')
             .filter(p => {
               if (consultationId) {
                 const pCId = p.consultationId || p.consultation?._id || p.consultation?.id || p.consultation;

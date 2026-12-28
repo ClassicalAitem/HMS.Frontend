@@ -40,6 +40,19 @@ const findBillingItem = (investigation, test, billings) => (
 
 export const enrichInvestigationTestPayment = (investigation, test, billings = []) => {
   const testObj = test && typeof test === 'object' ? { ...test } : { name: test };
+  // Ordered after a procedure was added and the procedure is paid: there is no separate bill.
+  if (investigation?.procedureCoverage === 'paid') {
+    return {
+      ...testObj,
+      isBilled: true,
+      isPaid: true,
+      isCleared: false,
+      paymentStatus: 'paid',
+      hmoStatus: null,
+      isHmoCovered: false,
+      coverageType: 'procedure',
+    };
+  }
   const match = findBillingMatch(investigation, test, billings);
   // Not billed yet: say so explicitly. Do not keep a status stamped on the test itself,
   // or an unbilled test can look approved and unlock "Add Lab Result".

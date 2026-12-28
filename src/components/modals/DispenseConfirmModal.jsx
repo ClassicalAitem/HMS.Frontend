@@ -130,7 +130,9 @@ const DispenseConfirmModal = ({
                           </span>
                         )}
                         {!isRejected && isPaid && !isApproved && (
-                          <span className="badge badge-sm badge-success font-medium">Paid</span>
+                          <span className="badge badge-sm badge-success font-medium">
+                            {row.procedureCoverage === 'paid' ? 'Covered by procedure' : 'Paid'}
+                          </span>
                         )}
                         {!isRejected && isUnpaid && (
                           <span className="badge badge-sm badge-warning font-medium">
@@ -156,7 +158,9 @@ const DispenseConfirmModal = ({
                       )}
                       {!isRejected && isUnpaid && (
                         <div className="text-xs text-warning mt-1">
-                          Awaiting payment at cashier — this item cannot be dispensed until payment is confirmed.
+                          {row.procedureCoverage === 'unpaid'
+                            ? 'Covered by the procedure, but the procedure has not been paid for yet.'
+                            : 'Awaiting payment at cashier — this item cannot be dispensed until payment is confirmed.'}
                         </div>
                       )}
                     </div>
