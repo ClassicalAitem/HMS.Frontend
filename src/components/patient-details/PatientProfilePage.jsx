@@ -49,6 +49,7 @@ const PatientProfilePage = ({
     profile,
     canDelete,
     onDeleted: () => navigate(listPath),
+    onDependantDeleted: () => navigate(`${basePath}/${patientId}`, { replace: true }),
     onBillCreated: billing.reload,
   });
   // The record whose window is open: { type, record }
@@ -183,8 +184,8 @@ const PatientProfilePage = ({
           {canManage && (
             <button type="button" onClick={manager.edit} className="btn btn-outline btn-sm rounded-xl">Edit details</button>
           )}
-          {canDelete && !isDependant && (
-            <button type="button" onClick={manager.removePatient} className="btn btn-ghost btn-sm rounded-xl text-error">Delete</button>
+          {canDelete && (
+            <button type="button" onClick={manager.remove} className="btn btn-ghost btn-sm rounded-xl text-error">Delete</button>
           )}
         </div>
       </div>

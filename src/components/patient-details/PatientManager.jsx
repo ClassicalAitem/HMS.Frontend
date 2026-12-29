@@ -26,8 +26,17 @@ const confirmAndDelete = async (question, remove, done) => {
   }
 };
 
+const KEPT = 'Past bills and medical records are kept for the hospital, but you cannot undo this here.';
+
+const deletePatientQuestion = (patient) => {
+  const name = [patient?.firstName, patient?.lastName].filter(Boolean).join(' ') || 'this patient';
+  const count = patient?.dependants?.length || 0;
+  const others = count ? ` and the ${count === 1 ? 'dependant' : `${count} dependants`} on their card` : '';
+  return `Delete ${name}${others}? ${KEPT}`;
+};
+
 /** The windows for editing a patient, their HMO plans and dependants, and for billing them. */
-export const usePatientManager = ({ profile, canDelete, onDeleted, onBillCreated }) => {
+export const usePatientManager = ({ profile, canDelete, onDeleted, onDependantDeleted, onBillCreated }) => {
   const { patient, patientId, subject, dependantId, isDependant, refresh } = profile;
   const [open, setOpen] = useState(null);
   // Whose HMO plan is being added or edited: null means the main patient
@@ -49,11 +58,24 @@ export const usePatientManager = ({ profile, canDelete, onDeleted, onBillCreated
 
   const removePatient = async () => {
     const removed = await confirmAndDelete(
-      `Delete ${patient?.firstName || 'this patient'} ${patient?.lastName || ''}'s patient record? This cannot be undone.`,
+      deletePatientQuestion(patient),
       () => deletePatient(patientId),
       'Patient deleted'
     );
     if (removed) onDeleted?.();
+  };
+
+  const removeDependant = async (dependant) => {
+    const name = [dependant.firstName, dependant.lastName].filter(Boolean).join(' ') || 'this dependant';
+    const removed = await confirmAndDelete(
+      `Delete the dependant ${name}? ${KEPT}`,
+      () => deleteDependant(dependant.id),
+      'Dependant deleted'
+    );
+    if (!removed) return;
+    // Their own page no longer exists, so go back to the main patient
+    if (String(dependant.id) === String(dependantId)) onDependantDeleted?.();
+    refresh();
   };
 
   const hmoActions = {
@@ -71,16 +93,7 @@ export const usePatientManager = ({ profile, canDelete, onDeleted, onBillCreated
       );
       if (removed) refresh();
     },
-    onDeleteDependant: canDelete
-      ? async (dependant) => {
-          const removed = await confirmAndDelete(
-            `Delete the dependant ${dependant.firstName}?`,
-            () => deleteDependant(dependant.id),
-            'Dependant deleted'
-          );
-          if (removed) refresh();
-        }
-      : undefined,
+    onDeleteDependant: canDelete ? removeDependant : undefined,
   };
 
   const modals = patient && (
@@ -136,5 +149,7 @@ export const usePatientManager = ({ profile, canDelete, onDeleted, onBillCreated
     </>
   );
 
-  return { edit, sendToCashier, sendToHmo, removePatient, hmoActions, modals };
+  const remove = () => (isDependant ? removeDependant(subject) : removePatient());
+
+  return { edit, sendToCashier, sendToHmo, remove, hmoActions, modals };
 };
