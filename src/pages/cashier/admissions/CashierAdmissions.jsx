@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CashierLayout } from '@/layouts/cashier'
-import { getAdmissions } from '@/services/api/admissionApi'
+import { getAdmissions, getDischargedOwing } from '@/services/api/admissionApi'
 import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI'
 import { getAllWards } from '@/services/api/wardAPI'
 import { getPatientById } from '@/services/api/patientsAPI'
@@ -64,6 +64,38 @@ const getRowStatus = (item) => {
   return { tone: 'ready', label: 'Ready to bill', note: waiverApproved ? 'Approved to admit without payment' : null, rank: 1 }
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+const buildOwingItem = (admission) => {
+  const isDependant = Boolean(admission.dependantId)
+  const person = (isDependant ? admission.dependant : admission.patient) || {}
+  const ward = typeof admission.ward === 'string' && !UUID.test(admission.ward.trim()) ? admission.ward.trim() : ''
+  return {
+    type: isDependant ? 'dependant' : 'patient',
+    key: `owing-${admission._id || admission.id}`,
+    displayId: admission.patient?.hospitalId || person.hospitalId || '—',
+    name: `${person.firstName || ''} ${person.lastName || ''}`.trim() || 'Unknown',
+    ward,
+    bedNumber: String(admission.bedNumber || '').replace(/^bed\s*/i, '').trim(),
+    dischargedAt: admission.dischargedAt,
+    admission,
+    isProcedureLinked: isProcedureLinkedAdmission(admission),
+    placementReviewed: true,
+    billingReady: true,
+    balance: admission.balance || {},
+  }
+}
+
+const getOwingStatus = ({ balance }) => ({
+  tone: 'due',
+  label: `Owes ${naira(balance.outstanding)}`,
+  note: balance.isEstimate
+    ? 'Amount at discharge. Open to check it.'
+    : balance.unbilledTotal > 0
+      ? `${naira(balance.unbilledTotal)} not billed yet`
+      : null,
+})
+
 const TONE_CLASS = {
   due: 'text-error font-semibold',
   ready: 'text-primary font-semibold',
@@ -81,6 +113,22 @@ const CashierAdmissions = () => {
   const [admitted, setAdmitted] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+
+  const [owing, setOwing] = useState([])
+  const [owingState, setOwingState] = useState('loading') // 'loading' | 'ready' | 'failed'
+
+  // Loaded on its own, so it never holds up the patients still in the hospital
+  const loadOwing = async () => {
+    setOwingState('loading')
+    try {
+      const data = await getDischargedOwing()
+      setOwing((Array.isArray(data) ? data : []).map(buildOwingItem))
+      setOwingState('ready')
+    } catch (err) {
+      console.error('CashierAdmissions: getDischargedOwing failed', err)
+      setOwingState('failed')
+    }
+  }
 
   const loadData = async () => {
     try {
@@ -348,7 +396,10 @@ const CashierAdmissions = () => {
     }
   }
 
-  useEffect(() => { loadData() }, [])
+  useEffect(() => {
+    loadData()
+    loadOwing()
+  }, [])
 
   // New admissions = nurse has not admitted yet (deposit stage). On the ward = admitted.
   const newAdmissions = useMemo(() => admitted.filter((item) => !item.isFinalAdmission), [admitted])
@@ -356,7 +407,7 @@ const CashierAdmissions = () => {
   const tab = activeTab || (newAdmissions.length > 0 || onWard.length === 0 ? 'new' : 'ward')
 
   const filtered = useMemo(() => {
-    const source = tab === 'ward' ? onWard : newAdmissions
+    const source = tab === 'owing' ? owing : tab === 'ward' ? onWard : newAdmissions
     const q = search.trim().toLowerCase()
     const matches = !q
       ? source
@@ -367,6 +418,8 @@ const CashierAdmissions = () => {
           String(item.bedNumber || '').toLowerCase().includes(q) ||
           String(item.displayId || '').toLowerCase().includes(q)
         )
+    // Already newest discharge first
+    if (tab === 'owing') return matches.map((item) => ({ item, status: getOwingStatus(item) }))
     // Patients the cashier must act on come first, then newest first
     return matches
       .map((item) => ({ item, status: getRowStatus(item) }))
@@ -374,7 +427,7 @@ const CashierAdmissions = () => {
         a.status.rank - b.status.rank ||
         new Date(b.item.admittedAt || 0) - new Date(a.item.admittedAt || 0)
       )
-  }, [tab, newAdmissions, onWard, search])
+  }, [tab, newAdmissions, onWard, owing, search])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage))
   const paginated = useMemo(() => {
@@ -423,6 +476,7 @@ const CashierAdmissions = () => {
   const tabs = [
     { key: 'new', label: 'New admissions', count: newAdmissions.length },
     { key: 'ward', label: 'On the ward', count: onWard.length },
+    { key: 'owing', label: 'Discharged, still owing', count: owingState === 'ready' ? owing.length : undefined },
     { key: 'history', label: 'History' },
   ]
 
@@ -472,13 +526,24 @@ const CashierAdmissions = () => {
             <div className="p-3 sm:p-4">
               <AdmissionHistoryTab userRole="cashier" />
             </div>
+          ) : tab === 'owing' && owingState === 'loading' ? (
+            <div className="flex justify-center py-12">
+              <span className="loading loading-spinner loading-md" />
+            </div>
+          ) : tab === 'owing' && owingState === 'failed' ? (
+            <div className="px-4 py-12 text-center">
+              <p className="mb-3 text-sm font-semibold text-error">Could not load discharged patients who still owe.</p>
+              <button onClick={loadOwing} className="btn btn-primary btn-sm">Try again</button>
+            </div>
           ) : paginated.length === 0 ? (
             <p className="px-4 py-12 text-center text-sm text-base-content/50">
               {search
                 ? `No patient matches "${search}".`
                 : tab === 'new'
                   ? 'No new admission is waiting.'
-                  : 'No patient is on the ward.'}
+                  : tab === 'owing'
+                    ? 'No discharged patient owes money.'
+                    : 'No patient is on the ward.'}
             </p>
           ) : (
             <ul className="divide-y divide-base-200">
@@ -551,6 +616,7 @@ const AdmissionRow = ({ item, status, onOpen }) => {
     item.ward || null,
     item.bedNumber ? `Bed ${item.bedNumber}` : null,
     item.admittedAt ? formatNigeriaDateTimeShort(item.admittedAt) : null,
+    item.dischargedAt ? `Discharged ${formatNigeriaDateTimeShort(item.dischargedAt)}` : null,
   ].filter(Boolean)
 
   return (

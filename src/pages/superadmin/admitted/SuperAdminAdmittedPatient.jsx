@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { SuperAdminLayout } from '@/layouts/superadmin'
 import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi'
@@ -7,43 +7,46 @@ import { getPatientById } from '@/services/api/patientsAPI'
 import { getDependantById } from '@/services/api/dependantAPI'
 import usersAPI from '@/services/api/usersAPI'
 import PatientDetailsCard from '@/components/common/PatientDetailsCard'
+import KolakLoader from '@/components/common/KolakLoader'
 import VitalsTab from '@/components/admitted/VitalsTab'
 import WardRoundTab from '@/components/admitted/WardRoundTab'
+import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab'
+import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab'
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab'
+import BloodAvailabilityTab from '@/components/admitted/BloodAvailabilityTab'
 import IvFluidTab from '@/components/admitted/IvFluidTab'
 import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
-import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab'
-import CreateBillModal from '@/components/modals/CreateBillModal'
-import SendToHmoModal from '@/components/modals/SendToHmoModal'
-import { formatNigeriaDateTime, formatNigeriaDate } from '@/utils/formatDateTimeUtils'
-import toast from 'react-hot-toast'
-import {
-  FaHeartbeat,
-  FaNotesMedical,
-  FaTint,
-  FaExchangeAlt,
-  FaBaby,
-  FaBed,
-  FaArrowLeft,
-  FaCashRegister,
-  FaPaperPlane,
-  FaCalendarAlt,
-  FaUserMd,
-} from 'react-icons/fa'
+import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
+import SurgeonSurgeryRecordsTab from '@/components/admitted/SurgeonSurgeryRecordsTab'
+import useAdmissionWardName from '@/hooks/useAdmissionWardName'
+import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
+import NurseReportModal from '@/components/modals/NurseReportModal'
+import DischargePatientModal from '@/components/modals/DischargePatientModal'
+import ManualBilling from '@/components/admitted/ManualBilling'
+import TransferWardModal from '@/components/admitted/TransferWardModal'
+import { formatNigeriaDateTimeShort, formatPatientAge } from '@/utils/formatDateTimeUtils'
+import { FaArrowLeft, FaChevronDown } from 'react-icons/fa'
 
-const getDoctorId = (admission) => {
-  const doctorId = admission?.doctorId
-  if (typeof doctorId === 'object') return doctorId?.id || doctorId?._id || null
-  return doctorId || admission?.doctor?.id || admission?.doctor?._id || null
-}
+// Same layout as the nurse's page. Everything clinical is view-only here.
+const MAIN_TABS = [
+  { key: 'vitals', label: 'Vitals' },
+  { key: 'treatment', label: 'Medications' },
+  { key: 'ward', label: 'Ward rounds' },
+]
 
-const getDoctorName = (response) => {
-  const user = response?.data?.data ?? response?.data ?? response
-  if (!user) return null
-  if (user.name) return user.name
-  const name = `${user.firstName || ''} ${user.lastName || ''}`.trim()
-  return name || null
-}
+const MORE_TABS = [
+  { key: 'clinical', label: 'Clinical summary' },
+  { key: 'blood', label: 'Blood transfusion' },
+  { key: 'ivfluid', label: 'IV fluid' },
+  { key: 'timedTherapies', label: 'Oxygen & therapies' },
+  { key: 'neonatal', label: 'Newborn care (SCBU)', neonatalOnly: true },
+  { key: 'surgeries', label: 'Surgery records' },
+]
+
+const idOf = (value) => (typeof value === 'object' ? value?.id || value?._id : value) || null
+
+const nameOf = (person) =>
+  person?.name || `${person?.firstName || ''} ${person?.lastName || ''}`.trim() || ''
 
 const SuperAdminAdmittedPatient = () => {
   const { patientId, dependantId: routeDependantId } = useParams()
@@ -62,19 +65,39 @@ const SuperAdminAdmittedPatient = () => {
   const [patient, setPatient] = useState(null)
   const [subject, setSubject] = useState(dependantSnapshot)
   const [admission, setAdmission] = useState(location?.state?.admission || null)
+  const wardName = useAdmissionWardName(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState('vitals')
-  const [isCreateBillOpen, setIsCreateBillOpen] = useState(false)
-  const [isSendToHmoOpen, setIsSendToHmoOpen] = useState(false)
+  const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'vitals')
+  const [isBillingModalOpen, setIsBillingModalOpen] = useState(false)
+  const [isReportModalOpen, setIsReportModalOpen] = useState(false)
+  const [isDischargeModalOpen, setIsDischargeModalOpen] = useState(false)
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false)
+  const [showPatientDetails, setShowPatientDetails] = useState(false)
+  const [isMoreOpen, setIsMoreOpen] = useState(false)
+  const moreMenuRef = useRef(null)
 
-  const consultation = admission?.consultationId || admission?.consultation || null
-  const consultationId =
-    typeof consultation === 'object'
-      ? consultation?.id || consultation?._id || null
-      : consultation
+  const consultationId = idOf(admission?.consultationId || admission?.consultation)
+  const doctorId = idOf(admission?.doctorId) || idOf(admission?.doctor)
+  const knownDoctorName = admission?.doctorName || nameOf(admission?.doctor)
+  const [fetchedDoctor, setFetchedDoctor] = useState({ id: null, name: '' })
+  const doctorName = knownDoctorName || (fetchedDoctor.id === doctorId ? fetchedDoctor.name : '')
 
-  // Load primary patient details
+  useEffect(() => {
+    if (knownDoctorName || !doctorId) return undefined
+    let mounted = true
+    usersAPI.getUserById(doctorId)
+      .then((response) => {
+        const user = response?.data?.data ?? response?.data ?? response
+        if (mounted) setFetchedDoctor({ id: doctorId, name: nameOf(user) })
+      })
+      .catch((error) => console.warn('Failed to load admission doctor', error))
+    return () => {
+      mounted = false
+    }
+  }, [doctorId, knownDoctorName])
+
+  // Load primary patient profile
   useEffect(() => {
     let mounted = true
     const fetchPatient = async () => {
@@ -92,7 +115,7 @@ const SuperAdminAdmittedPatient = () => {
     }
   }, [patientId])
 
-  // Load dependant details if applicable
+  // Load dependant profile if applicable
   useEffect(() => {
     if (!isViewingDependant || !dependantId) {
       setSubject(null)
@@ -122,27 +145,6 @@ const SuperAdminAdmittedPatient = () => {
       mounted = false
     }
   }, [dependantId, dependantSnapshot, isViewingDependant])
-    const summarySubject = useMemo(() => {
-      if (!isViewingDependant) {
-        return {
-          ...(patient || {}),
-          fullName:
-            patient?.fullName ||
-            `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim() ||
-            'Unknown Patient',
-        }
-      }
-      const dep = subject || dependantSnapshot || {}
-      return {
-        ...dep,
-        fullName:
-          dep.fullName ||
-          `${dep.firstName || ''} ${dep.lastName || ''}`.trim() ||
-          'Dependant',
-        hospitalId: dep.hospitalId || patient?.hospitalId,
-      }
-    }, [dependantSnapshot, isViewingDependant, patient, subject])
-  
 
   // Load admission record
   const loadAdmission = async () => {
@@ -156,31 +158,19 @@ const SuperAdminAdmittedPatient = () => {
       }
       const res = await getAdmissionByPatientId(patientId, {
         ...(dependantId ? { dependantId } : {}),
+        subjectOnly: true,
       })
-      const rawAdmissions = res?.data?.data ?? res?.data ?? res
-      const admissions = Array.isArray(rawAdmissions)
-        ? rawAdmissions
-        : rawAdmissions
-        ? [rawAdmissions]
-        : []
-      const matchingAdmission = admissions.find((item) =>
+      const adm = res?.data ?? res
+      if (Array.isArray(adm)) {
+        const subjectAdmissions = adm.filter((item) =>
           dependantId
-            ? String(item?.dependantId?.id || item?.dependantId?._id || item?.dependantId || '') === String(dependantId)
+            ? String(item?.dependantId || '') === String(dependantId)
             : !item?.dependantId
         )
-      if (matchingAdmission) {
-        const doctorId = getDoctorId(matchingAdmission)
-        let doctorName = matchingAdmission.doctorName || null
-
-        if (!doctorName && doctorId) {
-          try {
-            doctorName = getDoctorName(await usersAPI.getUserById(doctorId))
-          } catch (doctorError) {
-            console.warn('Failed to load admission doctor', doctorError)
-          }
-        }
-
-        setAdmission({ ...matchingAdmission, doctorName })
+        const active = subjectAdmissions.find(a => a.status === 'active') || subjectAdmissions[0];
+        if (active) setAdmission(active);
+      } else if (adm) {
+        setAdmission(adm);
       }
     } catch (err) {
       console.warn('Failed to load admission record', err)
@@ -202,6 +192,7 @@ const SuperAdminAdmittedPatient = () => {
         patientId,
         dependantId ? { dependantId } : {}
       )
+      // The parent's list also holds dependants' vitals, so keep only this person's.
       const list = normalizeVitalsResponse(res).filter((vital) => {
         const dependant = vital?.dependantId || vital?.dependant
         const vitalDependantId =
@@ -224,292 +215,436 @@ const SuperAdminAdmittedPatient = () => {
     loadVitals()
   }, [patientId, dependantId])
 
-  const subjectData = useMemo(() => {
-    if (isViewingDependant) {
-      return subject || dependantSnapshot || null
+  const summarySubject = useMemo(() => {
+    if (!isViewingDependant) {
+      return {
+        ...(patient || {}),
+        fullName:
+          patient?.fullName ||
+          `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim() ||
+          'Unknown Patient',
+      }
     }
-    return patient
-  }, [isViewingDependant, subject, dependantSnapshot, patient])
+    const dep = subject || dependantSnapshot || {}
+    return {
+      ...dep,
+      fullName:
+        dep.fullName ||
+        `${dep.firstName || ''} ${dep.lastName || ''}`.trim() ||
+        'Dependant',
+      hospitalId: dep.hospitalId || patient?.hospitalId,
+    }
+  }, [dependantSnapshot, isViewingDependant, patient, subject])
 
-  const effectiveAdmissionId = admission?._id || admission?.id || null
+  // Newborn care applies to babies up to 28 days old
+  const isNeonatal = useMemo(() => {
+    const dob = summarySubject?.dateOfBirth || summarySubject?.dob
+    if (!dob) return false
+    const birthDate = new Date(dob)
+    if (isNaN(birthDate.getTime())) return false
+    const ageInDays = (Date.now() - birthDate.getTime()) / (1000 * 60 * 60 * 24)
+    return ageInDays >= 0 && ageInDays <= 28
+  }, [summarySubject])
 
-  const tabs = [
-    {
-      id: 'vitals',
-      label: 'Vitals Chart',
-      icon: FaHeartbeat,
-      count: vitals.length,
-    },
-    {
-      id: 'ward',
-      label: 'Ward Rounds',
-      icon: FaNotesMedical,
-    },
-    {
-      id: 'clinical',
-      label: "Doctor's Clinical Summary",
-      icon: FaNotesMedical,
-    },
-    {
-      id: 'blood',
-      label: 'Blood Transfusion',
-      icon: FaTint,
-    },
-    {
-      id: 'ivfluid',
-      label: 'IV Fluid Intake / Output',
-      icon: FaExchangeAlt,
-    },
-    {
-      id: 'neonatal',
-      label: 'Neonatal Care',
-      icon: FaBaby,
-    },
-  ]
+  useEffect(() => {
+    if (activeTab === 'babyDelivery') setActiveTab('surgeries')
+  }, [activeTab])
+
+  // Listen to keyboard shortcut to switch admission tabs (Alt+1 to Alt+8)
+  useEffect(() => {
+    const handleSwitchAdmissionTab = (e) => {
+      const num = e?.detail?.tabNum
+      const tabMap = {
+        1: 'vitals',
+        2: 'ward',
+        3: 'treatment',
+        4: 'blood',
+        5: 'ivfluid',
+        6: 'timedTherapies',
+        7: 'neonatal',
+        8: 'surgeries',
+      }
+      if (num && tabMap[num]) {
+        if (tabMap[num] === 'neonatal' && !isNeonatal) return
+        setActiveTab(tabMap[num])
+      }
+    }
+    window.addEventListener('switch-admission-tab', handleSwitchAdmissionTab)
+    return () => window.removeEventListener('switch-admission-tab', handleSwitchAdmissionTab)
+  }, [isNeonatal])
+
+  // Close the "More" menu when tapping anywhere else
+  useEffect(() => {
+    if (!isMoreOpen) return undefined
+    const handleOutside = (event) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target)) setIsMoreOpen(false)
+    }
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') setIsMoreOpen(false)
+    }
+    document.addEventListener('mousedown', handleOutside)
+    document.addEventListener('keydown', handleEscape)
+    return () => {
+      document.removeEventListener('mousedown', handleOutside)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [isMoreOpen])
 
   const isDischarged = admission?.status === 'discharged'
+  const isCancelled = admission?.status === 'cancelled'
+  const isActive = Boolean(admission) && !isDischarged && !isCancelled
+  const isDischargeReady = isActive && Boolean(admission?.dischargeReady || admission?.dischargeOrderNote)
+  const moreTabs = MORE_TABS.filter((tab) => !tab.neonatalOnly || isNeonatal)
+  const activeMoreTab = moreTabs.find((tab) => tab.key === activeTab)
+
+  const age = formatPatientAge(summarySubject?.dateOfBirth || summarySubject?.dob)
+  const headerFacts = [
+    wardName && wardName !== '—' ? wardName : null,
+    admission?.bedNumber ? `Bed ${String(admission.bedNumber).replace(/^bed\s*/i, '')}` : null,
+    age && age !== '—' ? age : null,
+    summarySubject?.gender ? String(summarySubject.gender).replace(/^\w/, (c) => c.toUpperCase()) : null,
+    summarySubject?.hospitalId ? `ID ${summarySubject.hospitalId}` : null,
+    isViewingDependant && patient?.firstName
+      ? `Dependant of ${patient.firstName} ${patient.lastName || ''}`.trim()
+      : null,
+  ].filter(Boolean)
+
+  const statusPill = isDischarged
+    ? { label: 'Discharged', className: 'bg-base-200 text-base-content/70' }
+    : isCancelled
+      ? { label: 'Cancelled', className: 'bg-error/10 text-error' }
+      : isDischargeReady
+        ? { label: 'Ready to go home', className: 'bg-warning/20 text-base-content' }
+        : admission?.confirmedAt
+          ? { label: 'On the ward', className: 'bg-primary/10 text-primary' }
+          : { label: 'Waiting for a bed', className: 'bg-warning/20 text-base-content' }
+
+  const tabButtonClass = (selected) =>
+    `-mb-px whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+      selected
+        ? 'border-primary text-primary'
+        : 'border-transparent text-base-content/60 hover:text-base-content'
+    }`
 
   return (
     <SuperAdminLayout>
-      <div className="space-y-5 sm:space-y-6">
-        {/* Top Navigation & Status Bar */}
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => navigate('/superadmin/admitted')}
-              className="btn btn-sm btn-ghost btn-circle shrink-0"
-              title="Back to Admitted List"
-            >
-              <FaArrowLeft className="w-4 h-4" />
-            </button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg sm:text-2xl font-bold text-base-content flex items-center gap-2 truncate">
-                  <FaBed className="text-primary shrink-0" />
-                  <span>Inpatient Admission Record</span>
-                </h1>
-                <span className="badge badge-primary badge-sm font-semibold">Super Admin Audit</span>
-              </div>
-          
-            </div>
-          </div>
+      {loading && <KolakLoader fullscreen />}
 
-          {/* Status Badge & Actions */}
-          {/* <div className="flex flex-wrap items-center gap-2"> */}
-          {/*
-            {isDischarged ? (
-              <span className="badge badge-success badge-md sm:badge-lg py-2.5 sm:py-3 px-3 sm:px-4 text-white font-semibold">
-                Discharged Inpatient
-              </span>
-            ) : admission?.confirmedAt ? (
-              <span className="badge badge-primary badge-md sm:badge-lg py-2.5 sm:py-3 px-3 sm:px-4 text-white font-semibold gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-                Currently Admitted
-              </span>
-            ) : (
-              <span className="badge badge-warning badge-md sm:badge-lg py-2.5 sm:py-3 px-3 sm:px-4 font-semibold">
-                Awaiting Ward Allocation
-              </span>
-            )} */}
-
-            {/* Create Inpatient Bill */}
-            {/* <button
-              type="button"
-              onClick={() => setIsCreateBillOpen(true)}
-              className="btn btn-outline btn-primary btn-sm rounded-xl gap-1.5 font-medium shadow-xs"
-            >
-              <FaCashRegister className="w-3.5 h-3.5" />
-              <span>Create Bill</span>
-            </button> */}
-
-            {/* Send to HMO Modal Trigger */}
-            {/* <button
-              type="button"
-              onClick={() => setIsSendToHmoOpen(true)}
-              className="btn btn-outline btn-warning btn-sm rounded-xl gap-1.5 font-medium shadow-xs"
-            >
-              <FaPaperPlane className="w-3.5 h-3.5" />
-              <span>Send to HMO</span>
-            </button> */}
-          {/* </div> */}
-        </div>
-
-         {/* Patient Overview Card */}
-                    <PatientDetailsCard
-                            patient={patient}
-                            summarySubject={summarySubject}
-                            isViewingDependant={isViewingDependant}
-                          guardian={isViewingDependant ? patient : null}
-                          />
-                    
-
-        {/* Admission Context Banner */}
-        {admission && (
-          <div className="p-4 bg-base-100 rounded-2xl shadow-xs border border-base-200 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-center gap-3">
-              <div>
-                <span className="text-base-content/60 font-medium">Assigned Ward:</span>{' '}
-                <span className="font-bold text-base-content">
-                  {admission.ward?.name || admission.ward || admission.wardId || 'General Ward'}
-                </span>
-              </div>
-              {admission.bedNumber && (
-                <div className="border-l border-base-200 pl-3">
-                  <span className="text-base-content/60 font-medium">Bed:</span>{' '}
-                  <span className="font-bold text-primary">#{admission.bedNumber}</span>
-                </div>
-              )}
-              {(admission.admittedByDoctor?.name || admission.doctorName || admission.doctor) && (
-                <div className="border-l border-base-200 pl-3">
-                  <span className="text-base-content/60 font-medium">Admitting Doctor:</span>{' '}
-                  <span className="font-bold text-base-content">
-                    {admission.admittedByDoctor?.name ||
-                      admission.doctorName ||
-                      `${admission.doctor?.firstName || ''} ${admission.doctor?.lastName || ''}`.trim()}
-                  </span>
-                </div>
-              )}
-              {admission.diagnosis && (
-                <div className="border-l border-base-200 pl-3">
-                  <span className="text-base-content/60 font-medium">Diagnosis:</span>{' '}
-                  <span className="font-semibold text-primary">{admission.diagnosis}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="text-base-content/60">
-              Admitted At:{' '}
-              <span className="font-medium text-base-content">
-                {admission.admittedAt || admission.createdAt
-                  ? formatNigeriaDateTime(admission.admittedAt || admission.createdAt)
-                  : '—'}
-              </span>
-              {isDischarged && admission.dischargedAt && (
-                <span className="ml-2 font-medium text-success">
-                  · Discharged: {formatNigeriaDateTime(admission.dischargedAt)}
-                </span>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Navigation Tabs Header */}
-        <div className="bg-base-100 p-2 rounded-2xl shadow-xs border border-base-200 overflow-x-auto">
-          <div className="flex items-center gap-1.5 min-w-max">
-            {tabs.map((t) => {
-              const Icon = t.icon
-              const isActive = activeTab === t.id
-              return (
-                <button
-                  key={t.id}
-                  onClick={() => setActiveTab(t.id)}
-                  className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl font-medium text-xs sm:text-sm transition-all duration-200 ${
-                    isActive
-                      ? 'bg-primary text-primary-content shadow-xs font-semibold'
-                      : 'text-base-content/70 hover:bg-base-200 hover:text-base-content'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{t.label}</span>
-                  {typeof t.count === 'number' && (
-                    <span
-                      className={`badge badge-xs font-bold ${
-                        isActive
-                          ? 'bg-primary-content/20 text-primary-content'
-                          : 'bg-base-300 text-base-content/70'
-                      }`}
-                    >
-                      {t.count}
+      <section className="min-w-0 space-y-4">
+        {/* Header: who, where, and the three actions */}
+        <div className="rounded-2xl border border-base-200 bg-base-100 p-4 sm:p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex min-w-0 items-start gap-3">
+              <button
+                onClick={() => navigate('/superadmin/admitted')}
+                className="btn btn-sm btn-ghost btn-circle shrink-0"
+                aria-label="Back to admitted patients"
+              >
+                <FaArrowLeft className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate text-xl font-semibold text-base-content sm:text-2xl">
+                    {summarySubject.fullName}
+                  </h1>
+                  {admission && (
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusPill.className}`}>
+                      {statusPill.label}
                     </span>
                   )}
+                </div>
+                {headerFacts.length > 0 && (
+                  <p className="text-sm text-base-content/60">{headerFacts.join(' · ')}</p>
+                )}
+                {admission && (
+                  <p className="text-sm text-base-content/60">
+                    Admitted {formatNigeriaDateTimeShort(admission.admittedAt || admission.createdAt)}
+                    {doctorName ? ` by ${doctorName}` : ''}
+                  </p>
+                )}
+                {admission?.reason && (
+                  <p className="mt-1 text-sm text-base-content/70">Reason: {admission.reason}</p>
+                )}
+                {admission?.diagnosis && (
+                  <p className="text-sm text-base-content/70">Diagnosis: {admission.diagnosis}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 lg:justify-end">
+              <button className="btn btn-sm btn-outline" onClick={() => setIsReportModalOpen(true)}>
+                Reports
+              </button>
+              <button className="btn btn-sm btn-outline" onClick={() => setIsBillingModalOpen(true)}>
+                Bill
+              </button>
+              {isActive && admission.confirmedAt && (
+                <button className="btn btn-sm btn-outline" onClick={() => setIsTransferModalOpen(true)}>
+                  Transfer
                 </button>
-              )
-            })}
+              )}
+              {isActive && (
+                <button
+                  className={`btn btn-sm ${isDischargeReady ? 'btn-primary' : 'btn-outline'}`}
+                  onClick={() => setIsDischargeModalOpen(true)}
+                >
+                  Discharge
+                </button>
+              )}
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowPatientDetails((open) => !open)}
+            className="mt-3 flex items-center gap-1.5 text-sm text-base-content/60 hover:text-base-content"
+            aria-expanded={showPatientDetails}
+          >
+            <FaChevronDown className={`h-3 w-3 transition-transform ${showPatientDetails ? 'rotate-180' : ''}`} />
+            {showPatientDetails ? 'Hide patient details' : 'Show patient details'}
+          </button>
         </div>
 
-        {/* Active Tab View Panel */}
-        {activeTab === 'vitals' && (
-          <VitalsTab
-            vitals={vitals}
-            loading={vitalsLoading}
-            patientId={patientId}
-            dependantId={dependantId}
-            patient={subjectData}
-            consultationId={consultationId}
-            admissionId={effectiveAdmissionId}
-            onRefresh={loadVitals}
-            isDoctor={false}
-            isNurse={false}
+        {showPatientDetails && (
+          <PatientDetailsCard
+            patient={patient}
+            summarySubject={summarySubject}
+            isViewingDependant={isViewingDependant}
+            guardian={isViewingDependant ? patient : null}
           />
         )}
 
-        {activeTab === 'ward' && (
-          <WardRoundTab
-            patientId={patientId}
-            dependantId={dependantId}
-            admission={admission}
-            consultationId={consultationId}
-            isDoctor={false}
-            isNurse={false}
-            onRoundSaved={loadAdmission}
-          />
+        {/* Doctor has cleared the patient to go home */}
+        {isDischargeReady && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-warning/40 bg-warning/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 text-sm">
+              <p className="font-semibold text-base-content">Doctor cleared this patient to go home</p>
+              <p className="text-base-content/70">
+                {admission.dischargeOrderNote || 'Patient is medically fit for discharge.'}
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <button className="btn btn-sm btn-ghost" onClick={() => setIsReportModalOpen(true)}>
+                View reports
+              </button>
+              <button className="btn btn-sm btn-primary" onClick={() => setIsDischargeModalOpen(true)}>
+                Discharge
+              </button>
+            </div>
+          </div>
         )}
 
-        {activeTab === 'clinical' && <AdmissionClinicalSummaryTab admission={admission} />}
-
-        {activeTab === 'blood' && (
-          <BloodTransfusionTab
-            patientId={patientId}
-            dependantId={dependantId}
-            consultationId={consultationId}
-            admissionId={admission?.id || admission?._id}
-            isDoctor={false}
-            isNurse={false}
-          />
+        {isDischarged && (
+          <div className="rounded-2xl border border-base-200 bg-base-100 p-4 text-sm">
+            <p className="font-semibold text-base-content">
+              Discharged
+              {admission.dischargedAt ? ` on ${formatNigeriaDateTimeShort(admission.dischargedAt)}` : ''}
+              {admission.dischargedByNurseName ? ` by ${admission.dischargedByNurseName}` : ''}
+            </p>
+            {admission.dischargeNotes && (
+              <p className="mt-1 text-base-content/70">{admission.dischargeNotes}</p>
+            )}
+          </div>
         )}
 
-        {activeTab === 'ivfluid' && (
-          <IvFluidTab
-            patientId={patientId}
-            dependantId={dependantId}
-            consultationId={consultationId}
-            isDoctor={false}
-            isNurse={false}
-          />
+        <ManualBilling admission={admission} patientName={summarySubject.fullName} onChanged={loadAdmission} canStop />
+
+        {isCancelled && admission.cancellationReason && (
+          <div className="rounded-2xl border border-base-200 bg-base-100 p-4 text-sm">
+            <p className="font-semibold text-base-content">
+              Cancelled{admission.cancelledAt ? ` on ${formatNigeriaDateTimeShort(admission.cancelledAt)}` : ''}
+            </p>
+            <p className="mt-1 text-base-content/70">{admission.cancellationReason}</p>
+          </div>
         )}
 
-        {activeTab === 'neonatal' && (
-          <NeonatalCareTab
-            patientId={patientId}
-            dependantId={dependantId}
-            consultationId={consultationId}
-            isDoctor={false}
-            isNurse={false}
-          />
-        )}
+        {/* Tabs: three main ones, the rest under "More" */}
+        <div className="rounded-2xl border border-base-200 bg-base-100">
+          <div className="flex items-end border-b border-base-200 px-2">
+            <div className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden">
+              {MAIN_TABS.map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  className={tabButtonClass(activeTab === tab.key)}
+                  aria-current={activeTab === tab.key ? 'page' : undefined}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              {activeMoreTab && (
+                <button className={tabButtonClass(true)} aria-current="page">
+                  {activeMoreTab.label}
+                </button>
+              )}
+            </div>
 
-        {/* Modals for Billing & HMO */}
-        {isCreateBillOpen && (
-          <CreateBillModal
-            isOpen={isCreateBillOpen}
-            onClose={() => setIsCreateBillOpen(false)}
-            patient={subjectData || patient}
-            consultationId={consultationId}
-            admissionId={effectiveAdmissionId}
-          />
-        )}
+            <div className="relative shrink-0" ref={moreMenuRef}>
+              <button
+                onClick={() => setIsMoreOpen((open) => !open)}
+                className={`${tabButtonClass(false)} flex items-center gap-1.5`}
+                aria-haspopup="menu"
+                aria-expanded={isMoreOpen}
+              >
+                More
+                <FaChevronDown className={`h-3 w-3 transition-transform ${isMoreOpen ? 'rotate-180' : ''}`} />
+              </button>
+              {isMoreOpen && (
+                <ul
+                  role="menu"
+                  className="absolute right-0 top-full z-30 mt-1 w-56 rounded-xl border border-base-200 bg-base-100 p-1 shadow-lg"
+                >
+                  {moreTabs.map((tab) => (
+                    <li key={tab.key}>
+                      <button
+                        role="menuitem"
+                        onClick={() => {
+                          setActiveTab(tab.key)
+                          setIsMoreOpen(false)
+                        }}
+                        className={`w-full rounded-lg px-3 py-2 text-left text-sm ${
+                          activeTab === tab.key
+                            ? 'bg-primary/10 font-medium text-primary'
+                            : 'text-base-content hover:bg-base-200'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
 
-        {isSendToHmoOpen && (
-          <SendToHmoModal
-            isOpen={isSendToHmoOpen}
-            onClose={() => setIsSendToHmoOpen(false)}
-            patient={subjectData || patient}
-            consultationId={consultationId}
-            admissionId={effectiveAdmissionId}
-          />
-        )}
-      </div>
+          <div className="p-3 sm:p-4">
+            {activeTab === 'vitals' && (
+              <VitalsTab
+                patientId={patientId}
+                dependantId={dependantId}
+                consultationId={consultationId}
+                patient={summarySubject}
+                vitals={vitals}
+                loading={vitalsLoading}
+                onRefresh={loadVitals}
+                isDoctor={false}
+                isNurse={false}
+              />
+            )}
+
+            {activeTab === 'ward' && (
+              <WardRoundTab
+                patientId={patientId}
+                dependantId={dependantId}
+                admission={admission}
+                consultationId={consultationId}
+                isDoctor={false}
+                isNurse={false}
+                onRoundSaved={loadAdmission}
+              />
+            )}
+
+            {activeTab === 'treatment' && (
+              <TreatmentPlanTab
+                admissionId={admission?._id || admission?.id}
+                isDoctor
+                isNurse={false}
+                readOnly
+              />
+            )}
+
+            {activeTab === 'clinical' && <AdmissionClinicalSummaryTab admission={admission} />}
+
+            {activeTab === 'blood' && (
+              <div className="space-y-4">
+                <BloodAvailabilityTab admissionId={admission?.id || admission?._id} />
+                <BloodTransfusionTab
+                  patientId={patientId}
+                  dependantId={dependantId}
+                  consultationId={consultationId}
+                  admissionId={admission?.id || admission?._id}
+                  isDoctor={false}
+                  isNurse={false}
+                />
+              </div>
+            )}
+
+            {activeTab === 'ivfluid' && (
+              <IvFluidTab
+                patientId={patientId}
+                dependantId={dependantId}
+                consultationId={consultationId}
+                isDoctor={false}
+                isNurse={false}
+              />
+            )}
+
+            {activeTab === 'timedTherapies' && (
+              <TimedTherapyTab
+                patientId={patientId}
+                dependantId={dependantId}
+                admissionId={admission?._id || admission?.id}
+                isDoctor={false}
+                isNurse={false}
+              />
+            )}
+
+            {activeTab === 'neonatal' && isNeonatal && (
+              <NeonatalCareTab
+                patientId={patientId}
+                dependantId={dependantId}
+                consultationId={consultationId}
+              />
+            )}
+
+            {activeTab === 'surgeries' && (
+              <SurgeonSurgeryRecordsTab
+                admissionId={admission?._id || admission?.id}
+                motherFirstName={summarySubject.firstName}
+              />
+            )}
+          </div>
+        </div>
+      </section>
+
+      <AdmissionBillManagerModal
+        isOpen={isBillingModalOpen}
+        onClose={() => setIsBillingModalOpen(false)}
+        admissionId={admission?._id || admission?.id || null}
+        patientId={patientId}
+        dependantId={isViewingDependant ? dependantId : null}
+        patientName={summarySubject.fullName}
+      />
+
+      <NurseReportModal
+        isOpen={isReportModalOpen}
+        onClose={() => setIsReportModalOpen(false)}
+        admissionId={admission?._id || admission?.id}
+        patientId={patientId}
+        dependantId={isViewingDependant ? dependantId : null}
+        patientName={summarySubject.fullName}
+        wardName={wardName}
+        bedNumber={admission?.bedNumber}
+        readOnly
+        onReportSaved={loadAdmission}
+      />
+
+      <DischargePatientModal
+        isOpen={isDischargeModalOpen}
+        onClose={() => setIsDischargeModalOpen(false)}
+        admission={admission}
+        patientName={summarySubject.fullName}
+        onDischarged={loadAdmission}
+        onOpenBillingModal={() => setIsBillingModalOpen(true)}
+      />
+
+      <TransferWardModal
+        isOpen={isTransferModalOpen}
+        onClose={() => setIsTransferModalOpen(false)}
+        admission={admission}
+        patientName={summarySubject.fullName}
+        onTransferred={loadAdmission}
+      />
     </SuperAdminLayout>
   )
 }

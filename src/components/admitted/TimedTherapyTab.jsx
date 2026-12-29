@@ -348,17 +348,19 @@ export const TimedTherapyTab = ({
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            handleServiceTypeChange('oxygen');
-            setStartForm((prev) => ({ ...prev, emergencyOverride: false, emergencyReason: '' }));
-            loadLatestVitals();
-            setIsStartModalOpen(true);
-          }}
-          className="btn btn-sm btn-primary rounded-xl gap-2 font-medium shadow-sm hover:shadow"
-        >
-          <FaPlus className="w-3.5 h-3.5" /> Start Therapy Session
-        </button>
+        {(isNurse || isDoctor) && (
+          <button
+            onClick={() => {
+              handleServiceTypeChange('oxygen');
+              setStartForm((prev) => ({ ...prev, emergencyOverride: false, emergencyReason: '' }));
+              loadLatestVitals();
+              setIsStartModalOpen(true);
+            }}
+            className="btn btn-sm btn-primary rounded-xl gap-2 font-medium shadow-sm hover:shadow"
+          >
+            <FaPlus className="w-3.5 h-3.5" /> Start Therapy Session
+          </button>
+        )}
       </div>
 
       {pendingPaymentSessions.length > 0 && (

@@ -262,6 +262,45 @@ export const getPaymentWaiverHistory = async () => {
   return response.data?.data ?? response.data ?? []
 }
 
+// Discharge with money still owed: the ward asks, the Medical Director / Super Admin decides.
+export const requestDischargeApproval = async (id, reason) => {
+  const response = await apiClient.post(`/admission/${id}/discharge-approval`, { reason })
+  return response.data?.data ?? response.data ?? {}
+}
+
+export const decideDischargeApproval = async (id, { decision, amount, note }) => {
+  const response = await apiClient.patch(`/admission/${id}/discharge-approval`, { decision, amount, note })
+  return response.data ?? {}
+}
+
+export const getDischargeApprovals = async (view = 'pending') => {
+  const response = await apiClient.get('/admission/discharge-approvals', { params: { view } })
+  return response.data?.data ?? response.data ?? []
+}
+
+// Patients who were discharged and still owe, with their balance today.
+export const getDischargedOwing = async () => {
+  const response = await apiClient.get('/admission/discharged-owing', { skipErrorToast: true })
+  return response.data?.data ?? response.data ?? []
+}
+
+/** When billing by hand can start on a procedure stay, and whether it already has. */
+export const getManualBilling = async (id) => {
+  const response = await apiClient.get(`/admission/${id}/manual-billing`)
+  return response.data?.data ?? response.data
+}
+
+export const startManualBilling = async (id, reason) => {
+  const response = await apiClient.post(`/admission/${id}/manual-billing`, { reason })
+  return response.data?.data ?? response.data
+}
+
+/** Super Admin only: the procedure fee covers the patient again from now on. */
+export const stopManualBilling = async (id, reason) => {
+  const response = await apiClient.delete(`/admission/${id}/manual-billing`, { data: { reason } })
+  return response.data?.data ?? response.data
+}
+
 export const transferAdmissionWard = async (id, { wardId, bedNumber, reason } = {}) => {
   const response = await apiClient.patch(`/admission/${id}/transfer`, { wardId, bedNumber, reason })
   return response.data ?? {}
@@ -293,5 +332,12 @@ export default {
   withdrawPaymentWaiver,
   getAdmissionsAwaitingPayment,
   getPaymentWaiverHistory,
+  requestDischargeApproval,
+  decideDischargeApproval,
+  getDischargeApprovals,
+  getDischargedOwing,
+  getManualBilling,
+  startManualBilling,
+  stopManualBilling,
   transferAdmissionWard,
 }

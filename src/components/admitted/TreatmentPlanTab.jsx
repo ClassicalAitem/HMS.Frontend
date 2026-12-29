@@ -163,7 +163,8 @@ const getInventoryFormForMedication = (medication) => {
   return commonForms[form] || '';
 };
 
-const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isDoctor = false }) => {
+const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isDoctor = false, readOnly = false }) => {
+  const canManage = !isPharmacy && !readOnly;
   const [prescriptions, setPrescriptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
@@ -1022,7 +1023,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                 )}
               </>
             )}
-            {!isPharmacy && firstActiveMedication && (
+            {canManage && firstActiveMedication && (
               <button
                 type="button"
                 onClick={() =>
@@ -1039,7 +1040,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                 Schedule Now
               </button>
             )}
-            {!isPharmacy && (
+            {canManage && (
               <button
                 type="button"
                 onClick={() => setShowConsumablesModal(true)}
@@ -1088,7 +1089,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                       </p>
                     </div>
                     <div className="flex items-center gap-2 z-10 pr-6">
-                      {!isPharmacy && (
+                      {canManage && (
                         <button
                           type="button"
                           onClick={(e) => handleCompleteTreatmentPlan(e, prescriptionId)}
@@ -1207,7 +1208,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                   )}
                                 </div>
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  {!isPharmacy && (
+                                  {canManage && (
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -1542,7 +1543,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                           </p>
                         </div>
                         <div className="flex items-center gap-2 z-10 mr-6">
-                          {!isPharmacy && canReactivate && (
+                          {canManage && canReactivate && (
                             <button
                               type="button"
                               onClick={(e) => handleReactivateTreatmentPlan(e, prescription)}
@@ -1554,7 +1555,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                               {updatingPrescriptionId === prescriptionId ? 'Reactivating...' : 'Reactivate Plan'}
                             </button>
                           )}
-                          {!isPharmacy && !canReactivate && (
+                          {canManage && !canReactivate && (
                             <span
                               className="text-[10px] text-base-content/50"
                               title={hasCompletionTime
@@ -1687,7 +1688,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                   Bulk Dispense{selectedPendingConsumableOrders.length ? ` (${selectedPendingConsumableOrders.length})` : ''}
                 </button>
               )}
-              {!isPharmacy && (
+              {canManage && (
                 <button
                   type="button"
                   onClick={() => setShowConsumablesModal(true)}
@@ -1707,7 +1708,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
               <p className="text-xs text-base-content/50 max-w-sm mx-auto">
                 New nurse orders awaiting pharmacist issue will appear here.
               </p>
-              {!isPharmacy && (
+              {canManage && (
                 <button
                   type="button"
                   onClick={() => setShowConsumablesModal(true)}

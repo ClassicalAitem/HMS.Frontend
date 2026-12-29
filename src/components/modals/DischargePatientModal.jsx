@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import {
   FaTimes,
   FaSignOutAlt,
@@ -10,7 +10,8 @@ import {
   FaFileInvoiceDollar,
 } from 'react-icons/fa'
 import toast from 'react-hot-toast'
-import { dischargeAdmission, getAdmissionFinancialStatus } from '@/services/api/admissionApi'
+import { dischargeAdmission, getAdmissionFinancialStatus, requestDischargeApproval } from '@/services/api/admissionApi'
+import { getSocket } from '@/services/socket'
 import { useAppSelector } from '@/store/hooks'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 
@@ -27,6 +28,8 @@ const DischargePatientModal = ({
   const [finance, setFinance] = useState(null)
   const [financeLoading, setFinanceLoading] = useState(false)
   const [overrideReason, setOverrideReason] = useState('')
+  const [requestReason, setRequestReason] = useState('')
+  const [requesting, setRequesting] = useState(false)
   const role = useAppSelector((state) => String(state.auth.user?.role || state.auth.user?.accountType || '').toLowerCase())
   const canOverride = ['medical-director', 'super-admin', 'superadmin', 'developer'].includes(role)
   const financeAdmissionId = admission?._id || admission?.id
@@ -36,6 +39,7 @@ const DischargePatientModal = ({
     let active = true
     setFinanceLoading(true)
     setOverrideReason('')
+    setRequestReason('')
     getAdmissionFinancialStatus(financeAdmissionId)
       .then((data) => { if (active) setFinance(data) })
       .catch(() => { if (active) setFinance(null) })
@@ -43,10 +47,32 @@ const DischargePatientModal = ({
     return () => { active = false }
   }, [isOpen, financeAdmissionId])
 
+  const refreshFinance = useCallback(async () => {
+    try {
+      setFinance(await getAdmissionFinancialStatus(financeAdmissionId))
+    } catch {
+      // Keep the last known balance on screen; the server checks again on discharge.
+    }
+  }, [financeAdmissionId])
+
+  // The answer appears here without closing the window
+  useEffect(() => {
+    if (!isOpen || !financeAdmissionId) return undefined
+    const socket = getSocket()
+    const onDecided = (payload) => {
+      if (String(payload?.admissionId) === String(financeAdmissionId)) refreshFinance()
+    }
+    socket.on('discharge:approval-decided', onDecided)
+    return () => socket.off('discharge:approval-decided', onDecided)
+  }, [isOpen, financeAdmissionId, refreshFinance])
+
   if (!isOpen || !admission) return null
 
   const isSettled = Boolean(finance?.isSettled)
-  const blockedByMoney = !financeLoading && finance && !isSettled && !(canOverride && overrideReason.trim())
+  const approval = finance?.dischargeApproval || null
+  const isApproved = Boolean(finance?.dischargeApproved)
+  const blockedByMoney =
+    !financeLoading && finance && !isSettled && !isApproved && !(canOverride && overrideReason.trim())
 
   const admissionId = admission._id || admission.id
   const isDoctorCleared = Boolean(admission.dischargeReady)
@@ -56,6 +82,20 @@ const DischargePatientModal = ({
   const admittedDateStr = admission.admittedAt
     ? formatNigeriaDateTimeShort(admission.admittedAt)
     : 'Unknown'
+
+  const handleRequestApproval = async () => {
+    setRequesting(true)
+    try {
+      await requestDischargeApproval(admissionId, requestReason.trim())
+      toast.success('Approval requested. You will be told when it is answered.')
+      setRequestReason('')
+    } catch (err) {
+      toast.error(err?.response?.data?.error || err?.response?.data?.message || 'Could not send the request')
+    } finally {
+      await refreshFinance()
+      setRequesting(false)
+    }
+  }
 
   const handleDischarge = async (e) => {
     e.preventDefault()
@@ -154,7 +194,7 @@ const DischargePatientModal = ({
           )}
 
           {/* Balance check */}
-          <div className={`p-3 rounded-xl border text-xs space-y-2 ${isSettled ? 'bg-success/10 border-success/30' : 'bg-error/10 border-error/30'}`}>
+          <div className={`p-3 rounded-xl border text-xs space-y-2 ${isSettled || isApproved ? 'bg-success/10 border-success/30' : 'bg-error/10 border-error/30'}`}>
             {financeLoading ? (
               <span className="text-base-content/70">Checking the patient's bills…</span>
             ) : !finance ? (
@@ -165,16 +205,28 @@ const DischargePatientModal = ({
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-2 font-bold text-error">
-                  <FaExclamationTriangle className="w-4 h-4 shrink-0" /> Outstanding balance — discharge blocked
-                </div>
+                {isApproved ? (
+                  <div className="flex items-center gap-2 font-bold text-success">
+                    <FaCheckCircle className="w-4 h-4 shrink-0" /> Approved to discharge with a balance
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 font-bold text-error">
+                    <FaExclamationTriangle className="w-4 h-4 shrink-0" /> Outstanding balance — {canOverride ? 'reason needed' : 'payment or approval needed'}
+                  </div>
+                )}
                 {finance.unbilledTotal > 0 && (
                   <p>₦{Number(finance.unbilledTotal).toLocaleString()} of ward items ({finance.unbilledItems.length}) not billed yet — the cashier must generate the treatment bill.</p>
                 )}
                 {finance.unpaidTotal > 0 && (
                   <p>₦{Number(finance.unpaidTotal).toLocaleString()} unpaid on {finance.unpaidBills.length} bill(s).</p>
                 )}
-                {canOverride ? (
+                {isApproved ? (
+                  <p className="text-base-content/70">
+                    By {approval?.decidedByName || 'management'}
+                    {approval?.decidedAt ? ` · ${formatNigeriaDateTimeShort(approval.decidedAt)}` : ''}
+                    {approval?.decisionNote ? ` · ${approval.decisionNote}` : ''}. The balance is still owed.
+                  </p>
+                ) : canOverride ? (
                   <textarea
                     value={overrideReason}
                     onChange={(e) => setOverrideReason(e.target.value)}
@@ -183,7 +235,47 @@ const DischargePatientModal = ({
                     className="textarea textarea-bordered w-full text-xs"
                   />
                 ) : (
-                  <p className="text-base-content/70">Send the patient's relative to the cashier. Only the Medical Director or Super Admin can discharge with a balance.</p>
+                  <>
+                    {approval?.status === 'declined' && (
+                      <p className="font-semibold text-error">
+                        Request declined by {approval.decidedByName || 'management'}: {approval.decisionNote}
+                      </p>
+                    )}
+                    {!finance.canRequestDischargeApproval ? (
+                      <p className="font-semibold text-base-content">
+                        Waiting for approval from the Super Admin or Medical Director
+                        {approval?.requestedAt ? ` · sent ${formatNigeriaDateTimeShort(approval.requestedAt)}` : ''}
+                      </p>
+                    ) : isDoctorCleared ? (
+                      <>
+                        <p className="text-base-content/70">
+                          {['pending', 'approved'].includes(approval?.status)
+                            ? 'The balance has gone up since the last request. Send a new one.'
+                            : 'Send the relative to the cashier, or ask the Super Admin or Medical Director to approve discharge with this balance.'}
+                        </p>
+                        <textarea
+                          aria-label="Reason for discharge with a balance"
+                          value={requestReason}
+                          onChange={(e) => setRequestReason(e.target.value)}
+                          placeholder="Why should the patient leave before paying in full?"
+                          rows={2}
+                          maxLength={500}
+                          className="textarea textarea-bordered w-full text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleRequestApproval}
+                          disabled={requesting || !requestReason.trim()}
+                          className="btn btn-xs btn-primary mb-0 mr-2"
+                        >
+                          {requesting && <span className="loading loading-spinner loading-xs" />}
+                          Request approval
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-base-content/70">Approval can be requested once a doctor clears the patient.</p>
+                    )}
+                  </>
                 )}
               </>
             )}

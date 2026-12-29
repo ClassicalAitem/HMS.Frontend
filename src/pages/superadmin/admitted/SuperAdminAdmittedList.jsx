@@ -3,21 +3,38 @@ import { useNavigate } from 'react-router-dom'
 import { SuperAdminLayout } from '@/layouts/superadmin'
 import { cancelAdmission, getAdmissions } from '@/services/api/admissionApi'
 import { getAllWards } from '@/services/api/wardAPI'
-import { formatNigeriaDateTimeShort, formatNigeriaDate } from '@/utils/formatDateTimeUtils'
+import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
 import AdmissionHistoryTab from '@/components/admitted/AdmissionHistoryTab'
+import KolakLoader from '@/components/common/KolakLoader'
 import toast from 'react-hot-toast'
-import {
-  FaBed,
-  FaSearch,
-  FaUserInjured,
-  FaNotesMedical,
-  FaCheckCircle,
-  FaExclamationTriangle,
-  FaClock,
-  FaHistory,
-  FaUserMd,
-  FaHospital,
-} from 'react-icons/fa'
+import { FaBed, FaSearch, FaSyncAlt } from 'react-icons/fa'
+
+const TABS = [
+  { key: 'admitted', label: 'On the ward', dateLabel: 'Admitted', empty: 'No one is on the ward' },
+  { key: 'pending', label: 'Waiting for a bed', dateLabel: 'Sent for admission', empty: 'No one is waiting for a bed' },
+  { key: 'discharged', label: 'Discharged', dateLabel: 'Discharged', empty: 'No discharged patients' },
+  { key: 'cancelled', label: 'Cancelled', dateLabel: 'Cancelled', empty: 'No cancelled admissions' },
+  { key: 'history', label: 'History' },
+]
+
+const getName = (person) =>
+  [person?.firstName, person?.middleName, person?.lastName].filter(Boolean).join(' ') || 'Unknown'
+
+const getPlace = (admission) =>
+  [admission.wardName, admission.bedNumber ? `Bed ${admission.bedNumber}` : null].filter(Boolean).join(' · ')
+
+const getSubjectLine = (patient) =>
+  [
+    patient.hospitalId && patient.hospitalId !== '—' ? `ID ${patient.hospitalId}` : null,
+    patient.dependantId ? `${patient.relationshipType || 'Dependant'} of ${patient.primaryPatientName || 'Principal'}` : null,
+  ].filter(Boolean).join(' · ')
+
+const getDate = (admission, tab) =>
+  (tab === 'discharged' && admission.dischargedAt) ||
+  (tab === 'cancelled' && admission.cancelledAt) ||
+  (tab === 'admitted' && admission.confirmedAt) ||
+  admission.admittedAt ||
+  admission.createdAt
 
 const SuperAdminAdmittedList = () => {
   const navigate = useNavigate()
@@ -252,407 +269,219 @@ const SuperAdminAdmittedList = () => {
     }
   }
 
-  const handleViewPatient = (patient, admission) => {
+  const openAdmission = ({ patient, admission }) => {
     const isDependant = !!patient.dependantId
-    const primaryPatientId = isDependant ? patient.primaryPatientId : patient.id
+    const path = isDependant
+      ? `/superadmin/admitted/patient/${patient.primaryPatientId}/dependant/${patient.id}`
+      : `/superadmin/admitted/patient/${patient.id}`
+    navigate(`${path}?admissionId=${encodeURIComponent(admission.id || admission._id)}`, {
+      state: {
+        patientSnapshot: patient,
+        admission,
+        ...(isDependant ? { dependantSnapshot: patient, dependantId: patient.id } : {}),
+      },
+    })
+  }
 
-    if (isDependant) {
-      navigate(
-        `/superadmin/admitted/patient/${primaryPatientId}/dependant/${patient.id}`,
-        {
-          state: {
-            patientSnapshot: patient,
-            dependantSnapshot: patient,
-            dependantId: patient.id,
-            admission,
-          },
-        }
-      )
-    } else {
-      navigate(`/superadmin/admitted/patient/${patient.id}`, {
-        state: {
-          patientSnapshot: patient,
-          admission,
-        },
-      })
+  const startCancel = (item) => {
+    setAdmissionToCancel(item)
+    setCancellationReasonCode('')
+    setCancellationReason('')
+  }
+
+  const counts = {
+    admitted: admitted.length,
+    pending: pending.length,
+    discharged: discharged.length,
+    cancelled: cancelled.length,
+  }
+  const tab = TABS.find((entry) => entry.key === activeTab)
+
+  const renderActions = (item) => (
+    <>
+      {activeTab === 'pending' && item.admission.status === 'active' && !item.admission.confirmedAt && (
+        <button type="button" className="btn btn-sm btn-ghost text-error" onClick={() => startCancel(item)}>
+          Cancel
+        </button>
+      )}
+      <button type="button" className="btn btn-sm btn-outline" onClick={() => openAdmission(item)}>
+        Open
+      </button>
+    </>
+  )
+
+  const renderNote = (admission) => {
+    if (activeTab === 'cancelled' && admission.cancellationReason) {
+      return <p className="text-xs text-base-content/60">{admission.cancellationReason}</p>
     }
+    if (activeTab === 'admitted' && admission.dischargeReady) {
+      return (
+        <p className="flex items-center gap-2 text-xs text-base-content/80">
+          <span className="h-2 w-2 rounded-full bg-warning" /> Ready to go home
+        </p>
+      )
+    }
+    return null
   }
 
   return (
     <SuperAdminLayout>
-      <div className="space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-base-content sm:text-2xl flex items-center gap-2">
-                <FaBed className="text-primary" /> Inpatient Admissions & Records
-              </h1>
-              <span className="badge badge-primary badge-sm font-semibold">Super Admin Oversight</span>
-            </div>
-            <p className="text-xs text-base-content/70 sm:text-sm mt-0.5">
-              Comprehensive record keeping for active inpatients, pending ward allocations, and discharged histories.
-            </p>
-          </div>
-          <button
-            onClick={loadData}
-            className="btn btn-sm btn-outline border-base-300 hover:border-primary gap-1.5 self-start sm:self-auto"
-            title="Refresh list"
-          >
-            <FaHistory className="w-3.5 h-3.5" /> Refresh Records
+      {loading && <KolakLoader fullscreen />}
+      <section className="min-w-0 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold text-base-content sm:text-2xl">Ward admissions</h1>
+          <button type="button" onClick={loadData} className="btn btn-sm btn-ghost">
+            <FaSyncAlt className="h-3 w-3" /> Refresh
           </button>
         </div>
 
-        {/* Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <div className="card bg-base-100 border border-base-300 shadow-sm p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-base-content/60">Active Inpatients</p>
-                <p className="text-2xl font-bold text-primary mt-1">{admitted.length}</p>
-                <p className="text-[11px] text-base-content/50 mt-0.5">Occupying Ward Beds</p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary">
-                <FaBed className="w-6 h-6" />
-              </div>
-            </div>
-          </div>
-
-          <div className="card bg-base-100 border border-base-300 shadow-sm p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-base-content/60">Pending Allocation</p>
-                <p className="text-2xl font-bold text-warning mt-1">{pending.length}</p>
-                <p className="text-[11px] text-base-content/50 mt-0.5">Awaiting Bed Assignment</p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-warning/10 flex items-center justify-center text-warning">
-                <FaClock className="w-6 h-6" />
-              </div>
-            </div>
-          </div>
-
-          <div className="card bg-base-100 border border-base-300 shadow-sm p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-base-content/60">Discharged Records</p>
-                <p className="text-2xl font-bold text-success mt-1">{discharged.length}</p>
-                <p className="text-[11px] text-base-content/50 mt-0.5">Completed Stays</p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-success/10 flex items-center justify-center text-success">
-                <FaCheckCircle className="w-6 h-6" />
-              </div>
-            </div>
-          </div>
-
-          <div className="card bg-base-100 border border-base-300 shadow-sm p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-medium text-base-content/60">Total Hospital Admissions</p>
-                <p className="text-2xl font-bold text-base-content mt-1">
-                  {admitted.length + pending.length + discharged.length + cancelled.length}
-                </p>
-                <p className="text-[11px] text-base-content/50 mt-0.5">Lifetime Clinical Records</p>
-              </div>
-              <div className="w-12 h-12 rounded-xl bg-base-200 flex items-center justify-center text-base-content/70">
-                <FaHospital className="w-6 h-6" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Tab Selection & Search */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-base-100 border border-base-300 rounded-xl p-3 shadow-sm">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => handleTabChange('admitted')}
-              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                activeTab === 'admitted'
-                  ? 'bg-primary text-primary-content shadow-sm'
-                  : 'text-base-content/70 hover:bg-base-200'
-              }`}
-            >
-              <FaBed className="w-4 h-4" />
-              Currently Admitted
-              <span className={`badge badge-sm ml-1 ${activeTab === 'admitted' ? 'badge-neutral text-white' : 'badge-primary'}`}>
-                {admitted.length}
-              </span>
-            </button>
-            <button
-              onClick={() => handleTabChange('cancelled')}
-              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                activeTab === 'cancelled'
-                  ? 'bg-primary text-primary-content shadow-sm'
-                  : 'text-base-content/70 hover:bg-base-200'
-              }`}
-            >
-              Cancelled
-              <span className={`badge badge-sm ml-1 ${activeTab === 'cancelled' ? 'badge-neutral text-white' : 'badge-error'}`}>
-                {cancelled.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => handleTabChange('pending')}
-              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                activeTab === 'pending'
-                  ? 'bg-primary text-primary-content shadow-sm'
-                  : 'text-base-content/70 hover:bg-base-200'
-              }`}
-            >
-              <FaClock className="w-4 h-4" />
-              Pending Allocation
-              {pending.length > 0 && (
-                <span className="badge badge-sm badge-warning ml-1">
-                  {pending.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              onClick={() => handleTabChange('discharged')}
-              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                activeTab === 'discharged'
-                  ? 'bg-primary text-primary-content shadow-sm'
-                  : 'text-base-content/70 hover:bg-base-200'
-              }`}
-            >
-              <FaHistory className="w-4 h-4" />
-              Discharged Archive
-              <span className={`badge badge-sm ml-1 ${activeTab === 'discharged' ? 'badge-neutral text-white' : 'badge-ghost'}`}>
-                {discharged.length}
-              </span>
-            </button>
-            <button
-              onClick={() => handleTabChange('history')}
-              className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 ${
-                activeTab === 'history'
-                  ? 'bg-primary text-primary-content shadow-sm'
-                  : 'text-base-content/70 hover:bg-base-200'
-              }`}
-            >
-              <FaHistory className="w-4 h-4" />
-              All Admission History
-            </button>
-          </div>
-
-          {/* Search Box */}
-          <div className="relative w-full sm:w-72">
-            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-base-content/40 w-3.5 h-3.5" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value)
-                setCurrentPage(1)
-              }}
-              placeholder="Search patient, hospital ID, ward, doctor..."
-              className="input input-sm input-bordered w-full pl-9 pr-3 text-xs bg-base-100"
-            />
-          </div>
-        </div>
-
-        {/* Content List */}
-        {activeTab === 'history' ? (
-          <AdmissionHistoryTab userRole="superadmin" />
-        ) : loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div key={idx} className="card bg-base-100 border border-base-300 p-5 space-y-3">
-                <div className="flex justify-between items-center">
-                  <div className="skeleton h-5 w-36 rounded" />
-                  <div className="skeleton h-5 w-20 rounded" />
-                </div>
-                <div className="skeleton h-4 w-48 rounded" />
-                <div className="skeleton h-12 w-full rounded" />
-              </div>
+        <div className="rounded-2xl border border-base-200 bg-base-100">
+          <div className="flex overflow-x-auto overflow-y-hidden border-b border-base-200 px-2" role="tablist">
+            {TABS.map(({ key, label }) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={activeTab === key}
+                onClick={() => handleTabChange(key)}
+                className={`-mb-px flex shrink-0 items-center whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors ${
+                  activeTab === key
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-base-content/60 hover:text-base-content'
+                }`}
+              >
+                {label}
+                {key in counts && (
+                  <span
+                    className={`ml-2 rounded-full px-2 py-0.5 text-xs ${
+                      key === 'pending' && counts.pending > 0
+                        ? 'bg-warning/25 text-base-content'
+                        : 'bg-base-200 text-base-content/70'
+                    }`}
+                  >
+                    {counts[key]}
+                  </span>
+                )}
+              </button>
             ))}
           </div>
+
+          {activeTab !== 'history' && (
+            <div className="p-3">
+              <label className="input input-bordered input-sm flex w-full items-center gap-2 sm:ml-auto sm:w-72">
+                <FaSearch className="h-3.5 w-3.5 text-base-content/40" />
+                <input
+                  type="text"
+                  className="grow"
+                  placeholder="Search name, ID, ward or doctor"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value)
+                    setCurrentPage(1)
+                  }}
+                />
+              </label>
+            </div>
+          )}
+        </div>
+
+        {activeTab === 'history' ? (
+          <AdmissionHistoryTab userRole="superadmin" />
         ) : error ? (
-          <div className="alert alert-error shadow-sm">
-            <FaExclamationTriangle />
-            <span>{error}</span>
+          <div className="rounded-2xl border border-base-200 bg-base-100 p-10 text-center">
+            <p className="mb-4 text-sm font-semibold text-error">{error}</p>
+            <button type="button" onClick={loadData} className="btn btn-sm btn-primary">Try again</button>
           </div>
         ) : filteredList.length === 0 ? (
-          <div className="card bg-base-100 border border-base-300 p-12 text-center">
-            <div className="w-16 h-16 rounded-full bg-base-200 flex items-center justify-center mx-auto mb-3 text-base-content/40">
-              <FaBed className="w-8 h-8" />
-            </div>
-            <h3 className="text-base font-semibold text-base-content">No Inpatient Records Found</h3>
-            <p className="text-xs text-base-content/60 mt-1 max-w-md mx-auto">
-              {search
-                ? `No results match "${search}". Try adjusting your search query.`
-                : activeTab === 'admitted'
-                ? 'There are currently no patients admitted to hospital wards.'
-                : activeTab === 'pending'
-                ? 'There are no pending ward allocation requests awaiting nurse processing.'
-                : activeTab === 'discharged'
-                ? 'No discharged inpatient records found in history.'
-                : 'No cancelled admission records found.'}
+          <div className="rounded-2xl border border-base-200 bg-base-100 p-10 text-center">
+            <FaBed className="mx-auto mb-3 h-10 w-10 text-base-content/20" />
+            <p className="font-semibold text-base-content">
+              {loading ? 'Loading...' : search ? `No patients match "${search}"` : tab.empty}
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {paginatedList.map((item) => {
-              const { patient, admission: adm } = item
-              const isDep = !!patient.dependantId
-              const fullName = `${patient.firstName || ''} ${patient.middleName || ''} ${patient.lastName || ''}`.trim()
-              const doctorName =
-                adm.admittedByDoctor?.name ||
-                adm.doctorName ||
-                (adm.doctor ? `Dr. ${adm.doctor.firstName || ''} ${adm.doctor.lastName || ''}`.trim() : 'Attending Doctor')
-              const wardName = adm.wardName || adm.ward?.name || ''
-              const bedNum = adm.bedNumber ? `Bed ${adm.bedNumber}` : ''
-              const isDischarged = adm.status === 'discharged'
-              const isCancelled = adm.status === 'cancelled'
-
-              return (
+          <>
+            {/* Phones and tablets */}
+            <div className="flex flex-col gap-3 lg:hidden">
+              {paginatedList.map((item) => (
                 <div
-                  key={adm.id || adm._id}
-                  className="card bg-base-100 border border-base-300 hover:border-primary/50 transition-all shadow-sm flex flex-col justify-between"
+                  key={item.admission.id || item.admission._id}
+                  className="space-y-3 rounded-2xl border border-base-200 bg-base-100 p-4"
                 >
-                  <div className="p-5 space-y-4">
-                    {/* Header: Patient Info & Status Badge */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-11 h-11 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-sm shrink-0">
-                          {patient.firstName?.charAt(0) || 'P'}
-                          {patient.lastName?.charAt(0) || ''}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-semibold text-sm text-base-content truncate">
-                              {fullName}
-                            </h3>
-                            {isDep && (
-                              <span className="badge badge-xs badge-secondary font-medium">
-                                Dependant ({patient.relationshipType || 'Family'})
-                              </span>
-                            )}
-
-                          </div>
-                          <p className="text-xs text-base-content/60 font-mono mt-0.5">
-                            ID: {patient.hospitalId || '—'}
-                          </p>
-                          {isDep && patient.primaryPatientName && (
-                            <p className="text-[11px] text-base-content/50 truncate">
-                              Principal: {patient.primaryPatientName}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="shrink-0 text-right">
-                        <span
-                          className={`badge badge-sm font-semibold ${
-                            isCancelled
-                              ? 'badge-error'
-                              : isDischarged
-                              ? 'badge-success'
-                              : adm.confirmedAt
-                              ? 'badge-primary'
-                              : 'badge-warning'
-                          }`}
-                        >
-                          {isCancelled
-                            ? 'Cancelled'
-                            : isDischarged
-                            ? 'Discharged'
-                            : adm.confirmedAt
-                            ? 'Admitted'
-                            : 'Awaiting Ward'}
-                        </span>
-                        <p className="text-[10px] text-base-content/50 mt-1">
-                          {adm.admittedAt || adm.createdAt
-                            ? formatNigeriaDateTimeShort(adm.admittedAt || adm.createdAt)
-                            : '—'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Ward & Bed + Clinician Details */}
-                    <div className="grid grid-cols-2 gap-2 bg-base-200/50 p-3 rounded-lg text-xs">
-                      <div>
-                        <span className="text-[11px] text-base-content/50 font-medium block">Ward & Bed</span>
-                        <span className="font-semibold text-base-content mt-0.5 flex items-center gap-1.5">
-                          <FaBed className="text-primary w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{wardName} (Bed {bedNum})</span>
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-[11px] text-base-content/50 font-medium block">Attending Doctor</span>
-                        <span className="font-semibold text-base-content mt-0.5 flex items-center gap-1.5">
-                          <FaUserMd className="text-primary w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{doctorName}</span>
-                        </span>
-                      </div>
-                
-                    </div>
-
-              
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-base-content">{getName(item.patient)}</p>
+                    <p className="text-xs text-base-content/60">{getSubjectLine(item.patient)}</p>
                   </div>
-
-                  {/* Card Footer: Action Button */}
-                  <div className="p-4 border-t border-base-200 bg-base-200/20 flex items-center justify-between gap-3">
-                    <div className="text-[11px] text-base-content/60">
-                      {isDischarged && adm.dischargedAt && (
-                        <span>Discharged: {formatNigeriaDate(adm.dischargedAt)}</span>
-                      )}
-                      {isCancelled && adm.cancelledAt && (
-                        <span>Cancelled: {formatNigeriaDate(adm.cancelledAt)}</span>
-                      )}
-                      {isCancelled && adm.cancellationReason && (
-                        <span className="block">Reason: {adm.cancellationReason}</span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {activeTab === 'pending' && adm.status === 'active' && !adm.confirmedAt && (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline btn-error"
-                          onClick={() => {
-                            setAdmissionToCancel(item)
-                            setCancellationReasonCode('')
-                            setCancellationReason('')
-                          }}
-                        >
-                          Cancel Admission
-                        </button>
-                      )}
-                      <button
-                        onClick={() => handleViewPatient(patient, adm)}
-                        className="btn btn-sm btn-primary gap-2"
-                      >
-                        <FaNotesMedical className="w-3.5 h-3.5" /> View Inpatient Record
-                      </button>
-                    </div>
+                  <div className="space-y-1 text-sm text-base-content/80">
+                    {getPlace(item.admission) && <p>{getPlace(item.admission)}</p>}
+                    {item.admission.doctorName && <p>{item.admission.doctorName}</p>}
+                    <p className="text-base-content/60">
+                      {tab.dateLabel} {formatNigeriaDateTimeShort(getDate(item.admission, activeTab))}
+                    </p>
+                    {renderNote(item.admission)}
                   </div>
+                  <div className="flex justify-end gap-2">{renderActions(item)}</div>
                 </div>
-              )
-            })}
-          </div>
-        )}
+              ))}
+            </div>
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="flex justify-center items-center gap-2 pt-4">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="btn btn-xs btn-outline"
-            >
-              Previous
-            </button>
-            <span className="text-xs text-base-content/70 font-medium">
-              Page {currentPage} of {totalPages}
-            </span>
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="btn btn-xs btn-outline"
-            >
-              Next
-            </button>
-          </div>
+            {/* Desktop */}
+            <div className="hidden overflow-hidden rounded-2xl border border-base-200 bg-base-100 lg:block">
+              <table className="table w-full">
+                <thead className="text-xs text-base-content/60">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Patient</th>
+                    <th className="px-4 py-3 font-medium">Ward & bed</th>
+                    <th className="px-4 py-3 font-medium">Doctor</th>
+                    <th className="px-4 py-3 font-medium">{tab.dateLabel}</th>
+                    <th className="px-4 py-3" />
+                  </tr>
+                </thead>
+                <tbody className="text-sm">
+                  {paginatedList.map((item) => (
+                    <tr key={item.admission.id || item.admission._id} className="hover:bg-base-200/40">
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-base-content">{getName(item.patient)}</div>
+                        <div className="text-xs text-base-content/60">{getSubjectLine(item.patient)}</div>
+                      </td>
+                      <td className="px-4 py-3 text-base-content/80">
+                        {getPlace(item.admission) || <span className="text-base-content/40">—</span>}
+                      </td>
+                      <td className="px-4 py-3 text-base-content/80">
+                        {item.admission.doctorName || <span className="text-base-content/40">—</span>}
+                      </td>
+                      <td className="px-4 py-3 text-base-content/80">
+                        {formatNigeriaDateTimeShort(getDate(item.admission, activeTab))}
+                        {renderNote(item.admission)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">{renderActions(item)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-3 text-sm text-base-content/70">
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  disabled={currentPage === 1}
+                  className="btn btn-sm btn-outline"
+                >
+                  Prev
+                </button>
+                Page {currentPage} of {totalPages}
+                <button
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                  disabled={currentPage === totalPages}
+                  className="btn btn-sm btn-outline"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         {admissionToCancel && (
@@ -734,7 +563,7 @@ const SuperAdminAdmittedList = () => {
             </section>
           </div>
         )}
-      </div>
+      </section>
     </SuperAdminLayout>
   )
 }

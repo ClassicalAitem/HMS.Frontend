@@ -278,6 +278,22 @@ export const NotificationProvider = ({ children }) => {
     };
     socket.on('shift:request', handleShiftRequest);
 
+    // The ward asks to discharge a patient who still owes money; the ward hears back when it is answered
+    const handleDischargeRequest = () => {
+      if (!['medical-director', 'super-admin', 'developer'].includes(normalizedRole)) return;
+      addToFeed('discharge', { subjectName: 'Discharge with a balance', status: 'Open Approvals to answer it' });
+      toast('The ward is asking to discharge a patient with an unpaid balance. Open Approvals to answer.', { id: 'discharge-request', duration: 10000 });
+    };
+    const handleDischargeDecision = (payload) => {
+      const approved = payload?.status === 'approved';
+      addToFeed('discharge', { subjectName: 'Discharge with a balance', status: approved ? 'Approved' : 'Declined' });
+      toast(approved
+        ? 'A discharge with a balance was approved. Open the patient to discharge them.'
+        : 'A discharge with a balance was declined. Open the patient to see why.', { id: `discharge-decision-${payload?.admissionId}`, duration: 10000 });
+    };
+    socket.on('discharge:approval-requested', handleDischargeRequest);
+    socket.on('discharge:approval-decided', handleDischargeDecision);
+
     const handleForceLogout = (payload) => {
       if (payload?.excludeUserId && String(payload.excludeUserId) === String(userId)) {
         return;
@@ -327,6 +343,8 @@ export const NotificationProvider = ({ children }) => {
       socket.off('patient:statusChanged', handleStatusChanged);
       socket.off('queue:midnight-reset', handleStatusChanged);
       socket.off('shift:request', handleShiftRequest);
+      socket.off('discharge:approval-requested', handleDischargeRequest);
+      socket.off('discharge:approval-decided', handleDischargeDecision);
       socket.off('force_logout', handleForceLogout);
       if (midnightTimer) clearTimeout(midnightTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);

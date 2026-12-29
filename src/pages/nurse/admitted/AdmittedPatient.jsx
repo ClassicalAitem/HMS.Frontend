@@ -21,6 +21,7 @@ import useAdmissionWardName from '@/hooks/useAdmissionWardName'
 import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
 import NurseReportModal from '@/components/modals/NurseReportModal'
 import DischargePatientModal from '@/components/modals/DischargePatientModal'
+import ManualBilling from '@/components/admitted/ManualBilling'
 import TransferWardModal from '@/components/admitted/TransferWardModal'
 import { formatNigeriaDateTimeShort, formatPatientAge } from '@/utils/formatDateTimeUtils'
 import { openEmergencyCall } from '@/utils/emergencyCall'
@@ -418,6 +419,8 @@ const AdmittedPatient = () => {
             )}
           </div>
         )}
+
+        <ManualBilling admission={admission} patientName={summarySubject.fullName} onChanged={loadAdmission} />
 
         {/* Tabs: three main ones, the rest under "More" */}
         <div className="rounded-2xl border border-base-200 bg-base-100">

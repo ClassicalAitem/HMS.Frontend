@@ -205,6 +205,12 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
                 <p className="text-emerald-700 text-xs mt-1">
                   Initial bed charges and stay are included (₦0). If procedure stay or allowance is exhausted, or additional specialized items (extra medications, laboratory investigations, special consumables) are required, they can be billed below.
                 </p>
+                {admissionData.manualBilling?.map((period) => (
+                  <p key={period.startedAt} className="mt-1 text-sm font-semibold">
+                    Billed under the admission from {formatNigeriaDateTime(period.startedAt)}
+                    {period.stoppedAt ? ` to ${formatNigeriaDateTime(period.stoppedAt)}` : ' until now'}. Items used in this time are charged.
+                  </p>
+                ))}
               </div>
             </div>
           )}

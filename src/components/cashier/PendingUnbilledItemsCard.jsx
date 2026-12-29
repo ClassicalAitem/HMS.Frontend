@@ -588,7 +588,7 @@ const PendingUnbilledItemsCard = ({
         pendingWithAdmissionStatus
           .filter((item) => {
             const admission = admissionById.get(String(item.admissionId || ''));
-            return item.admissionId && !isProcedureLinkedAdmission(admission);
+            return item.admissionId && (!isProcedureLinkedAdmission(admission) || admission.manualBilling?.length);
           })
           .forEach((item) => {
             const key = String(item.admissionId);

@@ -728,6 +728,12 @@ const CashierAdmissionDetails = () => {
                 Procedure-linked medications, consumables, and the post-operative ward stay are covered at ₦0.
                 Blood products and specialized transfusions are billed separately from the procedure money.
               </p>
+              {admission.manualBilling?.map((period) => (
+                <p key={period.startedAt} className="mt-1 text-sm font-semibold">
+                  Billed under the admission from {formatNigeriaDateTime(period.startedAt)}
+                  {period.stoppedAt ? ` to ${formatNigeriaDateTime(period.stoppedAt)}` : ' until now'}. Items used in this time are charged.
+                </p>
+              ))}
             </div>
           </div>
         )}
