@@ -194,6 +194,9 @@ const NurseReportModal = ({
             h1 { font-size: 20px; border-bottom: 2px solid #3b82f6; padding-bottom: 8px; }
             .meta { font-size: 13px; color: #4b5563; margin-bottom: 16px; }
             pre { font-family: monospace; font-size: 13px; background: #f3f4f6; padding: 16px; border-radius: 8px; white-space: pre-wrap; }
+            .sign-off { display: flex; gap: 24px; margin-top: 40px; font-size: 13px; break-inside: avoid; }
+            .sign-off div { flex: 1; display: flex; align-items: flex-end; gap: 6px; white-space: nowrap; }
+            .sign-off span { flex: 1; min-height: 20px; border-bottom: 1px solid #1f2937; }
           </style>
         </head>
         <body>
@@ -203,6 +206,11 @@ const NurseReportModal = ({
             <strong>Shift:</strong> ${report.shift || shift} | <strong>Nurse:</strong> ${report.nurseName || 'Nurse'} | <strong>Date:</strong> ${formatNigeriaDateTimeShort(report.createdAt || new Date())}
           </div>
           <pre>${report.report || reportText}</pre>
+          <div class="sign-off">
+            <div>Nurse: <span>${report.nurseName || ''}</span></div>
+            <div>Signature: <span></span></div>
+            <div>Date/Time: <span></span></div>
+          </div>
         </body>
       </html>
     `)
