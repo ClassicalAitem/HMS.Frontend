@@ -14,6 +14,8 @@ import TreatmentPlanTab from '@/components/admitted/TreatmentPlanTab';
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
 import BloodTransfusionTab from '@/components/admitted/BloodTransfusionTab';
 import IvFluidTab from '@/components/admitted/IvFluidTab';
+import DischargeLockNote from '@/components/admitted/DischargeLockNote';
+import useAdmissionLock from '@/hooks/useAdmissionLock';
 import { FaDroplet } from 'react-icons/fa6';
 import { getDependantById } from '@/services/api/dependantAPI';
 import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi';
@@ -48,6 +50,7 @@ const PharmacyAdmittedPatient = () => {
   const [dependant, setDependant] = useState(location?.state?.dependantSnapshot || null);
   const isViewingDependant = !!dependantId;
   const admissionId = admission?._id || admission?.id;
+  const { isLocked, locksAt, admission: currentAdmission } = useAdmissionLock(admissionId);
 
   const [loading, setLoading] = useState(true);
   const [patient, setPatient] = useState(null);
@@ -253,6 +256,8 @@ const PharmacyAdmittedPatient = () => {
           </div>
         </div>
 
+        <DischargeLockNote isLocked={isLocked} locksAt={locksAt} stillAllowed="Unused items can still be returned, and prescribed medicines can still be dispensed from the dispense queue." />
+
         {/* Patient Header Details */}
         <PatientDetailsCard
           patient={patient || admission?.patient}
@@ -336,6 +341,7 @@ const PharmacyAdmittedPatient = () => {
               admissionId={admissionId}
               isPharmacy={true}
               isNurse={false}
+              readOnly={currentAdmission?.status === 'discharged'}
             />
           )}
           {activeTab === 'clinical' && <AdmissionClinicalSummaryTab admission={admission} />}
@@ -423,7 +429,7 @@ const PharmacyAdmittedPatient = () => {
               patientId={patientId}
               dependantId={dependantId}
               admissionId={admissionId}
-              isPharmacist={true}
+              isPharmacist={!isLocked}
             />
           )}
           {activeTab === 'iv-fluids' && (
@@ -431,7 +437,7 @@ const PharmacyAdmittedPatient = () => {
               patientId={patientId}
               dependantId={dependantId}
               admissionId={admissionId}
-              isPharmacist={true}
+              isPharmacist={!isLocked}
             />
           )}
         </div>

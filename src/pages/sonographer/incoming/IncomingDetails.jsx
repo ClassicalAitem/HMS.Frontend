@@ -25,6 +25,7 @@ import { useAppSelector } from "@/store/hooks";
 import SendPatientModal from "@/components/modals/SendPatientModal";
 import { LabResultDetailsModal } from "@/components/modals";
 import mammoth from "mammoth";
+import AdmissionLockGate from "@/components/admitted/AdmissionLockGate";
 import DOMPurify from "dompurify";
 import { FaFileWord } from "react-icons/fa";
 import HmoStatusBadge from "@/components/common/HmoStatusBadge";
@@ -970,6 +971,7 @@ useEffect(() => {
                                             {file?.filename || file?.name || `Scan report ${fileIndex + 1}`}
                                           </span>
                                           {canUpdateResult ? (
+                                            <AdmissionLockGate admissionId={inv.admissionId} fallback={<span className="text-[11px] text-base-content/70 shrink-0">View only</span>}>
                                             <div className="flex items-center gap-1 shrink-0">
                                               <button
                                                 type="button"
@@ -997,6 +999,7 @@ useEffect(() => {
                                                 Replace
                                               </button>
                                             </div>
+                                            </AdmissionLockGate>
                                           ) : (
                                             <span className="text-[11px] text-base-content/45 shrink-0">
                                               {isCompleted ? "Update window expired" : ""}
@@ -1006,9 +1009,11 @@ useEffect(() => {
                                       );
                                     })}
                                     {canUpdateResult && (
-                                      <p className="text-[11px] text-base-content/50">
-                                        Remove or replace files within 24 hours of completing the scan.
-                                      </p>
+                                      <AdmissionLockGate admissionId={inv.admissionId}>
+                                        <p className="text-[11px] text-base-content/50">
+                                          Remove or replace files within 24 hours of completing the scan.
+                                        </p>
+                                      </AdmissionLockGate>
                                     )}
                                   </div>
                                 )}

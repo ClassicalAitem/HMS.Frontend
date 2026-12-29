@@ -18,6 +18,8 @@ import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
 import SurgeonSurgeryRecordsTab from '@/components/admitted/SurgeonSurgeryRecordsTab'
 import useAdmissionWardName from '@/hooks/useAdmissionWardName'
+import useDischargeLock from '@/hooks/useDischargeLock'
+import DischargeLockNote from '@/components/admitted/DischargeLockNote'
 import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
 import NurseReportModal from '@/components/modals/NurseReportModal'
 import DischargePatientModal from '@/components/modals/DischargePatientModal'
@@ -61,6 +63,7 @@ const AdmittedPatient = () => {
   const [subject, setSubject] = useState(dependantSnapshot)
   const [admission, setAdmission] = useState(location?.state?.admission || null)
   const wardName = useAdmissionWardName(admission)
+  const { isLocked, locksAt } = useDischargeLock(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'vitals')
@@ -417,6 +420,7 @@ const AdmittedPatient = () => {
             {admission.dischargeNotes && (
               <p className="mt-1 text-base-content/70">{admission.dischargeNotes}</p>
             )}
+            <DischargeLockNote isLocked={isLocked} locksAt={locksAt} />
           </div>
         )}
 
@@ -487,12 +491,13 @@ const AdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
+                admissionId={admission?._id || admission?.id}
                 patient={summarySubject}
                 vitals={vitals}
                 loading={vitalsLoading}
                 onRefresh={loadVitals}
                 isDoctor={false}
-                isNurse={true}
+                isNurse={!isLocked}
               />
             )}
 
@@ -503,7 +508,7 @@ const AdmittedPatient = () => {
                 admission={admission}
                 consultationId={consultationId}
                 isDoctor={false}
-                isNurse={true}
+                isNurse={!isLocked}
                 onRoundSaved={loadAdmission}
               />
             )}
@@ -513,6 +518,7 @@ const AdmittedPatient = () => {
                 admissionId={admission?._id || admission?.id}
                 isPharmacy={false}
                 isNurse={true}
+                readOnly={isLocked}
               />
             )}
 
@@ -522,7 +528,7 @@ const AdmittedPatient = () => {
               <div className="space-y-4">
                 <BloodAvailabilityTab
                   admissionId={admission?.id || admission?._id}
-                  isNurse
+                  isNurse={!isLocked}
                 />
                 <BloodTransfusionTab
                   patientId={patientId}
@@ -530,7 +536,7 @@ const AdmittedPatient = () => {
                   consultationId={consultationId}
                   admissionId={admission?.id || admission?._id}
                   isDoctor={false}
-                  isNurse={true}
+                  isNurse={!isLocked}
                 />
               </div>
             )}
@@ -540,8 +546,9 @@ const AdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
+                viewedAdmissionId={admission?._id || admission?.id}
                 isDoctor={false}
-                isNurse={true}
+                isNurse={!isLocked}
               />
             )}
 
@@ -551,7 +558,8 @@ const AdmittedPatient = () => {
                 dependantId={dependantId}
                 admissionId={admission?._id || admission?.id}
                 isDoctor={false}
-                isNurse={true}
+                isNurse={!isLocked}
+                readOnly={isLocked}
               />
             )}
 
@@ -560,6 +568,8 @@ const AdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
+                admissionId={admission?._id || admission?.id}
+                readOnly={isLocked}
               />
             )}
 
@@ -591,6 +601,7 @@ const AdmittedPatient = () => {
         patientName={summarySubject.fullName}
         wardName={wardName}
         bedNumber={admission?.bedNumber}
+        readOnly={isLocked}
         onReportSaved={loadAdmission}
       />
 

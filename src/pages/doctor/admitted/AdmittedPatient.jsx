@@ -18,6 +18,8 @@ import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinical
 import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
 import NurseReportsModal from '@/components/admitted/NurseReportsModal'
 import useAdmissionWardName from '@/hooks/useAdmissionWardName'
+import useDischargeLock from '@/hooks/useDischargeLock'
+import DischargeLockNote from '@/components/admitted/DischargeLockNote'
 import { formatNigeriaDateTimeShort, formatPatientAge } from '@/utils/formatDateTimeUtils'
 import { FaArrowLeft, FaChevronDown } from 'react-icons/fa'
 
@@ -53,6 +55,7 @@ const DRAdmittedPatient = () => {
   const [subject, setSubject] = useState(dependantSnapshot)
   const [admission, setAdmission] = useState(location?.state?.admission || null)
   const wardName = useAdmissionWardName(admission)
+  const { isLocked, locksAt } = useDischargeLock(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'ward')
@@ -361,6 +364,7 @@ const DRAdmittedPatient = () => {
             {admission.dischargeNotes && (
               <p className="mt-1 text-base-content/70">{admission.dischargeNotes}</p>
             )}
+            <DischargeLockNote isLocked={isLocked} locksAt={locksAt} />
           </div>
         )}
 
@@ -429,6 +433,7 @@ const DRAdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
+                admissionId={admission?._id || admission?.id}
                 patient={summarySubject}
                 vitals={vitals}
                 loading={vitalsLoading}
@@ -444,9 +449,9 @@ const DRAdmittedPatient = () => {
                 dependantId={dependantId}
                 admission={admission}
                 consultationId={consultationId}
-                isDoctor={true}
+                isDoctor={!isLocked}
                 isNurse={false}
-                canEditWardRound={true}
+                canEditWardRound={!isLocked}
                 onRoundSaved={loadAdmission}
               />
             )}
@@ -457,6 +462,7 @@ const DRAdmittedPatient = () => {
                 isDoctor={true}
                 isNurse={false}
                 isPharmacy={false}
+                readOnly={isLocked}
               />
             )}
 
@@ -472,7 +478,7 @@ const DRAdmittedPatient = () => {
                   dependantId={dependantId}
                   consultationId={consultationId}
                   admissionId={admission?.id || admission?._id}
-                  isDoctor={true}
+                  isDoctor={!isLocked}
                   isNurse={false}
                 />
               </div>
@@ -483,7 +489,8 @@ const DRAdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
-                isDoctor={true}
+                viewedAdmissionId={admission?._id || admission?.id}
+                isDoctor={!isLocked}
                 isNurse={false}
               />
             )}
@@ -493,8 +500,9 @@ const DRAdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 admissionId={admission?.id || admission?._id}
-                isDoctor={true}
+                isDoctor={!isLocked}
                 isNurse={false}
+                readOnly={isLocked}
               />
             )}
 
@@ -503,6 +511,8 @@ const DRAdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
+                admissionId={admission?._id || admission?.id}
+                readOnly={isLocked}
               />
             )}
           </div>

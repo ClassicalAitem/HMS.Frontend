@@ -20,6 +20,8 @@ import { FaFileWord } from "react-icons/fa";
 import HmoStatusBadge from "@/components/common/HmoStatusBadge";
 import { enrichInvestigationTestPayment } from "@/utils/investigationVisibility";
 import AdmissionClinicalSummaryTab from "@/components/admitted/AdmissionClinicalSummaryTab";
+import DischargeLockNote from "@/components/admitted/DischargeLockNote";
+import useAdmissionLock from "@/hooks/useAdmissionLock";
 
 const toDataUrl = (file) => {
   if (!file?.data) return null;
@@ -70,6 +72,7 @@ const SonographerAdmittedPatientDetails = () => {
   const admissionConsultationId = admission?.consultationId || admission?.consultation?.id || admission?.consultation;
   const admissionAntenatalId = admission?.antenatalId || admission?.antenatalRecord?.id || admission?.antenatalRecord?._id;
   const { user } = useAppSelector((state) => state.auth);
+  const { isLocked, locksAt } = useAdmissionLock(routeAdmissionId || admission?._id || admission?.id);
   const [patient, setPatient] = useState(null);
   const [investigation, setInvestigation] = useState(null);
   const [radiologyHistory, setRadiologyHistory] = useState([]);
@@ -479,6 +482,8 @@ useEffect(() => {
                 summarySubject={summarySubject}
                 isViewingDependant={isViewingDependant}
               />
+
+          <DischargeLockNote isLocked={isLocked} locksAt={locksAt} stillAllowed="Scans ordered before discharge can still get their results." />
 
           {admission && (
             <details className="my-4 rounded-xl border border-base-300 bg-base-100 p-4">

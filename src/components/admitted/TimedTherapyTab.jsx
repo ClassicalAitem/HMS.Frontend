@@ -56,6 +56,8 @@ export const TimedTherapyTab = ({
   admissionId,
   isNurse = false,
   isDoctor = false,
+  // Stopping a therapy that is still running stays possible: it ends the charges.
+  readOnly = false,
 }) => {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -389,7 +391,7 @@ export const TimedTherapyTab = ({
                     <span className="badge badge-warning badge-outline">Not started</span>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {!cycle?.billId && (
+                    {!readOnly && !cycle?.billId && (
                       <button
                         type="button"
                         onClick={() => handleRequestBilling(session)}
@@ -399,7 +401,7 @@ export const TimedTherapyTab = ({
                         Create / Retry Bill
                       </button>
                     )}
-                    {cleared && (
+                    {!readOnly && cleared && (
                       <button
                         type="button"
                         onClick={() => handleActivateSession(session)}
@@ -462,7 +464,7 @@ export const TimedTherapyTab = ({
                     <span className="badge badge-warning">Renewal due</span>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {!cycle?.billId && (
+                    {!readOnly && !cycle?.billId && (
                       <button
                         type="button"
                         onClick={() => handleRequestBilling(session)}
@@ -472,7 +474,7 @@ export const TimedTherapyTab = ({
                         Create Renewal Bill
                       </button>
                     )}
-                    {cleared && (
+                    {!readOnly && cleared && (
                       <button
                         type="button"
                         onClick={() => handleActivateSession(session)}

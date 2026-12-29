@@ -19,6 +19,8 @@ import NeonatalCareTab from '@/components/admitted/NeonatalCareTab'
 import TimedTherapyTab from '@/components/admitted/TimedTherapyTab'
 import SurgeonSurgeryRecordsTab from '@/components/admitted/SurgeonSurgeryRecordsTab'
 import useAdmissionWardName from '@/hooks/useAdmissionWardName'
+import useDischargeLock from '@/hooks/useDischargeLock'
+import DischargeLockNote from '@/components/admitted/DischargeLockNote'
 import AdmissionBillManagerModal from '@/components/modals/AdmissionBillManagerModal'
 import NurseReportModal from '@/components/modals/NurseReportModal'
 import DischargePatientModal from '@/components/modals/DischargePatientModal'
@@ -66,6 +68,7 @@ const SuperAdminAdmittedPatient = () => {
   const [subject, setSubject] = useState(dependantSnapshot)
   const [admission, setAdmission] = useState(location?.state?.admission || null)
   const wardName = useAdmissionWardName(admission)
+  const { isLocked, locksAt } = useDischargeLock(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
   const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'vitals')
@@ -444,6 +447,7 @@ const SuperAdminAdmittedPatient = () => {
             {admission.dischargeNotes && (
               <p className="mt-1 text-base-content/70">{admission.dischargeNotes}</p>
             )}
+            <DischargeLockNote isLocked={isLocked} locksAt={locksAt} />
           </div>
         )}
 
@@ -586,6 +590,7 @@ const SuperAdminAdmittedPatient = () => {
                 admissionId={admission?._id || admission?.id}
                 isDoctor={false}
                 isNurse={false}
+                readOnly={isLocked}
               />
             )}
 
@@ -594,6 +599,8 @@ const SuperAdminAdmittedPatient = () => {
                 patientId={patientId}
                 dependantId={dependantId}
                 consultationId={consultationId}
+                admissionId={admission?._id || admission?.id}
+                readOnly={isLocked}
               />
             )}
 

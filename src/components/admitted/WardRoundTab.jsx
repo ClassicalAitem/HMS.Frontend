@@ -646,7 +646,7 @@ const WardRoundTab = ({
         note: editNote.trim(),
         dischargeNote: editIsDischargeRound ? editDischargeNote.trim() : '',
         isDischargeRound: editIsDischargeRound,
-      })
+      }, admission?._id || admission?.id)
 
       setSelectedRound((current) =>
         getId(current) === roundId

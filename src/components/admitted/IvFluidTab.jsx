@@ -29,6 +29,8 @@ const IvFluidTab = ({
   dependantId,
   consultationId,
   admissionId,
+  // The admission on screen. The server refuses changes once it is view only.
+  viewedAdmissionId,
   isDoctor = false,
   isNurse = false,
   isPharmacist = false,
@@ -277,7 +279,7 @@ const IvFluidTab = ({
         serviceChargeId: selectedService?.id || selectedService?._id || undefined,
         amount: calculatedAmount > 0 ? calculatedAmount : undefined,
         units,
-      })
+      }, viewedAdmissionId)
 
       toast.success('IV fluid regimen prescribed and queued for pharmacy and admission billing')
       setShowOrderModal(false)
@@ -316,7 +318,7 @@ const IvFluidTab = ({
   const executeUpdateOrderStatus = async (orderId, newStatus) => {
     setUpdatingOrderId(orderId)
     try {
-      await ivFluidApi.updateIvFluidOrderStatus(orderId, newStatus)
+      await ivFluidApi.updateIvFluidOrderStatus(orderId, newStatus, viewedAdmissionId)
       toast.success(`Fluid regimen marked as ${newStatus}`)
       setConfirmCompleteModal(null)
       await loadData(selectedDate)
@@ -357,7 +359,7 @@ const IvFluidTab = ({
         quantity: c.quantity || 1
       }));
       
-      await ivFluidApi.orderIvFluidConsumables(orderId, { items });
+      await ivFluidApi.orderIvFluidConsumables(orderId, { items }, viewedAdmissionId);
       toast.success('Consumables ordered and sent to Pharmacy');
       setShowConsumablesModal(null);
       setSelectedConsumables([]);
@@ -429,7 +431,7 @@ const IvFluidTab = ({
         outputType: entryForm.outputType.trim(),
         outputAmountMl: entryForm.outputAmountMl ? Number(entryForm.outputAmountMl) : 0,
         notes: entryForm.notes.trim(),
-      })
+      }, viewedAdmissionId)
 
       toast.success('Fluid intake/output balance entry recorded')
       setShowAddModal(false)

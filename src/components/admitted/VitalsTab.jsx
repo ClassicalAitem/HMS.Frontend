@@ -16,6 +16,7 @@ const VitalsTab = ({
   patientId,
   dependantId,
   consultationId,
+  admissionId,
   patient,
   vitals = [],
   loading = false,
@@ -72,7 +73,7 @@ const VitalsTab = ({
         notes: recordForm.notes || undefined,
       }
 
-      await createVital(payload)
+      await createVital(payload, admissionId)
       toast.success('Inpatient vitals recorded successfully')
       setIsRecordModalOpen(false)
       setRecordForm({

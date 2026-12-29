@@ -7,7 +7,7 @@ import { HmoStatusBadge } from "@/components/common";
 import { getLabResultById, getLabResultFile } from "@/services/api/labResultsAPI";
 import { getPatientById } from "@/services/api/patientsAPI";
 import { getOpdPatientById, updateOpdPatient } from '@/services/api/opdPatientAPI';
-import { getInvestigationRequestByOpdPatientId, getInvestigationByPatientId, updateInvestigation } from "@/services/api/investigationRequestAPI";
+import { getInvestigationById, getInvestigationRequestByOpdPatientId, getInvestigationByPatientId, updateInvestigation } from "@/services/api/investigationRequestAPI";
 import { updatePatient } from "@/services/api/patientsAPI";
 import { updatePatientStatus } from "@/services/api/patientsAPI";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
@@ -16,6 +16,7 @@ import { usersAPI } from "@/services/api/usersAPI";
 import AttachmentViewerModal from "@/components/modals/AttachmentViewerModal";
 import { FaFileImage } from "react-icons/fa";
 import toast from "react-hot-toast";
+import useAdmissionLock from '@/hooks/useAdmissionLock';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import SendPatientModal from "@/components/modals/SendPatientModal";
 import { useNotifications } from "@/contexts/NotificationContext";
@@ -59,6 +60,11 @@ const effectiveInvestigationId =
   investigation?._id || 
   investigation?.id ||
   investigationIdState;
+
+  const { isLocked: isAdmissionLocked } = useAdmissionLock(investigation?.admissionId);
+  // A finished result is closed with the admission. An unfinished one can still be completed.
+  const isOwnTest = String(investigation?._id || investigation?.id) === String(effectiveInvestigationId);
+  const isResultClosed = isAdmissionLocked && isOwnTest && ['completed', 'cancelled'].includes(investigation?.status);
 
 
   const loadPatientRecord = async (patientId) => {
@@ -269,7 +275,7 @@ const fetchData = useCallback(async () => {
 
     if (labData?.investigationRequestId) {
       try {
-        const res = await getInvestigationRequestByOpdPatientId(labData.investigationRequestId);
+        const res = await getInvestigationById(labData.investigationRequestId);
         foundInvestigation = res?.data || res;
       } catch { /* silent */ }
     }
@@ -802,12 +808,16 @@ const handleComplete = async () => {
                 >
                   ← Back
                 </button>
-                <button
-                  onClick={() => navigate(`/dashboard/laboratory/results/edit/${labResultId}`)}
-                  className="px-4 py-2 text-sm bg-yellow-500 text-white rounded hover:bg-yellow-600"
-                >
-                  Edit
-                </button>
+                {isResultClosed ? (
+                  <span className="self-center text-sm text-gray-600">View only since discharge</span>
+                ) : (
+                  <button
+                    onClick={() => navigate(`/dashboard/laboratory/results/edit/${labResultId}`)}
+                    className="px-4 py-2 text-sm bg-yellow-500 text-white rounded hover:bg-yellow-600"
+                  >
+                    Edit
+                  </button>
+                )}
                 <SendPatientModal
                     patientId={patientId}
                     patient={patient}
@@ -969,7 +979,7 @@ const handleComplete = async () => {
               <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:gap-4 mt-8 pt-8 border-t-2 border-gray-200 no-print">
                
            
-                 {!labResult?.opdPatientId && (
+                 {!labResult?.opdPatientId && !isResultClosed && (
                    <button
                     onClick={handleSendToDoctor}
                     disabled={sendingToDoctor}
@@ -981,6 +991,7 @@ const handleComplete = async () => {
 
                 <button
                   onClick={handleComplete}
+                  hidden={isResultClosed}
                   disabled={completing || !effectiveInvestigationId}
                   className="w-full sm:flex-1 sm:min-w-[160px] px-6 py-3 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-all"
                 >

@@ -43,6 +43,7 @@ import { getInventories } from "@/services/api/inventoryAPI";
 import { checkDrugSafety, createPrescription } from "@/services/api/prescriptionsAPI";
 import { buildDurationString, hasConcentrationData } from "@/utils/prescriptionsCalculator";
 import BloodTransfusionTab from "@/components/admitted/BloodTransfusionTab";
+import useAdmissionLock from "@/hooks/useAdmissionLock";
 import toast from "react-hot-toast";
 import PatientHeaderActions from "@/components/doctor/patient/PatientHeaderActions";
 
@@ -656,7 +657,10 @@ const CreateSurgicalNote = () => {
   const team = loadedSurgery?.theatreTeam || [];
   const started = Boolean(loadedSurgery?.theatreStartedAt);
   const locked = Boolean(loadedSurgery?.signOff?.signedAt);
-  const canType = Boolean(started && recorder && !locked);
+  const { isLocked: isAdmissionLocked } = useAdmissionLock(loadedSurgery?.admissionId);
+  // A finished operation is closed with the admission. An unfinished one can still be completed.
+  const isClosed = isAdmissionLocked && (locked || ["completed", "cancelled"].includes(loadedSurgery?.status));
+  const canType = Boolean(started && recorder && !locked && !isClosed);
   // While an existing note is loading, starting would create a second one
   const waitingForNote = Boolean(surgeryIdToLoad) && !loadedSurgery;
 
@@ -842,7 +846,7 @@ const CreateSurgicalNote = () => {
   };
 
   const saveBar = (section, onSave, changed = isSectionChanged(form, loadedSurgery, section)) =>
-    locked ? null : (
+    locked || isClosed ? null : (
       <SectionSave team={team} recorder={recorder} changed={changed} onSave={onSave || saveSection(section)} />
     );
 
@@ -917,7 +921,7 @@ const CreateSurgicalNote = () => {
                 dependantId={dependantId}
                 consultationId={consultationId}
                 admissionId={loadedSurgery?.admissionId || undefined}
-                isDoctor={true}
+                isDoctor={!isAdmissionLocked}
               />
             </div>
           ) : (
@@ -932,13 +936,17 @@ const CreateSurgicalNote = () => {
                 />
               </div>
 
-              <TheatrePanel
-                surgery={loadedSurgery}
-                recorder={recorder}
-                onSaveTeam={startOrChangeTeam}
-                onRecorder={startRecording}
-                onStopRecording={() => setRecorder(null)}
-              />
+              {isClosed ? (
+                <p className="text-sm font-medium">View only. This patient was discharged more than 5 hours ago.</p>
+              ) : (
+                <TheatrePanel
+                  surgery={loadedSurgery}
+                  recorder={recorder}
+                  onSaveTeam={startOrChangeTeam}
+                  onRecorder={startRecording}
+                  onStopRecording={() => setRecorder(null)}
+                />
+              )}
 
               <form className="flex flex-col gap-6" onSubmit={(e) => e.preventDefault()}>
             {/* PROCEDURE & SCHEDULING */}
@@ -1693,7 +1701,7 @@ const CreateSurgicalNote = () => {
             {/* REVIEW */}
             <SectionCard icon={FaClipboardList} title="Review & Sign" subtitle="Every entry, who did it and who typed it">
               <TheatreLog surgery={loadedSurgery} />
-              {!locked ? (
+              {isClosed ? null : !locked ? (
                 <>
                   <ConfirmEntries
                     surgery={loadedSurgery}
@@ -1729,7 +1737,7 @@ const CreateSurgicalNote = () => {
           </>
           )}
 
-          {signing && signer && (
+          {signing && !isClosed && signer && (
             <PinDialog
               person={signer}
               title="Sign this record"
@@ -1745,7 +1753,7 @@ const CreateSurgicalNote = () => {
             </PinDialog>
           )}
 
-          {amending && (recorder ? (
+          {amending && !isClosed && (recorder ? (
             <Dialog title="Add amendment" onClose={() => setAmending(false)}>
               <div className="space-y-4">
                 <p className="text-sm">Signed as <strong>{recorder.person.name}</strong></p>

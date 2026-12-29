@@ -3,6 +3,7 @@ import { useAppSelector } from '@/store/hooks'
 import { PharmacistLayout } from '@/layouts/pharmacist'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { getPrescriptionByPatientId, updatePrescription } from '@/services/api/prescriptionsAPI'
+import AdmissionLockGate from '@/components/admitted/AdmissionLockGate'
 import { getPrescriptionsForConsultation } from '@/services/api/prescriptionsAPI'
 import { getConsultations } from '@/services/api/consultationAPI'
 import { getAnteNatalRecordByPatientId, unwrapAnteNatalRecords } from '@/services/api/anteNatalAPI'
@@ -985,6 +986,11 @@ const getDispenseInfo = (med) => {
                 >
                   Dispense
                 </button>
+                {/* Medicines can still be collected after discharge, but the prescription can no longer be cancelled */}
+                <AdmissionLockGate
+                  admissionId={p.admissionId}
+                  fallback={<p className="self-center text-sm">Discharged over 5 hours ago. You can still dispense this, but not cancel it.</p>}
+                >
                 <button
                   className="btn btn-outline btn-error btn-sm"
                   disabled={dispenseSubmitting}
@@ -992,6 +998,7 @@ const getDispenseInfo = (med) => {
                 >
                   Cancel Prescription
                 </button>
+                </AdmissionLockGate>
               </div>
             )}
           </div>

@@ -165,6 +165,8 @@ const getInventoryFormForMedication = (medication) => {
 
 const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isDoctor = false, readOnly = false }) => {
   const canManage = !isPharmacy && !readOnly;
+  // Returns stay open to the pharmacy after discharge, so stock counts stay right
+  const canDispense = isPharmacy && !readOnly;
   const [prescriptions, setPrescriptions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
@@ -988,7 +990,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
           <div className="flex items-center gap-2">
             {isPharmacy && (
               <>
-                <button
+                {canDispense && <button
                   type="button"
                   onClick={handleIssueTodaysMedicationBatch}
                   disabled={issuingMedicationBatch || loading || Boolean(pendingMedicationBatch)}
@@ -1000,7 +1002,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                     <FaPills className="w-3.5 h-3.5" />
                   )}
                   Issue Today’s Batch
-                </button>
+                </button>}
                 {dispenses.some((record) =>
                   record.collectionDate === getLocalDateKey() &&
                   Number(record.doseDispensed || 0) -
@@ -1356,9 +1358,9 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                                         const isAdministered = !!adminRecord;
 
                                         const pharmacyTappable =
-                                          isPharmacy && (isToday || dayDate < today) && !hasDispenseRecord && dispensedCount < frequencyCount;
+                                          canDispense && (isToday || dayDate < today) && !hasDispenseRecord && dispensedCount < frequencyCount;
                                         const nurseTappable =
-                                          isNurse && (isToday || dayDate < today) && isDispensed && !isAdministered && adminCount < frequencyCount;
+                                          isNurse && !readOnly && (isToday || dayDate < today) && isDispensed && !isAdministered && adminCount < frequencyCount;
                                         const tappable =
                                           !isSubmitting &&
                                           (isPharmacy ? pharmacyTappable : nurseTappable);
@@ -1673,7 +1675,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
             </div>
 
             <div className="flex items-center gap-2">
-              {isPharmacy && (
+              {canDispense && (
                 <button
                   type="button"
                   onClick={handleOpenBulkConsumablesModal}
@@ -1758,7 +1760,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
                             Rx: {order.prescriptionName}
                           </span>
                         )}
-                        {isPharmacy && (
+                        {canDispense && (
                           <label className="flex items-center gap-1.5 text-xs font-medium text-primary cursor-pointer">
                             <input
                               type="checkbox"

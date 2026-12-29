@@ -25,8 +25,9 @@ export const getVitalsByPatient = async (patientId, params = {}) => {
 };
 
 // Create a new vital record
-export const createVital = async (payload) => {
-  const response = await apiClient.post('/vital', payload);
+/** With an admission, the server refuses once that admission is view only. */
+export const createVital = async (payload, admissionId) => {
+  const response = await apiClient.post('/vital', payload, { params: { admissionId } });
   return response.data;
 };
 

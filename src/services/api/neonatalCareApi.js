@@ -1,12 +1,12 @@
 import apiClient from './apiClient'
 
-export const createNeonatalCareLog = async (payload) => {
-  const res = await apiClient.post('/neonatal-care', payload)
+export const createNeonatalCareLog = async (payload, admissionId) => {
+  const res = await apiClient.post('/neonatal-care', payload, { params: { admissionId } })
   return res.data ?? res
 }
 
-export const endNeonatalCareSession = async (id, payload = {}) => {
-  const res = await apiClient.patch(`/neonatal-care/${id}/end`, payload)
+export const endNeonatalCareSession = async (id, payload = {}, admissionId) => {
+  const res = await apiClient.patch(`/neonatal-care/${id}/end`, payload, { params: { admissionId } })
   return res.data ?? res
 }
 

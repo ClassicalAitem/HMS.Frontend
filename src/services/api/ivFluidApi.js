@@ -1,12 +1,12 @@
 import apiClient from './apiClient'
 
-export const createIvFluidOrder = async (payload) => {
-  const res = await apiClient.post('/iv-fluid/order', payload)
+export const createIvFluidOrder = async (payload, admissionId) => {
+  const res = await apiClient.post('/iv-fluid/order', payload, { params: { admissionId } })
   return res.data ?? res
 }
 
-export const updateIvFluidOrderStatus = async (id, status) => {
-  const res = await apiClient.patch(`/iv-fluid/order/${id}/status`, { status })
+export const updateIvFluidOrderStatus = async (id, status, admissionId) => {
+  const res = await apiClient.patch(`/iv-fluid/order/${id}/status`, { status }, { params: { admissionId } })
   return res.data ?? res
 }
 
@@ -15,8 +15,8 @@ export const dispenseIvFluidOrder = async (id) => {
   return res.data ?? res
 }
 
-export const createIvFluidEntry = async (payload) => {
-  const res = await apiClient.post('/iv-fluid', payload)
+export const createIvFluidEntry = async (payload, admissionId) => {
+  const res = await apiClient.post('/iv-fluid', payload, { params: { admissionId } })
   return res.data ?? res
 }
 
@@ -30,8 +30,8 @@ export const deleteIvFluidEntry = async (id) => {
   return res.data ?? res
 }
 
-export const orderIvFluidConsumables = async (orderId, payload) => {
-  const res = await apiClient.post(`/iv-fluid/order/${orderId}/consumables`, payload)
+export const orderIvFluidConsumables = async (orderId, payload, admissionId) => {
+  const res = await apiClient.post(`/iv-fluid/order/${orderId}/consumables`, payload, { params: { admissionId } })
   return res.data ?? res
 }
 

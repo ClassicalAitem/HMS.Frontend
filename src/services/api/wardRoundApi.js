@@ -10,10 +10,10 @@ export const createWardRound = async (payload) => {
   }
 }
 
-export const updateWardRound = async (id, payload) => {
+export const updateWardRound = async (id, payload, admissionId) => {
   try {
     if (!id) throw new Error('Ward round ID is required')
-    const res = await apiClient.patch(`/wardRound/${id}`, payload)
+    const res = await apiClient.patch(`/wardRound/${id}`, payload, { params: { admissionId } })
     return res.data ?? res
   } catch (err) {
     console.error('wardRoundApi: updateWardRound error', err)

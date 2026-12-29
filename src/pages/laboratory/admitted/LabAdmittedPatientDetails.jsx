@@ -16,6 +16,8 @@ import toast from 'react-hot-toast';
 import BloodDispenseModal from './BloodDispenseModal';
 import CrossMatchModal from './CrossMatchModal';
 import AdmissionClinicalSummaryTab from '@/components/admitted/AdmissionClinicalSummaryTab';
+import DischargeLockNote from '@/components/admitted/DischargeLockNote';
+import useAdmissionLock from '@/hooks/useAdmissionLock';
 
 const unwrapRecord = (response) => response?.data?.data || response?.data || response;
 
@@ -97,6 +99,7 @@ const LabAdmittedPatientDetails = () => {
   const currentAdmissionId = getId(
     admission?._id || admission?.id || location.state?.admissionId || searchParams.get('admissionId')
   );
+  const { isLocked, locksAt } = useAdmissionLock(currentAdmissionId);
   const [patient, setPatient] = useState(null);
   const [dependant, setDependant] = useState(null);
   const [investigations, setInvestigations] = useState([]);
@@ -339,6 +342,8 @@ const LabAdmittedPatientDetails = () => {
           </button>
         </div>
 
+        <DischargeLockNote isLocked={isLocked} locksAt={locksAt} stillAllowed="Tests ordered before discharge can still get their results." />
+
         {activeTab === 'clinical' && <AdmissionClinicalSummaryTab admission={admission} />}
 
         {activeTab === 'investigations' && (
@@ -514,7 +519,7 @@ const LabAdmittedPatientDetails = () => {
                             </span>
                           </td>
                           <td>
-                            <div className="flex items-center gap-1.5">
+                            <div className={isLocked ? 'hidden' : 'flex items-center gap-1.5'}>
                               <button
                                 type="button"
                                 className="btn btn-primary btn-xs whitespace-nowrap"
@@ -552,9 +557,11 @@ const LabAdmittedPatientDetails = () => {
                   <h2 className="font-semibold">Cross-Matching List</h2>
                   <span className="badge badge-ghost badge-sm">{crossMatchRecords.length}</span>
                 </div>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setIsCrossMatchModalOpen(true)}>
-                  <FaPlus /> Add Cross-Match
-                </button>
+                {!isLocked && (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setIsCrossMatchModalOpen(true)}>
+                    <FaPlus /> Add Cross-Match
+                  </button>
+                )}
               </div>
               {crossMatchRecords.length === 0 ? (
                 <p className="px-4 py-10 text-center text-sm text-base-content/60">No cross-matching records found.</p>
@@ -586,9 +593,11 @@ const LabAdmittedPatientDetails = () => {
                   <h2 className="font-semibold">Blood Dispense List</h2>
                   <span className="badge badge-ghost badge-sm">{bloodDispenseRecords.length}</span>
                 </div>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setIsBloodModalOpen(true)}>
-                  <FaPlus /> Add Blood Dispense
-                </button>
+                {!isLocked && (
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setIsBloodModalOpen(true)}>
+                    <FaPlus /> Add Blood Dispense
+                  </button>
+                )}
               </div>
               {bloodDispenseRecords.length === 0 ? (
                 <p className="px-4 py-10 text-center text-sm text-base-content/60">No blood dispense records found.</p>
@@ -626,7 +635,7 @@ const LabAdmittedPatientDetails = () => {
         )}
 
         <BloodDispenseModal
-          isOpen={isBloodModalOpen}
+          isOpen={isBloodModalOpen && !isLocked}
           onClose={() => {
             setIsBloodModalOpen(false);
             setSelectedTransfusion(null);
@@ -636,7 +645,7 @@ const LabAdmittedPatientDetails = () => {
           onSave={saveBloodRecord}
         />
         <CrossMatchModal
-          isOpen={isCrossMatchModalOpen}
+          isOpen={isCrossMatchModalOpen && !isLocked}
           onClose={() => {
             setIsCrossMatchModalOpen(false);
             setSelectedTransfusion(null);

@@ -12,7 +12,7 @@ import {
   FaHistory,
 } from 'react-icons/fa'
 
-const NeonatalCareTab = ({ patientId, dependantId, consultationId }) => {
+const NeonatalCareTab = ({ patientId, dependantId, consultationId, admissionId, readOnly = false }) => {
   const [logs, setLogs] = useState([])
   const [loading, setLoading] = useState(false)
   const [showStartModal, setShowStartModal] = useState(false)
@@ -63,7 +63,7 @@ const NeonatalCareTab = ({ patientId, dependantId, consultationId }) => {
         feedingType: form.feedingType,
         feedingAmountMl: form.feedingAmountMl ? Number(form.feedingAmountMl) : 0,
         notes: form.notes.trim() || undefined,
-      })
+      }, admissionId)
 
       toast.success('Neonatal care session started')
       setShowStartModal(false)
@@ -88,7 +88,7 @@ const NeonatalCareTab = ({ patientId, dependantId, consultationId }) => {
     if (!window.confirm('Conclude this neonatal care session?')) return
     setEndingId(id)
     try {
-      await neonatalCareApi.endNeonatalCareSession(id, { sessionEnd: new Date() })
+      await neonatalCareApi.endNeonatalCareSession(id, { sessionEnd: new Date() }, admissionId)
       toast.success('Session concluded successfully')
       await loadLogs()
     } catch (err) {
@@ -120,12 +120,14 @@ const NeonatalCareTab = ({ patientId, dependantId, consultationId }) => {
           </div>
         </div>
 
-        <button
-          onClick={() => setShowStartModal(true)}
-          className="btn btn-sm btn-primary rounded-xl gap-2 font-semibold shadow-sm"
-        >
-          <FaPlus className="w-3 h-3" /> Start Care Session
-        </button>
+        {!readOnly && (
+          <button
+            onClick={() => setShowStartModal(true)}
+            className="btn btn-sm btn-primary rounded-xl gap-2 font-semibold shadow-sm"
+          >
+            <FaPlus className="w-3 h-3" /> Start Care Session
+          </button>
+        )}
       </div>
 
       {/* Active Running Sessions */}
@@ -152,7 +154,7 @@ const NeonatalCareTab = ({ patientId, dependantId, consultationId }) => {
                     </p>
                   </div>
 
-                  <button
+                  {!readOnly && <button
                     onClick={() => handleEndSession(session._id || session.id)}
                     disabled={endingId === (session._id || session.id)}
                     className="btn btn-xs sm:btn-sm btn-outline btn-warning rounded-xl font-semibold"
@@ -162,7 +164,7 @@ const NeonatalCareTab = ({ patientId, dependantId, consultationId }) => {
                     ) : (
                       'Conclude Session'
                     )}
-                  </button>
+                  </button>}
                 </div>
 
                 <div className="flex flex-wrap gap-2 text-xs">
@@ -279,7 +281,7 @@ const NeonatalCareTab = ({ patientId, dependantId, consultationId }) => {
       </div>
 
       {/* Start Session Modal */}
-      {showStartModal && (
+      {showStartModal && !readOnly && (
         <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={(e) => { if (e.target === e.currentTarget) { const btn = e.currentTarget.querySelector('button.btn-circle') || Array.from(e.currentTarget.querySelectorAll('button')).find(b => b.textContent.includes('\u2715') || b.textContent.toLowerCase().includes('cancel') || b.textContent.toLowerCase().includes('close')); if (btn) btn.click(); } }}>
           <div className="bg-base-100 rounded-2xl max-w-md w-full p-6 shadow-2xl border border-base-300 space-y-4">
             <div className="flex items-center justify-between border-b border-base-200 pb-3">
