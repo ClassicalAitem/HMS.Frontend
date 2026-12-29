@@ -1,4 +1,6 @@
 import toast from 'react-hot-toast';
+import { isValidElement } from 'react';
+import { getErrorMessage } from './errorHandler';
 
 /**
  * Global Toast Deduplicator for HMS
@@ -60,10 +62,16 @@ const createDeduplicatedMethod = (originalMethod, type) => {
   };
 };
 
+// Whatever a screen passes in, an error toast only ever shows words staff understand
+const withClearText = (showError) => (message, options) => {
+  const isReady = isValidElement(message) || typeof message === 'function';
+  return showError(isReady ? message : getErrorMessage(message), options);
+};
+
 // Apply singleton patch once
 if (!toast._isDeduplicated) {
   toast._isDeduplicated = true;
-  toast.error = createDeduplicatedMethod(toast.error, 'error');
+  toast.error = withClearText(createDeduplicatedMethod(toast.error, 'error'));
   toast.success = createDeduplicatedMethod(toast.success, 'success');
   toast.loading = createDeduplicatedMethod(toast.loading, 'loading');
   toast.custom = createDeduplicatedMethod(toast.custom, 'custom');

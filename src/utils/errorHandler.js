@@ -1,4 +1,5 @@
 import toast from 'react-hot-toast';
+import { clearText, GENERAL_MESSAGE } from './clearError.js';
 
 // Track recently shown errors to prevent duplicates
 const recentErrors = new Map();
@@ -7,24 +8,24 @@ const ERROR_THROTTLE_TIME = 3000; // 3 seconds
 /**
  * Extract error message from various error response formats
  */
-export const getErrorMessage = (error, fallback = 'Something went wrong. Please try again.') => {
-  if (typeof error === 'string' && error.trim()) return error;
+export const getErrorMessage = (error, fallback = GENERAL_MESSAGE) => {
+  if (typeof error === 'string' && error.trim()) return clearText(error, fallback);
 
   const data = error?.response?.data ?? error?.data ?? error;
   const message = data?.message ?? data?.error?.message ?? data?.error ?? data?.errors ?? error?.message;
 
   if (Array.isArray(message)) {
-    return message
+    return clearText(message
       .map((item) => (typeof item === 'string' ? item : item?.message || item?.msg || item?.error))
       .filter(Boolean)
-      .join(', ') || fallback;
+      .join(', '), fallback);
   }
 
   if (typeof message === 'object' && message !== null) {
     return getErrorMessage(message, fallback);
   }
 
-  return typeof message === 'string' && message.trim() ? message : fallback;
+  return clearText(message, fallback);
 };
 
 /**

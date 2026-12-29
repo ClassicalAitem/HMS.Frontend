@@ -1,15 +1,16 @@
 import React from 'react';
 import { loginPath } from '@/utils/loginPath';
+import { supportAPI } from '@/services/api/supportAPI';
 import { FaRedoAlt, FaExclamationTriangle } from 'react-icons/fa';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error) {
-    return { hasError: true, error };
+  static getDerivedStateFromError() {
+    return { hasError: true };
   }
 
   componentDidCatch(error, errorInfo) {
@@ -32,7 +33,10 @@ class ErrorBoundary extends React.Component {
         sessionStorage.setItem("chunk_reload_time", String(now));
         this.clearCachesAndReload();
       }
+      return;
     }
+
+    supportAPI.reportScreenError(error).catch(() => {});
   }
 
   clearCachesAndReload = async () => {
@@ -75,19 +79,8 @@ class ErrorBoundary extends React.Component {
             </div>
             <h2 className="text-xl font-bold text-base-content mb-2">Something went wrong</h2>
             <p className="text-sm text-base-content/70 mb-4">
-              A temporary interface loading issue occurred. Please refresh the page to continue working.
+              This page could not be shown. Reload it to continue. If it happens again, tell IT support what you were doing.
             </p>
-
-            {this.state.error && (
-              <details className="text-left mb-6 bg-base-200/80 p-3 rounded-xl border border-base-300">
-                <summary className="text-[11px] font-semibold text-base-content/60 cursor-pointer select-none">
-                  Technical Details
-                </summary>
-                <div className="mt-2 text-[10px] font-mono text-error break-all max-h-32 overflow-y-auto">
-                  {this.state.error.toString()}
-                </div>
-              </details>
-            )}
 
             <div className="flex flex-col sm:flex-row gap-2">
               <button

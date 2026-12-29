@@ -19,6 +19,17 @@ export const supportAPI = {
     return response.data;
   },
 
+  // Tell the developer a screen crashed. The person at the screen is never shown this.
+  reportScreenError: async (error) => {
+    if (!localStorage.getItem('token')) return;
+    await apiClient.post('/support/screen-errors', {
+      name: error?.name,
+      message: error?.message || String(error),
+      stack: error?.stack,
+      path: window.location.pathname,
+    }, { skipErrorToast: true, background: true });
+  },
+
   // Setup / promote initial developer
   initDeveloper: async (data) => {
     const response = await apiClient.post('/support/init-developer', data);

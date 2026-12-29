@@ -4,6 +4,7 @@ import { askAboutDrugWarnings } from '@/utils/drugWarnings';
 import toast from 'react-hot-toast';
 import { config } from '../../config/env';
 import { showErrorToast } from '../../utils/errorHandler';
+import { makeRequestErrorClear } from '../../utils/clearError';
 import { recordFailedRequest } from '../../utils/diagnostics';
 import { broadcastActivity } from '../../utils/authSync';
 
@@ -196,6 +197,9 @@ apiClient.interceptors.response.use(
         }
       }
     }
+
+    // From here on, every screen that reads this error gets words staff understand
+    makeRequestErrorClear(error);
 
     // The shift ended: the lock screen explains it once instead of an error for every request
     if (error.response?.data?.isShiftLocked) {
