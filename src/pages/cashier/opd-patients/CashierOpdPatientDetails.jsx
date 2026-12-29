@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
 import toast from 'react-hot-toast';
@@ -670,6 +671,8 @@ const CashierOpdPatientDetails = () => {
           />
         </div>
       </div>
+
+      <WhatChanged opdPatientId={patient?.id || patientId} />
 
       <ReceiptModal
         isOpen={isReceiptModalOpen}

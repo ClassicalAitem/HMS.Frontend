@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react";
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { EmptyState } from "@/components/common";
 import { NurseLayout } from "@/layouts/nurse";
@@ -1108,19 +1109,6 @@ useEffect(() => {
                   >
                     View All ({antenatalRecords.length})
                   </button>
-                  <button
-                    className="btn btn-sm btn-primary gap-1"
-                    onClick={() => navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/new`, {
-                      state: {
-                        dependantId: dependantId || null,
-                        dependantSnapshot: dependantSnapshot || null,
-                        patientSnapshot: patient,
-                        returnTo: 'patient',
-                      }
-                    })}
-                  >
-                    <span>+</span> Add New Record
-                  </button>
                 </div>
               </div>
               {antenatalLoading ? (
@@ -1435,6 +1423,8 @@ useEffect(() => {
 
 
 
+
+          <WhatChanged patientId={patientId} dependantId={dependantId} />
 
           <CreateBillModal
             isOpen={isCreateBillOpen}

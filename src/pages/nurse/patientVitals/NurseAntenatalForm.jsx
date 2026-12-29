@@ -13,6 +13,8 @@ import {
 import { getAllDependantsForPatient } from "@/services/api/dependantAPI";
 import { getVitalsByPatient, normalizeVitalsResponse, getLatestVital } from "@/services/api/vitalsAPI";
 import KolakLoader from "@/components/common/KolakLoader";
+import useOneAntenatalRecord from "@/hooks/useOneAntenatalRecord";
+import { antenatalIdOf } from "@/utils/antenatalRecord";
 import { IoIosCloseCircleOutline } from "react-icons/io";
 import { formatAntenatalUrine, parseAntenatalUrine } from "@/utils/antenatalUrine";
 import {
@@ -21,6 +23,8 @@ import {
   serializeAntenatalComplaints,
 } from "@/utils/antenatalComplaints";
 import AntenatalComplaintsSection from "@/components/antenatal/AntenatalComplaintsSection";
+import LockedNote from "@/components/antenatal/LockedNote";
+import { LOCKED_NOTICE, itemStamp, loadedItemIds, removedItemIds } from "@/utils/antenatalItems";
 
 const emptyForm = (nurseName = "") => ({
   complaints: [createAntenatalComplaint()],
@@ -69,7 +73,8 @@ const NurseAntenatalForm = () => {
 
   const [dependants, setDependants] = useState([]);
   const [latestVital, setLatestVital] = useState(null);
-  const [savedRecord, setSavedRecord] = useState(null);
+  const [editedRecordId, setEditedRecordId] = useState(location?.state?.recordId || null);
+  const [openedWithIds, setOpenedWithIds] = useState([]);
 
   const [selectedDependantId, setSelectedDependantId] = useState(incomingDependantId || "");
 
@@ -197,6 +202,7 @@ const NurseAntenatalForm = () => {
         tuberculosis: backendData.familyHistories?.[0]?.tuberculosis || ''
       },
       previousObstetricHistory: (backendData.obstetricHistories || []).map(item => ({
+        ...itemStamp(item),
         date: item.Date ? new Date(item.Date).toISOString().split('T')[0] : '',
         durationOfPregnancy: item.durationOfPregnancy || '',
         birthWeight: item.birthWeight || '',
@@ -232,6 +238,7 @@ const NurseAntenatalForm = () => {
         genotype: routineSource.GENOTYPE || routineSource.genotype || ''
       },
       antenatalExaminations: (backendData.anteNatalExamination || []).map(item => ({
+        ...itemStamp(item),
         date: item.Date ? new Date(item.Date).toISOString().split('T')[0] : '',
         heightOfFundus: item.heightOfFundus || '',
         ega: item.EGA || '',
@@ -262,7 +269,10 @@ const NurseAntenatalForm = () => {
           ? record.anteNatalRecords[Number(recordIndex)] || record.anteNatalRecords[0] || record
           : record;
         if (mounted && sourceRecord) {
-          setFormData(transformBackendToFrontend(sourceRecord, nurseName));
+          const loaded = transformBackendToFrontend(sourceRecord, nurseName);
+          setFormData(loaded);
+          setOpenedWithIds(loadedItemIds(loaded));
+          if (antenatalIdOf(sourceRecord)) setEditedRecordId(antenatalIdOf(sourceRecord));
         }
         if (sourceRecord?.dependantId) {
           setSelectedDependantId(sourceRecord.dependantId);
@@ -363,8 +373,9 @@ const NurseAntenatalForm = () => {
     if (Object.keys(fam).length > 0) out.familyHistories = [fam];
 
     const obs = fd.previousObstetricHistory
-      .filter(i => i.date?.trim() || i.durationOfPregnancy?.trim() || i.birthWeight?.trim() || i.complication?.trim() || i.delivery || i.aliveOrDead?.trim())
+      .filter(i => i.itemId || i.date?.trim() || i.durationOfPregnancy?.trim() || i.birthWeight?.trim() || i.complication?.trim() || i.delivery || i.aliveOrDead?.trim())
       .map(i => ({
+        ...(i.itemId && { itemId: i.itemId }),
         ...(i.date?.trim() && !isNaN(new Date(i.date).getTime()) && { Date: new Date(i.date) }),
         ...(i.durationOfPregnancy?.trim() && { durationOfPregnancy: i.durationOfPregnancy.trim() }),
         ...(i.birthWeight?.trim() && { birthWeight: i.birthWeight.trim() }),
@@ -403,8 +414,9 @@ const NurseAntenatalForm = () => {
     if (Object.keys(routine).length > 0) out.routineTest = [routine];
 
     const exams = fd.antenatalExaminations
-      .filter(i => i.date?.trim() || i.heightOfFundus?.trim() || i.bp?.trim() || i.urine?.trim() || (i.weight != null && String(i.weight).trim()) || (i.nextVisit != null && String(i.nextVisit).trim()))
+      .filter(i => i.itemId || i.date?.trim() || i.heightOfFundus?.trim() || i.bp?.trim() || i.urine?.trim() || (i.weight != null && String(i.weight).trim()) || (i.nextVisit != null && String(i.nextVisit).trim()))
       .map(i => ({
+        ...(i.itemId && { itemId: i.itemId }),
         ...(i.date?.trim() && !isNaN(new Date(i.date).getTime()) && { Date: new Date(i.date) }),
         ...(i.heightOfFundus?.trim() && { heightOfFundus: i.heightOfFundus.trim() }),
         ...(i.ega?.trim() && { EGA: i.ega.trim() }),
@@ -427,6 +439,27 @@ const NurseAntenatalForm = () => {
     return out;
   };
 
+  // The form is replaced in the browser history, so Back never returns to a form already saved
+  const openRecords = () =>
+    navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records`, {
+      replace: true,
+      state: {
+        from: fromIncoming ? "incoming" : "patients",
+        patientSnapshot: patient,
+        dependantId: selectedDependantId || null,
+        dependantSnapshot: selectedDependantId
+          ? (selectedDependant || incomingDependantSnapshot)
+          : null,
+      },
+    });
+
+  useOneAntenatalRecord({
+    patientId,
+    dependantId: selectedDependantId || null,
+    isNew: !isEditing,
+    onExists: openRecords,
+  });
+
   const handleSave = async () => {
     if (!isAntenatalEligible) {
       toast.error("Antenatal records can only be created for female profiles");
@@ -436,18 +469,17 @@ const NurseAntenatalForm = () => {
     const backendData = transformFrontendToBackend(formData);
     toast.promise(
       isEditing
-        ? updateAnteNatalRecord(patientId, recordIndex, backendData)
+        ? updateAnteNatalRecord(patientId, recordIndex, {
+            ...backendData,
+            removedItemIds: removedItemIds(openedWithIds, backendData),
+            ...(editedRecordId && { recordId: editedRecordId }),
+          })
         : createAnteNatalRecord(backendData),
       {
         loading: isEditing ? 'Updating record...' : 'Saving record...',
-        success: (data) => {
-          if (!isEditing) {
-            setSavedRecord(data);
-          } else {
-            navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records`, {
-              state: { dependantId, dependantSnapshot }
-            });
-          }
+        success: (saved) => {
+          openRecords();
+          if (saved?.lockedCount) return LOCKED_NOTICE;
           return isEditing ? 'Record updated successfully!' : 'Record created successfully!';
         },
         error: (err) => err?.response?.data?.error || err?.response?.data?.message || err?.message || 'Failed to save record',
@@ -695,27 +727,27 @@ const NurseAntenatalForm = () => {
                   <tbody>
                     {formData.previousObstetricHistory.map((item, idx) => (
                       <tr key={idx} className="border-b border-base-200 last:border-0">
-                        <td className="py-2"><input type="date" className="input input-bordered input-sm w-full" value={item.date} onChange={(e) => updateObstetric(idx, 'date', e.target.value)} /></td>
-                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="e.g. 9 months" value={item.durationOfPregnancy} onChange={(e) => updateObstetric(idx, 'durationOfPregnancy', e.target.value)} /></td>
-                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="e.g. 3.5 kg" value={item.birthWeight} onChange={(e) => updateObstetric(idx, 'birthWeight', e.target.value)} /></td>
-                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="Complications" value={item.complication} onChange={(e) => updateObstetric(idx, 'complication', e.target.value)} /></td>
+                        <td className="py-2"><input type="date" className="input input-bordered input-sm w-full" value={item.date} onChange={(e) => updateObstetric(idx, 'date', e.target.value)} disabled={item.locked} /></td>
+                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="e.g. 9 months" value={item.durationOfPregnancy} onChange={(e) => updateObstetric(idx, 'durationOfPregnancy', e.target.value)} disabled={item.locked} /></td>
+                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="e.g. 3.5 kg" value={item.birthWeight} onChange={(e) => updateObstetric(idx, 'birthWeight', e.target.value)} disabled={item.locked} /></td>
+                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="Complications" value={item.complication} onChange={(e) => updateObstetric(idx, 'complication', e.target.value)} disabled={item.locked} /></td>
                         <td className="py-2">
-                          <select aria-label="Delivery" className="select select-bordered select-sm w-full min-w-32" value={item.delivery} onChange={(e) => updateObstetric(idx, 'delivery', e.target.value)}>
+                          <select aria-label="Delivery" className="select select-bordered select-sm w-full min-w-32" value={item.delivery} onChange={(e) => updateObstetric(idx, 'delivery', e.target.value)} disabled={item.locked}>
                             <option value="">Select</option>
                             <option value="SVD">SVD</option>
                             <option value="C-Section">C-Section</option>
                           </select>
                         </td>
                         <td className="py-2">
-                          <select className="select select-bordered select-sm w-full" value={item.aliveOrDead} onChange={(e) => updateObstetric(idx, 'aliveOrDead', e.target.value)}>
+                          <select className="select select-bordered select-sm w-full" value={item.aliveOrDead} onChange={(e) => updateObstetric(idx, 'aliveOrDead', e.target.value)} disabled={item.locked}>
                             <option value="">Select</option>
                             <option value="Alive">Alive</option>
                             <option value="Dead">Dead</option>
                           </select>
                         </td>
-                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="Age" value={item.ageOfDeath} onChange={(e) => updateObstetric(idx, 'ageOfDeath', e.target.value)} /></td>
-                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="Cause" value={item.causeOfDeath} onChange={(e) => updateObstetric(idx, 'causeOfDeath', e.target.value)} /></td>
-                        <td className="py-2 text-right"><button onClick={() => removeObstetric(idx)} className="btn btn-ghost btn-xs text-error"><span className="text-lg font-bold">−</span></button></td>
+                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="Age" value={item.ageOfDeath} onChange={(e) => updateObstetric(idx, 'ageOfDeath', e.target.value)} disabled={item.locked} /></td>
+                        <td className="py-2"><input type="text" className="input input-bordered input-sm w-full" placeholder="Cause" value={item.causeOfDeath} onChange={(e) => updateObstetric(idx, 'causeOfDeath', e.target.value)} disabled={item.locked} /></td>
+                        <td className="py-2 text-right">{item.locked ? <LockedNote /> : <button onClick={() => removeObstetric(idx)} className="btn btn-ghost btn-xs text-error"><span className="text-lg font-bold">−</span></button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -826,12 +858,14 @@ const NurseAntenatalForm = () => {
                       <span className="text-xs sm:text-sm font-semibold text-base-content/70">
                         Examination #{idx + 1}
                       </span>
-                      <button
-                        onClick={() => removeExamination(idx)}
-                        className="btn btn-ghost btn-xs text-error"
-                      >
-                        <span className="text-lg font-bold">−</span> Remove
-                      </button>
+                      {item.locked ? <LockedNote addedByName={item.addedByName} /> : (
+                        <button
+                          onClick={() => removeExamination(idx)}
+                          className="btn btn-ghost btn-xs text-error"
+                        >
+                          <span className="text-lg font-bold">−</span> Remove
+                        </button>
+                      )}
                     </div>
 
                     <div className="overflow-x-auto">
@@ -858,7 +892,7 @@ const NurseAntenatalForm = () => {
                                 type="date"
                                 className="input input-bordered input-sm w-full min-w-[130px]"
                                 value={item.date}
-                                onChange={(e) => updateExamination(idx, 'date', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'date', e.target.value)} disabled={item.locked}
                               />
                             </td>
                             <td className="py-2">
@@ -867,7 +901,7 @@ const NurseAntenatalForm = () => {
                                 className="input input-bordered input-sm w-full min-w-[80px]"
                                 placeholder="cm"
                                 value={item.heightOfFundus}
-                                onChange={(e) => updateExamination(idx, 'heightOfFundus', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'heightOfFundus', e.target.value)} disabled={item.locked}
                               />
                             </td>
                             <td className="py-2">
@@ -876,14 +910,14 @@ const NurseAntenatalForm = () => {
                                 className="input input-bordered input-sm w-full min-w-[70px]"
                                 placeholder="weeks"
                                 value={item.ega}
-                                onChange={(e) => updateExamination(idx, 'ega', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'ega', e.target.value)} disabled={item.locked}
                               />
                             </td>
                             <td className="py-2">
                               <select
                                 className="select select-bordered select-sm w-full min-w-[110px]"
                                 value={item.presentationAndLie}
-                                onChange={(e) => updateExamination(idx, 'presentationAndLie', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'presentationAndLie', e.target.value)} disabled={item.locked}
                               >
                                 <option value="">Select</option>
                                 <option value="Palpable">Palpable</option>
@@ -901,7 +935,7 @@ const NurseAntenatalForm = () => {
                                 className="input input-bordered input-sm w-full min-w-[80px]"
                                 placeholder="Relations"
                                 value={item.relationsOfPpToBirth}
-                                onChange={(e) => updateExamination(idx, 'relationsOfPpToBirth', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'relationsOfPpToBirth', e.target.value)} disabled={item.locked}
                               />
                             </td>
                             <td className="py-2">
@@ -910,7 +944,7 @@ const NurseAntenatalForm = () => {
                                 className="input input-bordered input-sm w-full min-w-[70px]"
                                 placeholder="bpm"
                                 value={item.foetalHeart}
-                                onChange={(e) => updateExamination(idx, 'foetalHeart', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'foetalHeart', e.target.value)} disabled={item.locked}
                               />
                             </td>
                             <td className="py-2">
@@ -921,7 +955,7 @@ const NurseAntenatalForm = () => {
                                   className="input input-bordered input-sm w-full"
                                   placeholder="e.g. +++"
                                   value={item.urineProtein || ''}
-                                  onChange={(e) => updateExamination(idx, 'urineProtein', e.target.value)}
+                                  onChange={(e) => updateExamination(idx, 'urineProtein', e.target.value)} disabled={item.locked}
                                 />
                                 <label className="text-[10px] text-base-content/60">Sugar</label>
                                 <input
@@ -929,7 +963,7 @@ const NurseAntenatalForm = () => {
                                   className="input input-bordered input-sm w-full"
                                   placeholder="e.g. +++"
                                   value={item.urineSugar || ''}
-                                  onChange={(e) => updateExamination(idx, 'urineSugar', e.target.value)}
+                                  onChange={(e) => updateExamination(idx, 'urineSugar', e.target.value)} disabled={item.locked}
                                 />
                                 {item.urineOther && (
                                   <span className="text-[10px] text-base-content/60">
@@ -945,7 +979,7 @@ const NurseAntenatalForm = () => {
                                 className="input input-bordered input-sm w-full min-w-[70px]"
                                 placeholder="kg"
                                 value={item.weight}
-                                onChange={(e) => updateExamination(idx, 'weight', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'weight', e.target.value)} disabled={item.locked}
                               />
                             </td>
                             <td className="py-2">
@@ -954,7 +988,7 @@ const NurseAntenatalForm = () => {
                                 className="input input-bordered input-sm w-full min-w-[80px]"
                                 placeholder="120/80"
                                 value={item.bp}
-                                onChange={(e) => updateExamination(idx, 'bp', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'bp', e.target.value)} disabled={item.locked}
                               />
                             </td>
                             <td className="py-2">
@@ -963,7 +997,7 @@ const NurseAntenatalForm = () => {
                                 className="input input-bordered input-sm w-full min-w-[70px]"
                                 placeholder="week"
                                 value={item.nextVisit}
-                                onChange={(e) => updateExamination(idx, 'nextVisit', e.target.value)}
+                                onChange={(e) => updateExamination(idx, 'nextVisit', e.target.value)} disabled={item.locked}
                               />
                             </td>
                             <td className="py-2">
@@ -989,7 +1023,7 @@ const NurseAntenatalForm = () => {
                         className="textarea textarea-bordered w-full resize-y min-h-[80px] text-sm sm:text-base"
                         placeholder="Enter remark, observations, or additional notes for this examination..."
                         value={item.remark}
-                        onChange={(e) => updateExamination(idx, 'remark', e.target.value)}
+                        onChange={(e) => updateExamination(idx, 'remark', e.target.value)} disabled={item.locked}
                       />
                     </div>
                   </div>
@@ -1014,22 +1048,6 @@ const NurseAntenatalForm = () => {
             >
               {saving ? (isEditing ? "Updating..." : "Saving...") : (isEditing ? "Update" : "Save Now")}
             </button>
-            {savedRecord && (
-              <button
-                className="btn btn-outline border-base-300 text-base-content w-full sm:w-auto px-8 sm:px-12 h-11 sm:h-12 text-base sm:text-lg font-normal normal-case rounded-md"
-                onClick={() => navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records`, {
-                  state: {
-                    from: fromIncoming ? "incoming" : "patients",
-                    selectedRecord: savedRecord,
-                    patientSnapshot: patient,
-                    dependantId: dependantId || null,
-                    dependantSnapshot: isViewingDependant ? (summarySubject || dependantSnapshot) : null,
-                  }
-                })}
-              >
-                View Records
-              </button>
-            )}
             <button
               className="btn btn-outline w-full sm:w-auto px-8 sm:px-12 h-11 sm:h-12 text-base sm:text-lg font-normal normal-case rounded-md"
               onClick={handleCancelOrClose}

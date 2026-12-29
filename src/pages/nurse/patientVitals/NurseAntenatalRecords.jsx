@@ -8,7 +8,7 @@ import { getPrescriptionsByAntenatalId } from "@/services/api/prescriptionsAPI";
 import { getInvestigationsByAntenatalId } from "@/services/api/investigationRequestAPI";
 import { getLabResults } from "@/services/api/labResultsAPI";
 import { LabResultDetailsModal } from "@/components/modals";
-import PostnatalWorkflowPanel from "@/components/antenatal/PostnatalWorkflowPanel";
+import DeliverySummary from "@/components/antenatal/DeliverySummary";
 import { usersAPI } from "@/services/api/usersAPI";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
 import { normalizeAntenatalComplaints } from "@/utils/antenatalComplaints";
@@ -462,12 +462,6 @@ const NurseAntenatalRecords = () => {
               >
                 Back to Patient
               </button>
-              {isAntenatalEligible && <button
-                className="btn btn-primary btn-sm gap-1"
-                onClick={handleCreateNewRecord}
-              >
-                <span>+</span> Add New Record
-              </button>}
             </div>
           </div>
 
@@ -482,14 +476,14 @@ const NurseAntenatalRecords = () => {
                   <h3 className="text-lg font-bold text-base-content mb-1">No antenatal records found</h3>
                   <p className="text-sm">There are no antenatal care records entered for this patient yet.</p>
                 </div>
-                <div>
+                {isAntenatalEligible && <div>
                   <button
                     className="btn btn-primary btn-md gap-2"
                     onClick={handleCreateNewRecord}
                   >
                     <span>+</span> Create Antenatal Record
                   </button>
-                </div>
+                </div>}
               </div>
             </div>
           ) : (
@@ -677,11 +671,10 @@ const NurseAntenatalRecords = () => {
                           {/* Full Expanded Record Details */}
                           {isSelected && (
                             <div className="mt-5 pt-4 border-t border-base-200 space-y-5">
-                              <PostnatalWorkflowPanel
-                                key={getAntenatalRecordId(record)}
-                                patientId={patientId}
-                                record={record}
-                              />
+                              <section className="rounded-lg border border-base-200 bg-base-100 p-4">
+                                <h4 className="mb-3 font-bold text-base-content">Delivery and Postnatal</h4>
+                                <DeliverySummary delivery={record.delivery} />
+                              </section>
                               {/* Audit Trail & Staff Follow-up Banner */}
                               {(() => {
                                 const creator = getCreatorDetails(record);
@@ -778,7 +771,7 @@ const NurseAntenatalRecords = () => {
                                                       </span>
                                                     </div>
                                                     {item.changesSummary && (
-                                                      <p className="text-xs text-base-content/80 mt-0.5 font-medium">
+                                                      <p className="whitespace-pre-line text-xs text-base-content/80 mt-0.5 font-medium">
                                                         <span className="text-base-content/50">Changes: </span>
                                                         {item.changesSummary}
                                                       </p>

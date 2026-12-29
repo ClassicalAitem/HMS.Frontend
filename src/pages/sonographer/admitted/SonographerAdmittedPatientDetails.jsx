@@ -1,3 +1,4 @@
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useState, useMemo } from "react";
 import { getDependantById } from "@/services/api/dependantAPI";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -826,6 +827,11 @@ useEffect(() => {
             </div>
           </div>
         )}
+        <WhatChanged
+          patientId={patientType === 'opd' ? undefined : patientId}
+          dependantId={dependantId}
+          opdPatientId={patientType === 'opd' ? opdPatientId || patientId : undefined}
+        />
       </div>
     </SonographerLayout>
   );

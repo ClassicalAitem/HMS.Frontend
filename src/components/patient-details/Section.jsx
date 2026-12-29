@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FaTrash } from 'react-icons/fa';
 
 /** One titled block of a details page. `id` is what the section links at the top jump to. */
 export const Section = ({ id, icon: Icon, title, count, action, children }) => (
@@ -71,8 +72,9 @@ const SHOWN_AT_FIRST = 5;
 /**
  * Rows that each open a record. Only the newest few show until the rest are asked for.
  * `toRow` turns a record into { title, meta: [], date, status, tone, onOpen }.
+ * With `onDelete`, each row also has a delete button.
  */
-export const RecordList = ({ records, loading, empty, toRow }) => {
+export const RecordList = ({ records, loading, empty, toRow, onDelete }) => {
   const [showAll, setShowAll] = useState(false);
 
   if (loading) {
@@ -92,11 +94,11 @@ export const RecordList = ({ records, loading, empty, toRow }) => {
         {shown.map((record, index) => {
           const { title, meta, date, status, tone, onOpen } = toRow(record, index);
           return (
-            <li key={record.id || record._id || index}>
+            <li key={record.id || record._id || index} className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onOpen}
-                className="-mx-2 flex w-[calc(100%+1rem)] flex-col gap-1.5 rounded-xl px-2 py-3 text-left transition-colors hover:bg-base-200 sm:flex-row sm:items-center sm:gap-4"
+                className={`-ml-2 flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-2 py-3 text-left transition-colors hover:bg-base-200 sm:flex-row sm:items-center sm:gap-4 ${onDelete ? '' : '-mr-2'}`}
               >
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-base-content">{title}</span>
@@ -107,6 +109,17 @@ export const RecordList = ({ records, loading, empty, toRow }) => {
                   <span className="whitespace-nowrap">{date}</span>
                 </span>
               </button>
+              {onDelete && (
+                <button
+                  type="button"
+                  onClick={() => onDelete(record)}
+                  className="btn btn-ghost btn-sm btn-square shrink-0 text-error"
+                  aria-label={`Delete ${title}${date ? `, ${date}` : ''}`}
+                  title="Delete"
+                >
+                  <FaTrash />
+                </button>
+              )}
             </li>
           );
         })}

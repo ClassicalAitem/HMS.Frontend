@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { createMedicalRecord, getAllComplaint } from "@/services/api/medicalRecordAPI";
+import LockedNote from "@/components/antenatal/LockedNote";
 import AntenatalSuggestionQueueModal from "@/components/antenatal/AntenatalSuggestionQueueModal";
 
 const AntenatalComplaintsSection = ({ complaints, onUpdate, onAdd, onRemove }) => {
@@ -62,7 +63,7 @@ const AntenatalComplaintsSection = ({ complaints, onUpdate, onAdd, onRemove }) =
     <div key={field}>
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
         <label className="label py-1"><span className="label-text">{label}</span></label>
-        {category && (
+        {category && !entry.locked && (
           <button
             type="button"
             className="btn btn-xs btn-outline btn-primary"
@@ -79,9 +80,10 @@ const AntenatalComplaintsSection = ({ complaints, onUpdate, onAdd, onRemove }) =
           ? `Enter ${label.toLowerCase()} or add multiple items from the list`
           : `Enter ${label.toLowerCase()}`}
         value={entry[field] || ""}
+        disabled={entry.locked}
         onChange={event => onUpdate(entryIndex, field, event.target.value)}
       />
-      {category && (
+      {category && !entry.locked && (
         <p className="mt-1 text-xs text-base-content/50">
           Select multiple saved items in the queue, then apply them here.
         </p>
@@ -104,11 +106,14 @@ const AntenatalComplaintsSection = ({ complaints, onUpdate, onAdd, onRemove }) =
                     className="input input-bordered input-sm"
                     aria-label={`Complaint ${index + 1} date`}
                     value={entry.date}
+                    disabled={entry.locked}
                     onChange={event => onUpdate(index, "date", event.target.value)}
                   />
-                  <button type="button" className="btn btn-ghost btn-sm text-error" onClick={() => onRemove(index)}>
-                    Remove
-                  </button>
+                  {entry.locked ? <LockedNote addedByName={entry.addedByName} /> : (
+                    <button type="button" className="btn btn-ghost btn-sm text-error" onClick={() => onRemove(index)}>
+                      Remove
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:gap-4">

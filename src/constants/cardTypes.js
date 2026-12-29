@@ -56,6 +56,10 @@ export const getDependantCardTypes = (dependant, guardianCardTypes = []) => {
   return cardTypes;
 };
 
+/** The card a dependant was registered on. Others can be added, but this one stays. The server enforces it too. */
+export const getDependantFirstCard = (cardTypes = []) =>
+  cardTypes.find((type) => type === CARD_TYPE.FAMILY || type === CARD_TYPE.COMPANY);
+
 export const SERVICE_CHARGE_CATEGORY = {
   LABORATORY:  "laboratory",
   ADMISSION : "admission",

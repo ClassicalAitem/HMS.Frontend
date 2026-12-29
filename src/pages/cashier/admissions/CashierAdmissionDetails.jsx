@@ -1,4 +1,5 @@
 import { formatPaymentDestinations } from '@/utils/paymentDestination';
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
@@ -1050,6 +1051,8 @@ const CashierAdmissionDetails = () => {
             </div>
           )}
         </div>
+
+        <WhatChanged patientId={admission?.patientId} dependantId={admission?.dependantId} />
 
         <ReceiptModal
           isOpen={isReceiptModalOpen}

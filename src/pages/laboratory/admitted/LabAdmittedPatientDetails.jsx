@@ -1,3 +1,4 @@
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FaArrowLeft, FaFlask, FaPlus, FaEdit, FaPlay, FaEye, FaTint } from 'react-icons/fa';
@@ -654,6 +655,7 @@ const LabAdmittedPatientDetails = () => {
           defaultBloodGroup={selectedTransfusion?.bloodGroup || ''}
           onSave={saveBloodRecord}
         />
+        <WhatChanged patientId={patientId} dependantId={dependantId} />
       </div>
     </LaboratoryLayout>
   );

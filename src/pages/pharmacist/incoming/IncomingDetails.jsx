@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import { useAppSelector } from '@/store/hooks'
 import { PharmacistLayout } from '@/layouts/pharmacist'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
@@ -1226,6 +1227,8 @@ const getDispenseInfo = (med) => {
             </>
           )}
         </div>
+
+        <WhatChanged patientId={patientId} dependantId={dependantId} />
 
         {isSelectModalOpen && (
           <AddDrugModal

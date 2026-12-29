@@ -14,7 +14,7 @@ import { deletePatient } from '@/services/api/patientsAPI';
 import { deleteDependant } from '@/services/api/dependantAPI';
 import { getErrorMessage } from '@/utils/errorHandler';
 
-const confirmAndDelete = async (question, remove, done) => {
+export const confirmAndDelete = async (question, remove, done) => {
   if (!window.confirm(question)) return false;
   try {
     await remove();

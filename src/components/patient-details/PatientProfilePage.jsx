@@ -8,6 +8,7 @@ import CurrentVitalsCard from '@/components/doctor/patient/CurrentVitalsCard';
 import GeneralInfoCard from '@/components/frontdesk/patients/GeneralInfoCard';
 import AdditionalInfoCard from '@/components/frontdesk/patients/AdditionalInfoCard';
 import HmoDependantsSection from '@/components/frontdesk/patients/HmoDependantsSection';
+import WhatChanged from './WhatChanged';
 import PatientBillsHistory from '@/components/frontdesk/patients/PatientBillsHistory';
 import ViewPatientModal from '@/components/frontdesk/modal/ViewPatientModal';
 import SendPatientModal from '@/components/modals/SendPatientModal';
@@ -21,7 +22,9 @@ import {
 import usePatientProfile from '@/hooks/usePatientProfile';
 import usePatientBills from '@/hooks/usePatientBills';
 import { isMaleGender } from '@/utils/gender';
-import { usePatientManager } from './PatientManager';
+import { deleteAnteNatalRecord } from '@/services/api/anteNatalAPI';
+import { deleteConsultation } from '@/services/api/consultationAPI';
+import { confirmAndDelete, usePatientManager } from './PatientManager';
 import { RecordList, Section, SectionNav } from './Section';
 import { admissionRow, antenatalRow, appointmentRow, consultationRow, labResultRow } from './recordRows';
 
@@ -78,6 +81,15 @@ const PatientProfilePage = ({
       },
     });
 
+  const deleteRecord = async (list, record, name, request) => {
+    const removed = await confirmAndDelete(
+      `Delete this ${name}? It will leave the patient's record for every staff member, and you cannot undo this here. Orders, results and bills already made from it are kept.`,
+      request,
+      `${name[0].toUpperCase()}${name.slice(1)} deleted`
+    );
+    if (removed) profile.removeRecord(list, record.id || record._id);
+  };
+
   const lists = [
     {
       id: 'consultations',
@@ -87,6 +99,10 @@ const PatientProfilePage = ({
       empty: 'No consultations yet.',
       toRow: consultationRow,
       onOpen: show('consultation'),
+      onDelete: canDelete
+        ? (record) =>
+            deleteRecord('consultations', record, 'consultation', () => deleteConsultation(record.id || record._id))
+        : undefined,
     },
     // Antenatal records are for women only: hidden for male patients and dependants
     !isMaleGender(subject.gender) && {
@@ -97,6 +113,10 @@ const PatientProfilePage = ({
       empty: 'No antenatal records.',
       toRow: antenatalRow,
       onOpen: show('antenatal'),
+      onDelete: canDelete
+        ? (record) =>
+            deleteRecord('antenatal', record, 'antenatal record', () => deleteAnteNatalRecord(patientId, record._id || record.id))
+        : undefined,
     },
     {
       id: 'appointments',
@@ -134,6 +154,7 @@ const PatientProfilePage = ({
     { id: 'hmo', label: 'HMO' },
     ...lists.map((list) => ({ id: list.id, label: list.label || list.title, count: list.records.length })),
     { id: 'billing', label: 'Billing', count: billing.bills.length },
+    { id: 'what-changed', label: 'What changed' },
   ];
   const billingPath = `${basePath}/${patientId}/billing${isDependant ? `?dependantId=${dependantId}` : ''}`;
   const openedAppointment = openedOf('appointment');
@@ -214,13 +235,14 @@ const PatientProfilePage = ({
         {...(canManage ? manager.hmoActions : {})}
       />
 
-      {lists.map(({ id, title, icon, records: items, empty, toRow, onOpen }) => (
+      {lists.map(({ id, title, icon, records: items, empty, toRow, onOpen, onDelete }) => (
         <Section key={id} id={id} icon={icon} title={title} count={items.length}>
           <RecordList
             key={`${patientId}-${dependantId}`}
             records={items}
             loading={recordsLoading}
             empty={empty}
+            onDelete={onDelete}
             toRow={(record, index) => ({ ...toRow(record, items.length - index), onOpen: () => onOpen(record) })}
           />
         </Section>
@@ -232,6 +254,8 @@ const PatientProfilePage = ({
         viewAllPath={billingPath}
         onDiscount={canDiscount ? show('discount') : undefined}
       />
+
+      <WhatChanged patientId={patientId} dependantId={dependantId} />
 
       {canManage && manager.modals}
 

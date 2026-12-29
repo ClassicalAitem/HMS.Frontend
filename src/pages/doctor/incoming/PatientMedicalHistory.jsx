@@ -1,3 +1,4 @@
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { Header, EmptyState } from "@/components/common";
@@ -27,6 +28,8 @@ import { FaUserMd } from "react-icons/fa";
 import { SendToHmoModal } from "@/components/modals";
 import SendPatientModal from "@/components/modals/SendPatientModal";
 import { getAnteNatalRecordByPatientId } from "@/services/api/anteNatalAPI";
+import AntenatalRecordsTable from "@/components/antenatal/AntenatalRecordsTable";
+import { antenatalIdOf } from "@/utils/antenatalRecord";
 import AdmissionHistoryTable from "@/components/doctor/patient/AdmissionHistoryTable";
 import { formatNigeriaDate, formatNigeriaTime } from "@/utils/formatDateTimeUtils";
 import {
@@ -585,6 +588,17 @@ const antenatalSubject = isViewingDependant
 const isAntenatalEligible = String(antenatalSubject.gender || "").toLowerCase() === "female";
 const isAntenatalCardActive =
   isAntenatalEligible && activeCardType === CARD_TYPE.ANTENATAL;
+
+  const openAntenatal = (page, extra = {}) =>
+    navigate(`/dashboard/doctor/antenatal-records/${patientId}/${page}`, {
+      state: {
+        from: fromIncoming ? "incoming" : "patients",
+        patientSnapshot: patient,
+        dependantId: dependantId || null,
+        dependantSnapshot: isViewingDependant ? (subject || dependantSnapshot) : null,
+        ...extra,
+      },
+    });
 
   // Fetch antenatal records
   useEffect(() => {
@@ -1146,157 +1160,42 @@ const dependant = isDependant
 
           <CurrentVitalsCard patient={summarySubject} latest={enrichedLatest} loading={loading} onRecordOpen={() => setIsRecordOpen(true)} buttonHidden={true} />
 
-          {/* Antenatal Records Section */}
-            <div className={`card bg-base-100 shadow-sm mb-4 ${isAntenatalEligible ? "" : "hidden"}`}>
-              <div className="card-body p-4">
-                <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
-                  <h3 className="card-title text-lg font-semibold text-base-content">Antenatal Records</h3>
-                  <div className="flex flex-col gap-2 sm:flex-row">
-                    <button
-                      className="btn btn-outline btn-sm w-full sm:w-auto"
-                      onClick={() => navigate(`/dashboard/doctor/antenatal-records/${patientId}/view`, {
-                          state: {
-                            from: fromIncoming ? "incoming" : "patients",
-                            patientSnapshot: patient,
-                            dependantId: dependantId || null,
-                            dependantSnapshot: isViewingDependant ? (subject || dependantSnapshot) : null,
-                          }
-                        } )}
-                      disabled={antenatalRecords.length === 0}
-                    >
-                      View Records
-                    </button>
-                    {isAntenatalCardActive && <button
-                      className="btn btn-secondary btn-sm gap-2 w-full sm:w-auto"
-                      onClick={() => navigate(
-                        `/dashboard/doctor/antenatal-records/${patientId}/new`,
-                        {
-                          state: {
-                            from: fromIncoming ? "incoming" : "patients",
-                            patientSnapshot: patient,
-                            dependantId: dependantId || null,
-                            dependantSnapshot: isViewingDependant ? (subject || dependantSnapshot) : null,
-                          }
-                        }
-                      )}
-                    >
-                      <span>+</span> {antenatalRecords.length > 0 ? 'Add New Record' : 'Add First Record'}
-                    </button>}
-                    {isAntenatalCardActive && <button
-                      type="button"
-                      className="btn btn-primary btn-sm w-full sm:w-auto"
-                      disabled={antenatalLoading || !activePostnatalRecordId}
-                      title={activePostnatalRecordId ? 'Start a postnatal visit' : 'Available only during an active 41-day postnatal period'}
-                      onClick={() => navigate(
-                        `/dashboard/doctor/medical-history/${patientId}/add`,
-                        {
-                          state: {
-                            from: fromIncoming ? "incoming" : "patients",
-                            patientSnapshot: patient,
-                            dependantId: activePostnatalRecord?.dependantId || null,
-                            dependantSnapshot: activePostnatalRecord?.dependantId
-                              ? (subject || dependantSnapshot)
-                              : null,
-                            consultationType: "postnatal",
-                            antenatalRecordId: activePostnatalRecordId,
-                          },
-                        }
-                      )}
-                    >
-                      Add Post Natal
-                    </button>}
-                  </div>
-                </div>
-
-                {antenatalLoading ? (
-                  <div className="flex justify-center py-8">
-                    <div className="loading loading-spinner loading-md"></div>
-                  </div>
-                ) : antenatalRecords.length > 0 ? (
-                  (() => {
-                    const latest = antenatalRecords.slice().sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
-                    const pregnancy = latest?.presentPregnancy || latest?.presentPregnancyHistories?.[0];
-                    const exams = latest?.anteNatalExamination || latest?.antenatalExaminations || [];
-                    const latestExam = exams.slice().sort((a, b) => new Date(b.Date || 0) - new Date(a.Date || 0))[0];
-                    return (
-                      <div className="space-y-4">
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          {/* Pregnancy Overview */}
-                          <div className="bg-base-200/50 rounded-xl p-3.5 space-y-2 border border-base-200">
-                            <h4 className="font-bold text-xs uppercase text-primary tracking-wider">Pregnancy Overview</h4>
-                            {pregnancy ? (
-                              <div className="space-y-1.5 text-xs">
-                                <div className="flex justify-between">
-                                  <span className="text-base-content/70">EDD:</span>
-                                  <span className="font-semibold text-base-content">{pregnancy.EDD ? formatNigeriaDate(pregnancy.EDD) : '—'}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-base-content/70">LMP:</span>
-                                  <span className="font-semibold text-base-content">{pregnancy.LMP ? formatNigeriaDate(pregnancy.LMP) : '—'}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-base-content/70">EGA:</span>
-                                  <span className="font-semibold text-base-content">{pregnancy.durationOfPregnancyInWeek ? `${pregnancy.durationOfPregnancyInWeek} weeks` : '—'}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-base-content/70">Total Visits/Exams:</span>
-                                  <span className="badge badge-xs badge-info font-bold">{exams.length}</span>
-                                </div>
-                              </div>
-                            ) : (
-                              <p className="text-xs text-base-content/50">No pregnancy data</p>
-                            )}
-                          </div>
-
-                          {/* Latest Examination Findings */}
-                          <div className="bg-base-200/50 rounded-xl p-3.5 space-y-2 border border-base-200">
-                            <h4 className="font-bold text-xs uppercase text-secondary tracking-wider">Latest Exam Findings</h4>
-                            {latestExam ? (
-                              <div className="space-y-1.5 text-xs">
-                                <div className="flex justify-between">
-                                  <span className="text-base-content/70">BP / Weight:</span>
-                                  <span className="font-semibold text-base-content">
-                                    {latestExam.bloodPressure || '—'} {latestExam.weight ? `• ${latestExam.weight}kg` : ''}
-                                  </span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-base-content/70">Fundus / FHR:</span>
-                                  <span className="font-semibold text-base-content">
-                                    {latestExam.heightOfFundus || '—'} {latestExam.foetalHeart ? `• ${latestExam.foetalHeart}` : ''}
-                                  </span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-base-content/70">Presentation:</span>
-                                  <span className="font-semibold text-base-content">{latestExam.presentationAndLife || '—'}</span>
-                                </div>
-                                <div className="flex justify-between">
-                                  <span className="text-base-content/70">Exam Date:</span>
-                                  <span className="text-base-content/80">{latestExam.Date ? formatNigeriaDate(latestExam.Date) : '—'}</span>
-                                </div>
-                              </div>
-                            ) : (
-                              <p className="text-xs text-base-content/50">No examination entries yet</p>
-                            )}
-                          </div>
-                        </div>
-
-                        {latestExam?.remark && (
-                          <div className="bg-base-200/40 p-2.5 rounded-lg border border-base-200 text-xs">
-                            <span className="font-semibold text-base-content/70">Latest Clinical Remark: </span>
-                            <span className="text-base-content/90 italic">&ldquo;{latestExam.remark}&rdquo;</span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()
-                ) : (
-                  <div className="text-center py-8 text-base-content/70">
-                    <p>No antenatal records found for this patient.</p>
-                    <p className="text-sm mt-2">Click the button above to create the first antenatal record.</p>
-                  </div>
-                )}
-              </div>
-            </div>
+          {isAntenatalEligible && (
+            <AntenatalRecordsTable
+              records={antenatalRecords}
+              loading={antenatalLoading}
+              patientName={antenatalSubject.fullName || [antenatalSubject.firstName, antenatalSubject.lastName].filter(Boolean).join(" ")}
+              relation={isViewingDependant ? (antenatalSubject.relationshipType || "Dependant") : "Patient"}
+              canAdd={isAntenatalCardActive}
+              onAdd={() => openAntenatal("new")}
+              onView={(record) => openAntenatal("view", { recordId: antenatalIdOf(record) })}
+              onEdit={(record) => openAntenatal(`edit/${record.__originalIndex}`, { recordId: antenatalIdOf(record) })}
+            >
+              {isAntenatalCardActive && <button
+                  type="button"
+                  className="btn btn-primary btn-sm w-full sm:w-auto"
+                  disabled={antenatalLoading || !activePostnatalRecordId}
+                  title={activePostnatalRecordId ? 'Start a postnatal visit' : 'Available only during an active 41-day postnatal period'}
+                  onClick={() => navigate(
+                    `/dashboard/doctor/medical-history/${patientId}/add`,
+                    {
+                      state: {
+                        from: fromIncoming ? "incoming" : "patients",
+                        patientSnapshot: patient,
+                        dependantId: activePostnatalRecord?.dependantId || null,
+                        dependantSnapshot: activePostnatalRecord?.dependantId
+                          ? (subject || dependantSnapshot)
+                          : null,
+                        consultationType: "postnatal",
+                        antenatalRecordId: activePostnatalRecordId,
+                      },
+                    }
+                  )}
+                >
+                  Add Post Natal
+                </button>}
+            </AntenatalRecordsTable>
+          )}
 
           <div
             id="chart-tab-consultations"
@@ -1463,6 +1362,7 @@ const dependant = isDependant
                 refreshBillableItems();
               }}
             />
+          <WhatChanged patientId={patientId} dependantId={dependantId} />
         </div>
       </div>
     {/* </div> */}

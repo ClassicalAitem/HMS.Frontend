@@ -140,6 +140,13 @@ export const updateConsultation = async (id, payload) => {
   return response.data;
 };
 
+// Super admin and developer only
+export const deleteConsultation = async (id) => {
+  if (!id) throw new Error('Consultation ID is required');
+  const response = await apiClient.delete(`/consultation/${id}`);
+  return response.data;
+};
+
 export const getConsultationFile = async (fileId) => {
   if (!fileId) throw new Error('File ID is required');
   const response = await apiClient.get(`/consultation/file/${fileId}`, {
@@ -154,5 +161,6 @@ export default {
   getConsultationByPatientId,
   createConsultation,
   updateConsultation,
+  deleteConsultation,
   getConsultationFile,
 };

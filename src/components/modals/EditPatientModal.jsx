@@ -10,6 +10,7 @@ import {
   CARD_TYPE,
   CARD_TYPE_LABELS,
   MAX_CARD_LIMIT,
+  getDependantFirstCard,
   normalizeCardTypes,
 } from '@/constants/cardTypes';
 
@@ -19,6 +20,8 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
   const userRole = (user?.role || user?.accountType || '').toLowerCase().trim().replace(/_/g, '-');
   const canEditCardType = ['frontdesk', 'front-desk', 'super-admin', 'admin', 'developer'].includes(userRole) || !userRole;
   const existingCardTypes = normalizeCardTypes(patient?.cardTypes, patient?.cardType || 'personal');
+  // Only a dependant has a relationship type
+  const firstCard = patient?.relationshipType ? getDependantFirstCard(existingCardTypes) : undefined;
   const [isLoading, setIsLoading] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [hmoExpanded, setHmoExpanded] = useState(false);
@@ -375,6 +378,7 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
                                 !canEditCardType ||
                                 limitReached ||
                                 lastCard ||
+                                (registered && type === firstCard) ||
                                 (!registered &&
                                   type === CARD_TYPE.ANTENATAL &&
                                   String(formData.gender).toLowerCase() !== "female")

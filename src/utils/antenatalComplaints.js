@@ -1,3 +1,5 @@
+import { itemStamp } from "./antenatalItems.js";
+
 export const createAntenatalComplaint = () => {
   const today = new Date();
   const date = [
@@ -18,6 +20,7 @@ export const normalizeAntenatalComplaints = (record = {}) => {
       }] : []);
 
   return entries.map((item) => ({
+    ...itemStamp(item),
     date: item.date ? String(item.date).slice(0, 10) : "",
     complaint: item.complaint || "",
     complaintHistory: item.complaintHistory || "",
@@ -27,8 +30,9 @@ export const normalizeAntenatalComplaints = (record = {}) => {
 
 export const serializeAntenatalComplaints = (entries = []) =>
   entries
-    .filter((item) => item.complaint?.trim() || item.complaintHistory?.trim() || item.diagnosis?.trim())
+    .filter((item) => item.itemId || item.complaint?.trim() || item.complaintHistory?.trim() || item.diagnosis?.trim())
     .map((item) => ({
+      ...(item.itemId && { itemId: item.itemId }),
       ...(item.date && !Number.isNaN(new Date(item.date).getTime()) && {
         date: new Date(item.date),
       }),

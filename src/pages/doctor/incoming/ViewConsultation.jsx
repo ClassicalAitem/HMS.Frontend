@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Header } from '@/components/common';
 import Sidebar from '@/components/doctor/dashboard/Sidebar';
@@ -3305,6 +3306,8 @@ const getInventoryMatch = (medication) => {
               </div>
             </div>
           </div>
+
+          <WhatChanged consultationId={consultationId} />
 
           {/* Bottom Spacing */}
           <div className="h-12"></div>

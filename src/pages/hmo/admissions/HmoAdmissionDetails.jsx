@@ -1,3 +1,4 @@
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getDependantById } from "@/services/api/dependantAPI";
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -1113,6 +1114,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
               patientId={patient?.id || patientId}
               dependantId={dependantId}
             />
+            <WhatChanged patientId={patientId} dependantId={dependantId} />
           </div>
     </HmoLayout>
   );

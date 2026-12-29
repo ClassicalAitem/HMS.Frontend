@@ -1,3 +1,4 @@
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { HmoLayout } from "@/layouts/hmo";
@@ -247,6 +248,7 @@ const HmoConsultationDetail = () => {
             )}
           </div>
         )}
+        <WhatChanged consultationId={id} />
       </div>
     </HmoLayout>
   );

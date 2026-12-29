@@ -254,10 +254,13 @@ const WritePrescription = () => {
 
         if (isAntenatal) {
           const allRecords = await getAnteNatalRecordByPatientId(patientId);
-          const records = allRecords?.data ?? allRecords ?? [];
-          const selectedAntenatal = Array.isArray(records) ? records.find(r => r._id === antenatalId) : null;
-          setConsultation(selectedAntenatal || { _id: antenatalId });
-          setSelectedTarget('patient');
+          // Each item holds a list of records, for the patient and their dependants
+          const selectedAntenatal = allRecords
+            .flatMap((item) => item.anteNatalRecords || [item])
+            .find((record) => String(record._id) === antenatalId);
+          if (!selectedAntenatal) throw new Error('Antenatal record not found');
+          setConsultation(selectedAntenatal);
+          setSelectedTarget(selectedAntenatal.dependantId || 'patient');
         } else {
           const consultRes = await getConsultationById(consultationId);
           const consultData = consultRes?.data ?? consultRes;
@@ -814,13 +817,7 @@ const WritePrescription = () => {
                     <button
                       type="button"
                       className="btn btn-ghost"
-                      onClick={() => navigate(`/dashboard/medical-director/medical-history/${patientId}/consultation/${consultationId}`, {
-                        state: {
-                          from: fromIncoming ? 'incoming' : 'patients',
-                          dependantId: consultation?.dependantId || null,
-                          dependantSnapshot: consultation?.dependant || null,
-                        },
-                      })}
+                      onClick={() => navigate(-1)}
                     >
                       Cancel
                     </button>

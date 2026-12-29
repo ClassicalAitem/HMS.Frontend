@@ -200,6 +200,14 @@ const usePatientProfile = ({ listPath, withRecords = true, withAdmissions = fals
     }));
   }, []);
 
+  /** Takes one record off the page after it was deleted. `list` is a key of the records, such as consultations. */
+  const removeRecord = useCallback((list, id) => {
+    setRecords((previous) => ({
+      ...previous,
+      [list]: previous[list].filter((item) => (item.id || item._id) !== id),
+    }));
+  }, []);
+
   return {
     patientId,
     dependantId,
@@ -211,6 +219,7 @@ const usePatientProfile = ({ listPath, withRecords = true, withAdmissions = fals
     notFound: !patient && !isLoading && requestedId === patientId,
     refresh,
     updateAppointmentStatus,
+    removeRecord,
   };
 };
 

@@ -9,6 +9,7 @@ import {
   CARD_TYPE_LABELS,
   MAX_CARD_LIMIT,
   getDependantCardTypes,
+  getDependantFirstCard,
   normalizeCardTypes,
 } from '@/constants/cardTypes';
 
@@ -24,6 +25,7 @@ const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSu
     [patient?.cardTypes, patient?.cardType],
   );
   const existingCardTypes = getDependantCardTypes(selectedDependant);
+  const firstCard = getDependantFirstCard(getDependantCardTypes(selectedDependant, guardianCardTypes));
   const [form, setForm] = useState({
     firstName: '',
     middleName: '',
@@ -317,6 +319,7 @@ const handleChange = (field, value) =>
                             disabled={
                               limitReached ||
                               lastCard ||
+                              (registered && type === firstCard) ||
                               (!registered &&
                                 type === CARD_TYPE.ANTENATAL &&
                                 String(form.gender).toLowerCase() !== "female")
@@ -336,10 +339,16 @@ const handleChange = (field, value) =>
                             }}
                           />
                           <span className={registered ? 'font-semibold text-primary' : ''}>{label} Card</span>
+                          {type === firstCard && <span className="badge badge-ghost badge-sm">First card</span>}
                         </label>
                       );
                     })}
                   </div>
+                  {firstCard && (
+                    <p className="mt-2 text-xs text-base-content/60">
+                      The {CARD_TYPE_LABELS[firstCard]} card is their first card, so it cannot be removed.
+                    </p>
+                  )}
                 </div>
 
                 <div>

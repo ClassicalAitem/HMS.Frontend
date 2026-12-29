@@ -1,3 +1,4 @@
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { getDependantById } from "@/services/api/dependantAPI";
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
@@ -1644,6 +1645,7 @@ useEffect(() => {
     );
   }}
 />
+        <WhatChanged patientId={patientId} dependantId={dependantId} />
       </div>
     </HmoLayout>
   );

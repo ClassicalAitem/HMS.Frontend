@@ -1,3 +1,4 @@
+import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useState, useCallback } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { FaArrowLeft, FaFlask, FaPlus, FaEdit, FaPlay, FaEye, FaUserMd } from 'react-icons/fa';
@@ -432,6 +433,7 @@ const LaboratoryPatientDetails = () => {
             </div>
           )}
         </section>
+        <WhatChanged patientId={patientId} dependantId={dependantId} />
       </div>
     </LaboratoryLayout>
   );
