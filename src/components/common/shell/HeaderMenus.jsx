@@ -107,7 +107,7 @@ export const NotificationMenu = () => {
                         </span>
                         <span className="block text-xs text-base-content/70 first-letter:uppercase">{n.status}</span>
                         {n.note && <span className="mt-0.5 block text-xs text-base-content/70">{n.note}</span>}
-                        {n.sender && <span className="mt-0.5 block text-xs text-base-content/55">From {n.sender}</span>}
+                        {n.sender && <span className="mt-0.5 block text-xs text-base-content/55">{n.sender}</span>}
                       </span>
                     </button>
                   </li>

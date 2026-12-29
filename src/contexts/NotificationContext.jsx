@@ -9,6 +9,7 @@ import { getDependants } from '@/services/api/dependantAPI';
 import { showErrorToast } from '@/utils/errorHandler';
 import toast from 'react-hot-toast';
 import { getAlertLink } from '@/utils/alertLink';
+import { getAlertSender } from '@/utils/alertSender';
 import { markPatientOpened } from '@/utils/openedPatient';
 import PushNotificationPrompt from '@/components/common/PushNotificationPrompt';
 
@@ -33,7 +34,6 @@ export const NotificationProvider = ({ children }) => {
 
   // Kept in memory only, never in storage, because entries contain patient names.
   const addToFeed = useCallback((type, payload) => {
-    const sender = [payload?.senderName, payload?.fromRole && `(${payload.fromRole})`].filter(Boolean).join(' ');
     setFeed((prev) => [
       {
         id: `${Date.now()}-${Math.random()}`,
@@ -41,7 +41,7 @@ export const NotificationProvider = ({ children }) => {
         name: payload?.subjectName || 'Unknown patient',
         status: `${payload?.isCalled ? 'Called: ' : ''}${String(payload?.status || (type === 'lab' ? 'result ready' : 'incoming')).replace(/_/g, ' ')}`,
         note: payload?.reason || '',
-        sender,
+        sender: getAlertSender(payload),
         at: Date.now(),
         read: false,
       },
@@ -210,10 +210,8 @@ export const NotificationProvider = ({ children }) => {
           {payload?.reason && (
             <span className="text-sm"><strong>Note:</strong> {payload.reason}</span>
           )}
-          {(payload?.senderName || payload?.fromRole) && (
-            <span className="text-xs italic text-gray-300 mt-1">
-              {payload?.senderName || "From: Staff"} {payload?.fromRole ? `(${payload.fromRole})` : ""}
-            </span>
+          {getAlertSender(payload) && (
+            <span className="text-xs italic text-gray-300 mt-1">{getAlertSender(payload)}</span>
           )}
           {viewDetailsButton(t.id, payload, false)}
         </div>,
@@ -243,10 +241,8 @@ export const NotificationProvider = ({ children }) => {
           </span>
           <span className="text-sm"><strong>Name:</strong> {name}</span>
           <span className="text-sm capitalize"><strong>Status:</strong> {status.replace(/_/g, ' ')}</span>
-          {(payload?.senderName || payload?.fromRole) && (
-            <span className="text-xs italic text-gray-300 mt-1">
-              {payload?.senderName || "From: Staff"} {payload?.fromRole ? `(${payload.fromRole})` : ""}
-            </span>
+          {getAlertSender(payload) && (
+            <span className="text-xs italic text-gray-300 mt-1">{getAlertSender(payload)}</span>
           )}
           {viewDetailsButton(t.id, payload, true)}
         </div>,
