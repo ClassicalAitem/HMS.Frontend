@@ -15,6 +15,7 @@ import DrugWarningDialog from './components/common/DrugWarningDialog';
 import ShiftGuard from './components/common/ShiftGuard';
 import FestiveLights from './components/festive/FestiveLights';
 import NewYearGreeting from './components/festive/NewYearGreeting';
+import GoodbyeScreen from './components/auth/GoodbyeScreen';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import { NurseMedicationAlertManager } from './components/nurse';
 import { ProfileCompletionModal } from './components/modals';
@@ -43,6 +44,7 @@ function App() {
                 <ProfileCompletionModal />
                 <FestiveLights />
                 <NewYearGreeting />
+                <GoodbyeScreen />
                 <ErrorBoundary>
                   <AppRoutes />
                 </ErrorBoundary>

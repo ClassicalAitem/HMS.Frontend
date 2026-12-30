@@ -22,8 +22,6 @@ const AddDrugModal = ({  setIsSelectModalOpen, prescriptionPatient }) => {
 
   const [newMed, setNewMed] = useState({ name: "", quantity: "", batchNumber: "", expiry: "" });
 
-  console.log("Prescription prop:", prescriptionPatient);
-
   const prescriptionID = prescriptionPatient?._id;
 
   useEffect(() => {
@@ -90,8 +88,6 @@ const AddDrugModal = ({  setIsSelectModalOpen, prescriptionPatient }) => {
       status: "dispensed",
     };
 
-    console.log("Payload for create:", payload);
-
     const res = await toast.promise(
       createDispense(prescription._id, payload),
       {
@@ -102,7 +98,6 @@ const AddDrugModal = ({  setIsSelectModalOpen, prescriptionPatient }) => {
     );
 
     const dispensed = res?.data?.data;
-    console.log("Dispensation created:", dispensed);
 
 
   } catch (err) {

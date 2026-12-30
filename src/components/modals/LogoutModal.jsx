@@ -5,11 +5,12 @@ import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { useNavigate } from 'react-router-dom';
 import { logoutUser } from '../../store/slices/authSlice';
 import toast from 'react-hot-toast';
+import { sayGoodbye } from '@/utils/goodbye';
 
 const LogoutModal = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { isLoading } = useAppSelector((state) => state.auth);
+  const { isLoading, user } = useAppSelector((state) => state.auth);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   // const handleLogout = () => {
@@ -88,49 +89,21 @@ const LogoutModal = ({ isOpen, onClose }) => {
   // };
 
   const handleLogout = async () => {
-    console.log('LogoutModal: Starting logout process');
+    const name = user?.firstName;
     setIsLoggingOut(true);
-    
     const toastId = toast.loading('Logging you out...');
-    
-    try {
-      console.log('LogoutModal: Sending logout request to backend');
-      await dispatch(logoutUser());
-      
-      console.log('LogoutModal: API logout successful, clearing local storage');
-      localStorage.removeItem('token');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('persist:root');
-      localStorage.removeItem('authToken');
-      localStorage.removeItem('user');
-      localStorage.removeItem('changePasswordUserId');
-      
-      toast.success('Logged out successfully', { id: toastId });
-      
-      // Close modal first
-      onClose();
-      setIsLoggingOut(false);
-      
-      // Navigate immediately after success toast
-      navigate(loginPath(), { replace: true });
-      
-    } catch (error) {
-      console.error('LogoutModal: Logout API call failed:', error);
-      
-      localStorage.removeItem('token');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('persist:root');
-      localStorage.removeItem('authToken');
-      localStorage.removeItem('user');
-      localStorage.removeItem('changePasswordUserId');
-      
-      toast.success('Logged out (connection issue, but session cleared locally)', { id: toastId });
-      
-      onClose();
-      setIsLoggingOut(false);
-      
-      navigate(loginPath(), { replace: true });
+
+    // Never fails: without a connection the person is still signed out on this computer.
+    await dispatch(logoutUser());
+    for (const key of ['token', 'refreshToken', 'persist:root', 'authToken', 'user', 'changePasswordUserId']) {
+      localStorage.removeItem(key);
     }
+
+    toast.dismiss(toastId);
+    sayGoodbye(name);
+    onClose();
+    setIsLoggingOut(false);
+    navigate(loginPath(), { replace: true });
   };
 
   const handleCancel = () => {

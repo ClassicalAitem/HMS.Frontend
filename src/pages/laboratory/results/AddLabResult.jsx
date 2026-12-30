@@ -432,11 +432,9 @@ useEffect(() => {
       // ✅ Helper: normalize patient/dependant into form
   const mapToForm = (data ,referral = "") => {
   if (!data || typeof data !== "object") {
-    console.warn("Invalid data passed to mapToForm:", data);
+    console.warn("Invalid data passed to mapToForm");
     return;
   }
-
-  console.log("MAPPING DATA:", data);
 
   const fullName =
     data.fullName ||
@@ -461,8 +459,6 @@ useEffect(() => {
   const sexMap = { male: "M", female: "F" };
 
   const sex = sexMap[gender] || "";
-
-  console.log({ fullName, age, sex });
 
   setFormData(prev => ({
     ...prev,
@@ -866,8 +862,6 @@ const handleComplete = async () => {
     // If there's an investigation, update its status to completed
     if (investigation) {
       // Assuming there's an API to update investigation status
-      // For now, we'll just log it
-      console.log("Completing investigation:", investigation.id);
       // TODO: Call API to update investigation status to completed
     }
 

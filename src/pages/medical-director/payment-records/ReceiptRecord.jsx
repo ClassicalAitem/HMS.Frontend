@@ -90,7 +90,6 @@ const MDPaymentRecords = () => {
   };
 
   const handleViewDetails = (payment) => {
-    console.log({payment})
     setSelectedPayment(payment);
     setIsModalOpen(true);
   };

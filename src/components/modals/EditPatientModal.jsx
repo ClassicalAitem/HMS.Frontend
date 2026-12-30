@@ -162,8 +162,6 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
     
     try {
       const targetId = patient.id || patient._id;
-      console.log('🔄 EditPatientModal: Updating patient / subject:', targetId);
-      console.log('📊 EditPatientModal: Raw form data:', formData);
 
       // Check if this is a dependant (safety guard)
       if (patient.relationshipType) {
@@ -245,8 +243,6 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
         ...(formData.LGA && { LGA: formData.LGA }),
         ...(addedCardTypes.length > 0 && { paymentConfirmed: true }),
       };
-
-      console.log('📦 EditPatientModal: PATCH payload:', updatePayload);
 
       const savePromise = dispatch(editPatient({
         patientId: targetId,

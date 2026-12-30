@@ -1,9 +1,11 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { FaTimes } from 'react-icons/fa';
 import { useFestive } from '@/hooks/useFestive';
 import { useAppSelector } from '@/store/hooks';
 import { isPreview } from '@/utils/festive';
+import { isLoginPath } from '@/utils/loginPath';
 
 const Confetti = lazy(() => import('react-confetti'));
 const SHOW_MS = 15_000;
@@ -31,7 +33,9 @@ const rememberGreeted = (key) => {
 const NewYearGreeting = () => {
   const { season, year, countdown } = useFestive();
   const { isAuthenticated, user } = useAppSelector((state) => state.auth);
-  const userId = isAuthenticated ? user?.id || user?._id : null;
+  const { pathname } = useLocation();
+  // The welcome screen has the login page to itself, so this waits for the dashboard.
+  const userId = isAuthenticated && !isLoginPath(pathname) ? user?.id || user?._id : null;
   const [open, setOpen] = useState(false);
 
   useEffect(() => {

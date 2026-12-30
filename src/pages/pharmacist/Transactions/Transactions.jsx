@@ -35,23 +35,17 @@ const Transactions = () => {
       try {
         const allTx = await inventoryAPI.getAllInventoryTransactions().catch(e => { throw { source: 'inventory', e } });
 
-        console.log("All transactions:", allTx)
-
           // Separate into "in" and "out"
           const txRes = allTx?.data.filter(tx => tx.type === 'in');
           const dRes  = allTx?.data.filter(tx => tx.type === 'out');
 
           // Now you can use txRes and dRes
-          console.log("IN transactions:", txRes);
-          console.log("OUT transactions:", dRes);
 
 
         if (!mounted) return
 
         const txs = txRes?.data ?? txRes
         const disp = dRes?.data ?? dRes
-
-        console.log("Filtered OUT transactions:", disp);
 
         // Normalize inventory transactions (type: in/out)
         const invRows = (Array.isArray(txs) ? txs : []).map(t => ({
@@ -87,7 +81,6 @@ const Transactions = () => {
         });
 
 
-        console.log('Normalized inventory transactions:', dispRows)
         setInventoryTx(invRows)
         setDispenses(dispRows)
       } catch (err) {

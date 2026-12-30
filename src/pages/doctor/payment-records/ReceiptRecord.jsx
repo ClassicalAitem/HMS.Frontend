@@ -90,7 +90,6 @@ const DoctorPaymentRecords = () => {
   };
 
   const handleViewDetails = (payment) => {
-    console.log({payment})
     setSelectedPayment(payment);
     setIsModalOpen(true);
   };

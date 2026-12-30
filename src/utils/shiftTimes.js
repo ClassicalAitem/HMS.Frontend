@@ -7,6 +7,16 @@ export const lagosClock = (value) =>
 export const lagosDayAndTime = (value) =>
   `${new Date(value).toLocaleDateString('en-GB', { timeZone: LAGOS, weekday: 'short', day: 'numeric', month: 'short' })}, ${lagosClock(value)}`;
 
+const lagosDate = (value) => new Date(value).toLocaleDateString('en-CA', { timeZone: LAGOS });
+
+/** "Your shift ends at 20:00", with the day when that is not today. */
+export const shiftEndText = (endsAt, now) => {
+  const day = lagosDate(endsAt);
+  if (day === lagosDate(now)) return `Your shift ends at ${lagosClock(endsAt)}`;
+  if (day === lagosDate(now + 86_400_000)) return `Your shift ends tomorrow at ${lagosClock(endsAt)}`;
+  return `Your shift ends on ${lagosDayAndTime(endsAt)}`;
+};
+
 /** A 24 hour shift, for example 08:00 to 08:00 the next day. */
 export const isFullDayShift = (entry) =>
   Boolean(entry?.shift !== 'off' && entry?.startsAt && entry?.endsAt)

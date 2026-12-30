@@ -4,6 +4,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { updateUserProfile, logoutUser } from '@/store/slices/authSlice';
 import usersAPI from '@/services/api/usersAPI';
 import toast from 'react-hot-toast';
+import { sayGoodbye } from '@/utils/goodbye';
 import {
   FaUserShield,
   FaPhoneAlt,
@@ -168,7 +169,8 @@ const ProfileCompletionModal = () => {
         localStorage.removeItem('changePasswordUserId');
       } catch {}
       await dispatch(logoutUser()).catch(() => {});
-      toast.success('Logged out successfully', { id: toastId });
+      toast.dismiss(toastId);
+      sayGoodbye(user?.firstName, { reloading: true });
       window.location.replace('/login');
     } catch {
       window.location.replace('/login');

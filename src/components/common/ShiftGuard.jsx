@@ -10,6 +10,7 @@ import { getSocket } from '@/services/socket';
 import { ShiftContext } from '@/contexts/shiftContext';
 import { isShiftExempt, lagosClock, lagosDayAndTime } from '@/utils/shiftTimes';
 import { serverNow, syncServerClock } from '@/utils/serverClock';
+import { sayGoodbye } from '@/utils/goodbye';
 import { formatCountdown, isDashboardPath, SHIFT_WARNING_MS } from '@/utils/shiftCountdown';
 
 const RECHECK_LOCKED_MS = 30_000;
@@ -100,11 +101,12 @@ const ShiftGuard = ({ children }) => {
     }
   }, []);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (name) => {
     setSigningOut(true);
     try {
       await dispatch(logoutUser());
     } finally {
+      if (name) sayGoodbye(name, { reloading: true }); // only when they chose to leave
       window.location.replace('/login');
     }
   }, [dispatch]);
@@ -168,10 +170,12 @@ const ShiftGuard = ({ children }) => {
   const waiting = Boolean(status?.pendingRequest);
   const endsAt = status?.autoLogoutTime;
   const isOffDay = Boolean(status?.isOffDay);
+  // Only for someone on a shift that was set for them, not an off day or extra time by itself.
+  const shiftEndsAt = applies && !locked && status?.shiftStartedAt && !isOffDay ? endsAt : null;
   const askForTime = useCallback(() => setAsking(true), []);
   const shift = useMemo(
-    () => ({ timeLeft: locked ? null : timeLeft, endsAt, isOffDay, waiting, askForTime }),
-    [locked, timeLeft, endsAt, isOffDay, waiting, askForTime]
+    () => ({ timeLeft: locked ? null : timeLeft, endsAt, shiftEndsAt, isOffDay, waiting, askForTime }),
+    [locked, timeLeft, endsAt, shiftEndsAt, isOffDay, waiting, askForTime]
   );
   // Shown once for each shift end, so extra time brings a new reminder.
   const showWarning = applies && timeLeft > 0 && !asking && warnedFor !== endsAt && !wasWarned(endsAt);
@@ -206,7 +210,7 @@ const ShiftGuard = ({ children }) => {
           ) : (
             <RequestForm onSent={sent} />
           )}
-          <button type="button" className="btn btn-ghost w-full" onClick={signOut} disabled={signingOut}>
+          <button type="button" className="btn btn-ghost w-full" onClick={() => signOut(user?.firstName)} disabled={signingOut}>
             <FaSignOutAlt /> Log out
           </button>
         </section>

@@ -229,4 +229,23 @@ apiClient.interceptors.response.use(
   }
 );
 
+// Many screens print a failed request to the browser console, which anyone at a shared computer can
+// open. Once a request is finished nothing needs its sign-in token or what was typed, so they are taken out.
+const forgetSecrets = (requestConfig) => {
+  if (!requestConfig) return;
+  delete requestConfig.headers?.Authorization;
+  delete requestConfig.data;
+};
+
+apiClient.interceptors.response.use(
+  (response) => {
+    forgetSecrets(response.config);
+    return response;
+  },
+  (error) => {
+    forgetSecrets(error?.config);
+    return Promise.reject(error);
+  }
+);
+
 export default apiClient;

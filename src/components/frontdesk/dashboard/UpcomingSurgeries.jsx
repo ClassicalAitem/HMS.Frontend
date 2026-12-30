@@ -21,12 +21,10 @@ const UpcomingSurgeries = () => {
   const fetchUpcomingSurgeries = async () => {
     try {
       setLoading(true);
-      console.log('🏥 UpcomingSurgeries: Fetching surgery data...');
       
       // Fetch all surgeries
       const surgeryResponse = await getAllSurgeries();
       const surgeryData = surgeryResponse?.data || [];
-      console.log('🏥 UpcomingSurgeries: Raw surgery data:', surgeryData);
 
       // Filter for upcoming surgeries only (future dates)
       const today = new Date();
@@ -36,8 +34,6 @@ const UpcomingSurgeries = () => {
         const surgeryDate = new Date(surgery.scheduledDate);
         return surgeryDate >= today;
       });
-
-      console.log('🏥 UpcomingSurgeries: Filtered upcoming surgeries:', upcomingSurgeries);
 
       // Sort by scheduled date (closest first)
       upcomingSurgeries.sort((a, b) => new Date(a.scheduledDate) - new Date(b.scheduledDate));

@@ -28,13 +28,10 @@ const CashierActionModal = ({
       const fetchBilling = async () => {
         try {
           setLoadingBilling(true);
-          console.log('CashierActionModal: Fetching billing for patient', { patientId });
           const response = await getBillingbypatientId(patientId);
-          console.log('CashierActionModal: Billing data response', response);
           
           // Handle various response formats
           const data = response?.data || response;
-          console.log('CashierActionModal: Processed billing data', data);
           
           if (data) {
             setBillingData(data);

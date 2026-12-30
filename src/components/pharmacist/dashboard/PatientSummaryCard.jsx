@@ -11,7 +11,6 @@ const getInitials = (firstName, lastName) => {
 };
 
 const PatientSummaryCard = ({ patient, loading }) => {
-  console.log("PatientSummaryCard: patient data:", patient);
   // Calculate the age of the patient based on the date of birth
   const calculateAge = (dob) => {
     if (!dob) return "—";

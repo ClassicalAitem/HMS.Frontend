@@ -1,9 +1,9 @@
 /* eslint-disable */
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { FaEye, FaEyeSlash, FaUser, FaLock, FaClock, FaTimes, FaPaperPlane, FaSpinner, FaExclamationTriangle, FaShieldAlt } from "react-icons/fa";
 import { AnimatePresence, motion } from "framer-motion";
-import { AuthLayout, AuthInput } from "@/components/auth";
+import { AuthLayout, AuthInput, WelcomeScreen } from "@/components/auth";
 import { useForm } from "react-hook-form";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { loginSchema } from "../../../utils/formValidator";
@@ -15,12 +15,36 @@ import { lagosDayAndTime } from "@/utils/shiftTimes";
 import { isTokenExpired } from "@/utils/serverClock";
 import { rememberLoginPath, STAFF_LOGIN } from "@/utils/loginPath";
 import toast from "react-hot-toast";
-import AuthTest from "../../components/common/AuthTest";
-import RouteProtectionTest from "../../components/common/RouteProtectionTest";
-import LoginRedirectTest from "../../components/common/LoginRedirectTest";
-import LogoutTest from "../../components/common/LogoutTest";
-import TokenDebug from "../../components/common/TokenDebug";
 import "../../utils/testAPI"; // This will run the API config test
+
+const DASHBOARDS = {
+  'frontdesk': '/frontdesk/dashboard',
+  'front-desk': '/frontdesk/dashboard', // Handle backend role format
+  'nurse': '/dashboard/nurse',
+  'doctor': '/dashboard/doctor',
+  'medical-director': '/dashboard/medical-director',
+  'admin': '/dashboard/admin',
+  'super-admin': '/dashboard/superadmin',
+  'cashier': '/cashier/dashboard',
+  'accountant': '/accountant/dashboard',
+  'account-officer': '/accountant/dashboard',
+  'pharmacist': '/dashboard/pharmacist',
+  'hmo': '/dashboard/hmo',
+  'developer': '/developer/health',
+  'it-support': '/developer/health',
+  'medical-laboratory': '/dashboard/laboratory',
+  'medicallaboratory': '/dashboard/laboratory',
+  'medical laboratory': '/dashboard/laboratory',
+  'lab-technician': '/dashboard/laboratory',
+  'labtechnician': '/dashboard/laboratory',
+  'laboratory': '/dashboard/laboratory',
+  'sonographer': '/dashboard/sonographer',
+  'surgeon': '/dashboard/surgeon',
+  'human-resource': '/dashboard/hr',
+  'hr': '/dashboard/hr',
+};
+
+const getDashboardPath = (role) => DASHBOARDS[role] || '/frontdesk/dashboard';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -33,7 +57,8 @@ const Login = () => {
   
   // Local state
   const [showPassword, setShowPassword] = useState(false);
-  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [welcome, setWelcome] = useState(null); // { name, path } right after signing in
+  const signingIn = useRef(false); // the welcome screen opens the next page, not the redirect below
 
   // Shift Lockout & Emergency Request state
   const [shiftLockData, setShiftLockData] = useState(null);
@@ -66,7 +91,7 @@ const Login = () => {
 
   // Redirect if user is already authenticated
   useEffect(() => {
-    if (showSuccessModal) return; // Allow smooth login modal and timeout transition without double-navigate race
+    if (signingIn.current) return;
     const localToken = localStorage.getItem('token');
     if (!localToken) return; // Do not auto-redirect if token is missing from localStorage (e.g. during or after logout)
     if (isAuthenticated && user) {
@@ -74,53 +99,16 @@ const Login = () => {
         dispatch(logoutUser());
         return;
       }
-      console.log('🔄 Login: User already authenticated, redirecting...');
-      console.log('🔄 Login: User role:', user.role);
-      console.log('🔄 Login: Needs password change:', needsPasswordChange);
       
       // If user needs to change password, redirect to change password page
       if (needsPasswordChange || user.isDefaultPassword) {
-        console.log('🔄 Login: Redirecting to change password page');
         navigate('/change-password', { replace: true });
         return;
       }
       
-      // Get the intended destination from location state, or use default dashboard
-      const from = location.state?.from?.pathname;
-      let redirectPath = from;
+      // The page they were trying to open, or their own dashboard
+      const redirectPath = location.state?.from?.pathname || getDashboardPath(user.role || user.accountType);
       
-      // If no intended destination, redirect to user's default dashboard
-      if (!redirectPath) {
-        const roleRoutes = {
-          'frontdesk': '/frontdesk/dashboard',
-          'front-desk': '/frontdesk/dashboard', // Handle backend role format
-          'nurse': '/dashboard/nurse',
-          'doctor': '/dashboard/doctor',
-          'admin': '/dashboard/admin',
-          'super-admin': '/dashboard/superadmin',
-          'cashier': '/cashier/dashboard',
-          'accountant': '/accountant/dashboard',
-          'account-officer': '/accountant/dashboard',
-          'pharmacist': '/dashboard/pharmacist',
-          'hmo': '/dashboard/hmo',
-          'developer': '/developer/health',
-          'it-support': '/developer/health',
-          'medical-laboratory': '/dashboard/laboratory',
-          'medicallaboratory': '/dashboard/laboratory',
-          'medical laboratory': '/dashboard/laboratory',
-          'lab-technician': '/dashboard/laboratory',
-          'labtechnician': '/dashboard/laboratory',
-          'laboratory': '/dashboard/laboratory',
-          'sonographer': '/dashboard/sonographer',
-          'surgeon': '/dashboard/surgeon',
-          'human-resource': '/dashboard/hr',
-          'hr': '/dashboard/hr',
-        };
-        const roleOrType = user.role || user.accountType;
-        redirectPath = roleRoutes[roleOrType] || '/frontdesk/dashboard';
-      }
-      
-      console.log('🔄 Login: Redirecting to:', redirectPath);
       navigate(redirectPath, { replace: true });
     }
   }, [isAuthenticated, user, needsPasswordChange, navigate, location.state, token, dispatch]);
@@ -130,45 +118,27 @@ const Login = () => {
     dispatch(clearError());
     
     // Dispatch login action
-    console.log('🔄 Login: Dispatching loginUser action');
+    signingIn.current = true;
     const result = await dispatch(loginUser(data));
+    signingIn.current = loginUser.fulfilled.match(result);
     
-    console.log('📥 Login: Login result received:', result);
-    console.log('📥 Login: Result type:', result.type);
-    console.log('📥 Login: Result payload:', result.payload);
     
     if (loginUser.fulfilled.match(result)) {
-      console.log('✅ Login: Login successful, showing success modal');
-      // Login successful
       rememberLoginPath(STAFF_LOGIN);
-      toast.success(`Welcome back, ${result.payload.user.firstName}!`);
-      setShowSuccessModal(true);
-      
-      // Check if user needs to change password
-      if (result.payload.needsPasswordChange) {
-        console.log('🔒 Login: User needs to change password, redirecting to change password page');
+      const { user: person, needsPasswordChange: mustChangePassword } = result.payload;
+      if (mustChangePassword) {
         toast('Please change your default password to continue', { icon: 'ℹ️' });
-        // Redirect to change password page
-        setTimeout(() => {
-          navigate('/change-password');
-        }, 2000);
-      } else {
-        console.log('🏠 Login: Redirecting to dashboard');
-        // Navigate to role-specific dashboard after delay
-        setTimeout(() => {
-          const dashboardPath = getDashboardPath(result.payload.user.role || result.payload.user.accountType);
-          console.log('🏠 Login: Dashboard path:', dashboardPath);
-          navigate(dashboardPath);
-        }, 2000);
       }
+      setWelcome({
+        name: getUserFullName(person),
+        path: mustChangePassword
+          ? '/change-password'
+          : location.state?.from?.pathname || getDashboardPath(person.role || person.accountType),
+      });
     } else {
-      console.log('❌ Login: Login failed or rejected');
-      console.log('📥 Login: Error details:', result.payload);
       
       // Check if it's a default password error (403)
       if (result.payload && typeof result.payload === 'object' && result.payload.type === 'default_password') {
-        console.log('🔒 Login: Default password detected, redirecting to change password');
-        console.log('🔒 Login: User ID:', result.payload.userId);
         toast('Please change your default password to continue', { icon: 'ℹ️' });
         // Store user ID for change password page
         localStorage.setItem('changePasswordUserId', result.payload.userId);
@@ -227,106 +197,12 @@ const Login = () => {
     }
   };
 
-  const getDashboardPath = (role) => {
-    switch (role) {
-      case 'frontdesk':
-      case 'front-desk': // Handle backend role format
-        return '/frontdesk/dashboard';
-      case 'nurse':
-        return '/dashboard/nurse';
-      case 'doctor':
-      case 'medical-director':
-        return '/dashboard/medical-director'; // Medical director uses doctor dashboard
-      case 'admin':
-        return '/dashboard/admin';
-      case 'super-admin':
-        return '/dashboard/superadmin';
-      case 'cashier':
-        return '/cashier/dashboard';
-      case 'accountant':
-      case 'account-officer':
-        return '/accountant/dashboard';
-      case 'pharmacist':
-        return '/dashboard/pharmacist';
-      case 'hmo':
-        return '/dashboard/hmo';
-      case 'developer':
-      case 'it-support':
-        return '/developer/health';
-      case 'human-resource':
-      case 'hr':
-        return '/dashboard/hr';
-      default:
-        return '/frontdesk/dashboard';
-    }
-  };
-
-  const getUserInitials = (user) => {
-    if (!user) return 'U';
-    const firstName = user.firstName || '';
-    const lastName = user.lastName || '';
-    if (firstName && lastName) {
-      return (firstName[0] + lastName[0]).toUpperCase();
-    }
-    return firstName[0]?.toUpperCase() || 'U';
-  };
-
   const getUserFullName = (user) => {
     if (!user) return 'User';
     const firstName = user.firstName || '';
     const lastName = user.lastName || '';
     return `${firstName} ${lastName}`.trim() || 'User';
   };
-
-  const SuccessModal = () => (
-    <AnimatePresence>
-      {showSuccessModal && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="flex fixed inset-0 z-50 justify-center items-center bg-black/50"
-        >
-          <motion.div
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.8, opacity: 0 }}
-            className="bg-[#EAFFF3] rounded-2xl p-8 max-w-sm w-full mx-4 text-center"
-          >
-            <div className="flex overflow-hidden justify-center items-center mx-auto mb-6 w-20 h-20 rounded-full bg-primary">
-              {user?.avatar ? (
-                <img 
-                  src={user.avatar} 
-                  alt={getUserFullName(user)}
-                  className="object-cover w-full h-full"
-                />
-              ) : (
-                <span className="text-2xl font-bold text-white">
-                  {getUserInitials(user)}
-                </span>
-              )}
-            </div>
-            <h3 className="mb-2 text-2xl font-bold text-primary">
-              Welcome Back,
-            </h3>
-            <h3 className="mb-6 text-2xl font-bold text-gray-800">
-              {getUserFullName(user)?.toUpperCase() || 'USER'}
-            </h3>
-            <button
-              onClick={() => {
-                const dashboardPath = getDashboardPath(user?.role || user?.accountType);
-                navigate(dashboardPath);
-              }}
-              className="flex justify-center items-center py-3 w-full font-medium rounded-lg transition-colors text-base-100 bg-primary hover:bg-primary/80"
-            >
-              <span className="mr-2">→</span>
-              Proceed To Dashboard
-            </button>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
 
   return (
     <AuthLayout
@@ -391,8 +267,9 @@ const Login = () => {
         </div>
       )}
 
-      {/* Success Modal */}
-      <SuccessModal />
+      {welcome && (
+        <WelcomeScreen name={welcome.name} onDone={() => navigate(welcome.path, { replace: true })} />
+      )}
 
       {/* Shift Lockout Notification Modal */}
       <AnimatePresence>

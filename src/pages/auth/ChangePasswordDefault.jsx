@@ -40,9 +40,7 @@ const ChangePasswordDefault = () => {
     const storedUserId = localStorage.getItem('changePasswordUserId');
     if (storedUserId) {
       setUserId(storedUserId);
-      console.log('🔑 ChangePasswordDefault: User ID from localStorage:', storedUserId);
     } else {
-      console.log('❌ ChangePasswordDefault: No user ID found, redirecting to login');
       navigate(loginPath());
     }
   }, [navigate]);
@@ -50,7 +48,6 @@ const ChangePasswordDefault = () => {
   // Redirect if user is already authenticated
   useEffect(() => {
     if (isAuthenticated && user) {
-      console.log('🏠 ChangePasswordDefault: User already authenticated, redirecting to dashboard');
       const roleRoutes = {
         'frontdesk': '/frontdesk/dashboard',
         'front-desk': '/frontdesk/dashboard',
@@ -105,10 +102,8 @@ const ChangePasswordDefault = () => {
       });
       
       const result = await response.json();
-      console.log('📥 ChangePasswordDefault: API response:', result);
       
       if (response.ok && result.success) {
-        console.log('✅ ChangePasswordDefault: Password changed successfully');
         toast.success('Password changed successfully!');
         
         // Clear the stored user ID
@@ -126,12 +121,10 @@ const ChangePasswordDefault = () => {
         }, 2000);
         
       } else {
-        console.error('❌ ChangePasswordDefault: Password change failed:', result.message);
         toast.error(result.message || 'Failed to change password');
       }
       
     } catch (error) {
-      console.error('❌ ChangePasswordDefault: Password change error:', error);
       toast.error('Failed to change password. Please try again.');
     } finally {
       setIsLoading(false);

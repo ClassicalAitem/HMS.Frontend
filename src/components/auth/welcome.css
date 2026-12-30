@@ -1,0 +1,82 @@
+.welcome-screen {
+  animation: welcome-open 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.welcome-rise {
+  max-width: 100%;
+  animation: welcome-rise 0.5s 0.2s ease-out both;
+}
+
+.welcome-rise-late {
+  animation-delay: 0.45s;
+}
+
+.welcome-beat {
+  stroke-dasharray: 1;
+  animation: welcome-draw 2s 0.3s ease-in-out both;
+}
+
+/* The wait is part of the animation, so the login page has loaded before the curtain lifts. */
+.goodbye-screen {
+  animation: goodbye-lift 0.45s 2.15s cubic-bezier(0.64, 0, 0.78, 0) both;
+}
+
+/* It fades instead of going flat. */
+.goodbye-beat {
+  animation: goodbye-fade 1.5s 0.5s ease-in-out both;
+}
+
+.welcome-fade {
+  animation: goodbye-fade 0.4s ease-out reverse both;
+}
+
+@keyframes goodbye-lift {
+  from {
+    clip-path: inset(0);
+  }
+  to {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+@keyframes goodbye-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes welcome-open {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes welcome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+@keyframes welcome-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-screen,
+  .welcome-rise,
+  .welcome-beat,
+  .welcome-fade,
+  .goodbye-screen,
+  .goodbye-beat {
+    animation: none;
+  }
+}
