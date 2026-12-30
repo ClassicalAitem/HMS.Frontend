@@ -17,6 +17,7 @@ import { getVitalsByPatient, normalizeVitalsResponse, getLatestVital } from "@/s
 import KolakLoader from "@/components/common/KolakLoader";
 import useOneAntenatalRecord from "@/hooks/useOneAntenatalRecord";
 import { antenatalIdOf } from "@/utils/antenatalRecord";
+import { isRecordAskedFor } from "@/utils/antenatalOwner";
 import { IoIosCloseCircleOutline } from "react-icons/io";
 import { formatAntenatalUrine, parseAntenatalUrine } from "@/utils/antenatalUrine";
 import {
@@ -25,6 +26,7 @@ import {
   serializeAntenatalComplaints,
 } from "@/utils/antenatalComplaints";
 import AntenatalComplaintsSection from "@/components/antenatal/AntenatalComplaintsSection";
+import RecordNotOpened from "@/components/antenatal/RecordNotOpened";
 import LockedNote from "@/components/antenatal/LockedNote";
 import PresentPregnancyFields from "@/components/antenatal/PresentPregnancyFields";
 import {
@@ -78,6 +80,7 @@ const NurseAntenatalForm = () => {
   const [dependants, setDependants] = useState([]);
   const [latestVital, setLatestVital] = useState(null);
   const [editedRecordId, setEditedRecordId] = useState(location?.state?.recordId || null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [openedWithIds, setOpenedWithIds] = useState([]);
 
   const [selectedDependantId, setSelectedDependantId] = useState(incomingDependantId || "");
@@ -252,22 +255,22 @@ const NurseAntenatalForm = () => {
     const load = async () => {
       try {
         setLoadingData(true);
+        setLoadFailed(false);
         const record = await getAnteNatalRecord(patientId, recordIndex);
-        const sourceRecord = (record && Array.isArray(record.anteNatalRecords))
-          ? record.anteNatalRecords[Number(recordIndex)] || record.anteNatalRecords[0] || record
-          : record;
-        if (mounted && sourceRecord) {
-          const loaded = transformBackendToFrontend(sourceRecord, nurseName);
-          setFormData(loaded);
-          setOpenedWithIds(loadedItemIds(loaded));
-          if (antenatalIdOf(sourceRecord)) setEditedRecordId(antenatalIdOf(sourceRecord));
+        if (!mounted) return;
+        if (!isRecordAskedFor(record, location.state)) {
+          setLoadFailed(true);
+          return;
         }
-        if (sourceRecord?.dependantId) {
-          setSelectedDependantId(sourceRecord.dependantId);
-        }
+        const loaded = transformBackendToFrontend(record, nurseName);
+        setFormData(loaded);
+        setOpenedWithIds(loadedItemIds(loaded));
+        setEditedRecordId(antenatalIdOf(record));
+        setSelectedDependantId(record.dependantId || "");
       } catch (err) {
         console.error("Failed to load antenatal record data", err);
-        toast.error("Failed to load record data");
+        // Never leave an empty form that could be saved over the record
+        if (mounted) setLoadFailed(true);
       } finally {
         if (mounted) setLoadingData(false);
       }
@@ -437,7 +440,7 @@ const NurseAntenatalForm = () => {
     draftKey: isEditing
       ? `antenatal:${patientId}:${editedRecordId || recordIndex}`
       : `antenatal:new:${patientId}:${selectedDependantId || "self"}`,
-    ready: !loadingPatient && !loadingData,
+    ready: !loadingPatient && !loadingData && !loadFailed,
     version: isEditing ? undefined : "new",
     // openedWithIds goes with the typing: entries a colleague added since then must not look deleted
     value: { formData, openedWithIds },
@@ -547,6 +550,14 @@ const NurseAntenatalForm = () => {
     return (
       <NurseLayout>
         <KolakLoader fullscreen />
+      </NurseLayout>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <NurseLayout>
+        <RecordNotOpened onBack={handleCancelOrClose} />
       </NurseLayout>
     );
   }

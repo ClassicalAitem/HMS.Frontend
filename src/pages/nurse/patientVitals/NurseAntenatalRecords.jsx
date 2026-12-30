@@ -10,6 +10,7 @@ import { getLabResults } from "@/services/api/labResultsAPI";
 import { LabResultDetailsModal } from "@/components/modals";
 import DeliverySummary from "@/components/antenatal/DeliverySummary";
 import PresentPregnancyList from "@/components/antenatal/PresentPregnancyList";
+import { antenatalIdOf } from "@/utils/antenatalRecord";
 import { pregnancyOf } from "@/utils/presentPregnancy";
 import { usersAPI } from "@/services/api/usersAPI";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
@@ -391,11 +392,11 @@ const NurseAntenatalRecords = () => {
     return routine[field] || routine[field.toLowerCase?.()] || routine[field.toUpperCase?.()] || '—';
   };
 
-  const handleEditRecord = (record, idx) => {
-    const recordIdx = record.__originalIndex ?? idx;
-    navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/edit/${recordIdx}`, {
+  const handleEditRecord = (record) => {
+    navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/edit/${antenatalIdOf(record)}`, {
       state: {
-        dependantId: record.dependantId || dependantId || null,
+        recordId: antenatalIdOf(record),
+        dependantId: record.dependantId || null,
         dependantSnapshot: record.dependantId === dependantId ? dependantSnapshot : null,
         patientSnapshot: patient,
       }
@@ -662,7 +663,7 @@ const NurseAntenatalRecords = () => {
                               <button
                                 type="button"
                                 className="btn btn-sm btn-primary"
-                                onClick={() => handleEditRecord(record, index)}
+                                onClick={() => handleEditRecord(record)}
                               >
                                 ✏️ Edit
                               </button>
@@ -835,7 +836,7 @@ const NurseAntenatalRecords = () => {
                                     <button
                                       type="button"
                                       className="btn btn-xs btn-outline btn-primary"
-                                      onClick={() => handleEditRecord(record, index)}
+                                      onClick={() => handleEditRecord(record)}
                                     >
                                       Edit Pregnancy
                                     </button>
@@ -1050,7 +1051,7 @@ const NurseAntenatalRecords = () => {
                                     <button
                                       type="button"
                                       className="btn btn-xs btn-outline btn-primary"
-                                      onClick={() => handleEditRecord(record, index)}
+                                      onClick={() => handleEditRecord(record)}
                                     >
                                       + Add / Edit Exam
                                     </button>
@@ -1293,7 +1294,7 @@ const NurseAntenatalRecords = () => {
                                 <button
                                   type="button"
                                   className="btn btn-primary btn-sm gap-2"
-                                  onClick={() => handleEditRecord(record, index)}
+                                  onClick={() => handleEditRecord(record)}
                                 >
                                   ✏️ Edit Full Ante-Natal Record
                                 </button>

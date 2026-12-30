@@ -1188,7 +1188,7 @@ const dependant = isDependant
               canAdd={isAntenatalCardActive}
               onAdd={() => openAntenatal("new")}
               onView={(record) => openAntenatal("view", { recordId: antenatalIdOf(record) })}
-              onEdit={(record) => openAntenatal(`edit/${record.__originalIndex}`, { recordId: antenatalIdOf(record) })}
+              onEdit={(record) => openAntenatal(`edit/${antenatalIdOf(record)}`, { recordId: antenatalIdOf(record) })}
             >
               {isAntenatalCardActive && <button
                   type="button"

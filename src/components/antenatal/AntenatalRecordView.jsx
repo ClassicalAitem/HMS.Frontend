@@ -308,7 +308,7 @@ const AntenatalRecordView = ({ basePath }) => {
             <button
               type="button"
               className="btn btn-primary btn-sm gap-2"
-              onClick={() => goTo(`/antenatal-records/${patientId}/edit/${record.__originalIndex}`)}
+              onClick={() => goTo(`/antenatal-records/${patientId}/edit/${antenatalIdOf(record)}`, { recordId: antenatalIdOf(record) })}
             >
               <FaEdit /> Edit Record
             </button>

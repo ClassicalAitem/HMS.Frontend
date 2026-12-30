@@ -1,3 +1,4 @@
+import { antenatalIdOf } from "@/utils/antenatalRecord";
 import { pregnancyOf } from "@/utils/presentPregnancy";
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import WhatChanged from '@/components/patient-details/WhatChanged';
@@ -1149,7 +1150,6 @@ useEffect(() => {
                     <tbody>
                       {antenatalRecords.slice(0, 4).map((record, idx) => {
                         const presentPregnancy = pregnancyOf(record);
-                        const recordIndex = record.__originalIndex ?? idx;
                         return (
                           <tr key={record._id || record.id || idx}>
                             <td>{idx + 1}</td>
@@ -1169,9 +1169,10 @@ useEffect(() => {
                                 <button
                                   type="button"
                                   className="btn btn-xs btn-primary"
-                                  onClick={() => navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/edit/${recordIndex}`, {
+                                  onClick={() => navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/edit/${antenatalIdOf(record)}`, {
                                     state: {
-                                      dependantId: record.dependantId || dependantId || null,
+                                      recordId: antenatalIdOf(record),
+                                      dependantId: record.dependantId || null,
                                       dependantSnapshot: record.dependantId === dependantId ? dependantSnapshot : null,
                                       patientSnapshot: patient,
                                       returnTo: 'patient',
@@ -1192,7 +1193,6 @@ useEffect(() => {
 
               {selectedAntenatalRecord && (() => {
                 const pregnancyData = pregnancyOf(selectedAntenatalRecord);
-                const selectedRecordIndex = selectedAntenatalRecord.__originalIndex ?? 0;
                 return (
                 <div className="mt-4 p-3 border rounded-lg bg-base-200">
                   <div className="flex justify-between items-start mb-2">
@@ -1200,9 +1200,10 @@ useEffect(() => {
                     <div className="flex items-center gap-2">
                       <button
                         className="btn btn-xs btn-primary"
-                        onClick={() => navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/edit/${selectedRecordIndex}`, {
+                        onClick={() => navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/edit/${antenatalIdOf(selectedAntenatalRecord)}`, {
                           state: {
-                            dependantId: selectedAntenatalRecord.dependantId || dependantId || null,
+                            recordId: antenatalIdOf(selectedAntenatalRecord),
+                            dependantId: selectedAntenatalRecord.dependantId || null,
                             dependantSnapshot: selectedAntenatalRecord.dependantId === dependantId ? dependantSnapshot : null,
                             patientSnapshot: patient,
                             returnTo: 'patient',
