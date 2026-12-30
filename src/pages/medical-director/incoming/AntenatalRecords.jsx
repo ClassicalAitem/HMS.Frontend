@@ -32,7 +32,7 @@ import {
   pregnancyEntriesToSave,
   upgradePregnancyDraft,
 } from "@/utils/presentPregnancy";
-import { LOCKED_NOTICE, itemStamp, loadedItemIds, removedItemIds } from "@/utils/antenatalItems";
+import { LOCKED_NOTICE, itemStamp, laterVisitChanges, loadedItemIds, withRecordSections } from "@/utils/antenatalItems";
 import {
   createAntenatalComplaint,
   normalizeAntenatalComplaints,
@@ -424,7 +424,9 @@ useEffect(() => {
     // openedWithIds goes with the typing: entries a colleague added since then must not look deleted
     value: { formData, openedWithIds },
     restore: (saved) => {
-      setFormData(upgradePregnancyDraft(saved.formData, formData.presentPregnancies));
+      setFormData(isEditing
+        ? withRecordSections(saved.formData, formData)
+        : upgradePregnancyDraft(saved.formData, formData.presentPregnancies));
       setOpenedWithIds(saved.openedWithIds);
     },
   });
@@ -435,8 +437,7 @@ useEffect(() => {
     toast.promise(
       isEditing
         ? updateAnteNatalRecord(patientId, recordIndex, {
-            ...backendData,
-            removedItemIds: removedItemIds(openedWithIds, backendData),
+            ...laterVisitChanges(openedWithIds, backendData),
             ...(editedRecordId && { recordId: editedRecordId }),
           })
         : createAnteNatalRecord(backendData),
@@ -553,6 +554,8 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
             onRemove={removeComplaint}
           />
 
+          {/* Taken once, when the record is created. Later visits do not show it. */}
+          {!isEditing && (<>
           {/* Previous Medical History */}
          <div className="card bg-base-100 border border-base-200 shadow-sm">
             <div className="card-body p-3 sm:p-4">
@@ -665,6 +668,7 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
               )}
             </div>
           </div>
+          </>)}
 
         {/* Antenatal Examinations */}
 <div className="card bg-base-100 shadow-sm">

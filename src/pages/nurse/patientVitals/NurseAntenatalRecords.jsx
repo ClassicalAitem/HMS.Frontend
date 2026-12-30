@@ -833,13 +833,6 @@ const NurseAntenatalRecords = () => {
                                 <div className="card-body p-4">
                                   <div className="flex justify-between items-center mb-3">
                                     <h5 className="font-bold text-sm sm:text-base text-base-content">History of Present Pregnancy</h5>
-                                    <button
-                                      type="button"
-                                      className="btn btn-xs btn-outline btn-primary"
-                                      onClick={() => handleEditRecord(record)}
-                                    >
-                                      Edit Pregnancy
-                                    </button>
                                   </div>
 
                                   <PresentPregnancyList record={record} />
@@ -1296,7 +1289,7 @@ const NurseAntenatalRecords = () => {
                                   className="btn btn-primary btn-sm gap-2"
                                   onClick={() => handleEditRecord(record)}
                                 >
-                                  ✏️ Edit Full Ante-Natal Record
+                                  ✏️ Edit Ante-Natal Record
                                 </button>
                               </div>
                             </div>

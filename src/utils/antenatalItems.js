@@ -22,4 +22,19 @@ export const removedItemIds = (openedWith, toSave) => {
   return openedWith.filter((id) => !kept.has(id));
 };
 
+// Filled in once, when the record is created. The form for later visits does not show them.
+const ONE_TIME_SECTIONS = ['previousMedicalHistory', 'familyHistory', 'previousObstetricHistory', 'presentPregnancies'];
+
+/** Puts unsaved typing back at a later visit, with the sections that are not shown as they are on the record. */
+export const withRecordSections = (typed, onRecord) => ({
+  ...typed,
+  ...Object.fromEntries(ONE_TIME_SECTIONS.map((name) => [name, onRecord[name]])),
+});
+
+/** What a later visit saves. Sections that were not shown are left out, so the record keeps them, and are never taken as removed. */
+export const laterVisitChanges = (openedWith, toSave) => {
+  const { medicalHistories, familyHistories, obstetricHistories, presentPregnancyHistories, ...shown } = toSave;
+  return { ...shown, removedItemIds: removedItemIds(openedWith, toSave) };
+};
+
 export const LOCKED_NOTICE = 'Saved, but an entry older than 24 hours was left as it was';
