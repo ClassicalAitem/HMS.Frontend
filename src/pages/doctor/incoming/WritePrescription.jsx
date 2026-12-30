@@ -1,4 +1,6 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useAutosave } from '@/hooks/useAutosave';
+import DraftNotice from '@/components/common/DraftNotice';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
@@ -358,6 +360,18 @@ const WritePrescription = () => {
     return sum + (preview?.lineTotal || 0);
   }, 0);
 
+  const draft = useAutosave({
+    draftKey: isEdit ? `prescription:${editingPrescription._id}` : `prescription:new:${sourceId}`,
+    ready: !loading,
+    version: isEdit ? undefined : 'new',
+    value: watch('medications'),
+    // The price and stock shown come from today's list, not from when it was typed
+    restore: (saved) => setValue('medications', saved.map((med) => ({
+      ...med,
+      _selectedDrug: (Array.isArray(drugList) && drugList.find((drug) => (drug._id || drug.id) === med.inventoryId)) || med._selectedDrug,
+    }))),
+  });
+
   const onSubmit = async (data) => {
     setSaving(true);
     try {
@@ -412,6 +426,7 @@ const WritePrescription = () => {
         toast.success('Prescription created successfully');
       }
 
+      draft.finish();
       navigate(-1);
     } catch (error) {
       console.error('Prescription error:', error);
@@ -494,6 +509,7 @@ const WritePrescription = () => {
             <div className="flex flex-1 overflow-hidden">
               <div className="flex-1 overflow-y-auto p-6">
                 <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 mx-auto">
+                  <DraftNotice draft={draft} />
                   {fields.map((item, index) => {
                     const allMeds = watch('medications') || [];
                     const medicationType = watch(`medications.${index}.medicationType`);

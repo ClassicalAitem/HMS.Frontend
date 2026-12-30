@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
+import { useResumedState } from '@/hooks/useResumedState'
 import { Header } from '@/components/common'
 import DoctorSidebar from '@/components/doctor/dashboard/Sidebar'
 import MDSidebar from '@/components/medical-director/dashboard/Sidebar'
@@ -60,7 +61,7 @@ const MDAdmittedPatient = () => {
   const { isLocked, locksAt } = useDischargeLock(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'vitals')
+  const [activeTab, setActiveTab] = useResumedState('tab', location?.state?.activeTab || 'vitals')
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [sidebarMounted, setSidebarMounted] = useState(false)
   const [isInvestigationModalOpen, setIsInvestigationModalOpen] = useState(false)

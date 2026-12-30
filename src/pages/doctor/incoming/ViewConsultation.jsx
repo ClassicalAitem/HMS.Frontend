@@ -1,4 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { useAutosave } from '@/hooks/useAutosave';
+import DraftNotice from '@/components/common/DraftNotice';
+import { markOf } from '@/utils/draftKeeper';
 import WhatChanged from '@/components/patient-details/WhatChanged';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Header } from '@/components/common';
@@ -605,6 +608,23 @@ const ViewConsultation = () => {
     loadRecords();
   }, [isEditMode]);
 
+  const draft = useAutosave({
+    draftKey: `consultation:view:${consultationId}`,
+    ready: !loading && Boolean(consultation),
+    version: markOf(JSON.stringify([
+      consultation?.visitReason, consultation?.notes, consultation?.complaintHistory, consultation?.complaint,
+      consultation?.medicalHistory, consultation?.gynaecologicalHistory, consultation?.obstetricHistory,
+      consultation?.obstetricsHistory, consultation?.surgicalHistory, consultation?.familyHistory,
+      consultation?.socialHistory, consultation?.allergicHistory,
+    ])),
+    value: { editForm: isEditMode ? editForm : null, additionalNotes },
+    restore: (saved) => {
+      setAdditionalNotes(saved.additionalNotes);
+      if (saved.editForm && canEdit) setEditForm(saved.editForm);
+      setIsEditMode(Boolean(saved.editForm && canEdit));
+    },
+  });
+
   const handleSaveEdit = async () => {
     setIsSavingEdit(true);
     try {
@@ -656,6 +676,7 @@ const ViewConsultation = () => {
         success: 'Consultation updated!',
         error: (err) => err?.response?.data?.message || 'Failed to update',
       });
+      draft.clear();
       setIsEditMode(false);
       await loadData();
     } finally {
@@ -775,6 +796,7 @@ const ViewConsultation = () => {
   const handleSaveAdditionalNotes = async () => {
     try {
       await updateConsultation(consultationId, { additionalNotes });
+      draft.clear();
       await loadData();
       setIsSendToNurseModalOpen(false);
     } catch (error) {
@@ -1695,6 +1717,7 @@ const getInventoryMatch = (medication) => {
       </div>
     )}
   </div>
+          <DraftNotice draft={draft} className="mb-4" />
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
             {/* Left Column - Key Clinical Info */}
             <div className="lg:col-span-2 min-w-0 space-y-4 sm:space-y-6">

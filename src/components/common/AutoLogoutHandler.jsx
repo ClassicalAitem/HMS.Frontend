@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { logoutUser } from '@/store/slices/authSlice';
 import toast from 'react-hot-toast';
+import { keepWork } from '@/utils/lastPage';
 import { FaClock, FaSignOutAlt, FaShieldAlt } from 'react-icons/fa';
 import {
   broadcastActivity,
@@ -62,6 +63,9 @@ const AutoLogoutHandler = () => {
       setShowWarning(false);
 
       try {
+        // First, while this computer is still signed in
+        if (isTimeout) await keepWork();
+
         if (shouldBroadcast) {
           broadcastLogout(isTimeout ? 'timeout' : 'manual');
         }
@@ -84,7 +88,7 @@ const AutoLogoutHandler = () => {
 
         if (isTimeout) {
           toast.dismiss();
-          toast.error(`You were logged out due to ${TIMEOUT_TEXT} of inactivity.`, {
+          toast.error(`You were logged out due to ${TIMEOUT_TEXT} of inactivity. Log in to continue where you stopped.`, {
             id: 'inactivity-logout',
             duration: 6000,
             position: 'top-center',

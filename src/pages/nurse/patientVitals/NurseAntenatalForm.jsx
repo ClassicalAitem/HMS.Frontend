@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useAutosave } from "@/hooks/useAutosave";
+import DraftNotice from "@/components/common/DraftNotice";
 import NurseLayout from "@/layouts/nurse/NurseLayout";
 import { getPatientById } from "@/services/api/patientsAPI";
 import { useAppSelector } from "@/store/hooks";
@@ -460,6 +462,20 @@ const NurseAntenatalForm = () => {
     onExists: openRecords,
   });
 
+  const draft = useAutosave({
+    draftKey: isEditing
+      ? `antenatal:${patientId}:${editedRecordId || recordIndex}`
+      : `antenatal:new:${patientId}:${selectedDependantId || "self"}`,
+    ready: !loadingPatient && !loadingData,
+    version: isEditing ? undefined : "new",
+    // openedWithIds goes with the typing: entries a colleague added since then must not look deleted
+    value: { formData, openedWithIds },
+    restore: (saved) => {
+      setFormData(saved.formData);
+      setOpenedWithIds(saved.openedWithIds);
+    },
+  });
+
   const handleSave = async () => {
     if (!isAntenatalEligible) {
       toast.error("Antenatal records can only be created for female profiles");
@@ -478,6 +494,7 @@ const NurseAntenatalForm = () => {
       {
         loading: isEditing ? 'Updating record...' : 'Saving record...',
         success: (saved) => {
+          draft.finish();
           openRecords();
           if (saved?.lockedCount) return LOCKED_NOTICE;
           return isEditing ? 'Record updated successfully!' : 'Record created successfully!';
@@ -646,6 +663,8 @@ const NurseAntenatalForm = () => {
               </select>
             </div>
           )}
+
+          <DraftNotice draft={draft} />
 
           <AntenatalComplaintsSection
             complaints={formData.complaints}

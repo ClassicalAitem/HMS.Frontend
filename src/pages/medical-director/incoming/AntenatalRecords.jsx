@@ -1,5 +1,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useAutosave } from "@/hooks/useAutosave";
+import DraftNotice from "@/components/common/DraftNotice";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import MedicalDirectorLayout from "@/layouts/medical-director/MedicalDirectorLayout";
 import { getPatientById } from "@/services/api/patientsAPI";
@@ -439,6 +441,20 @@ useEffect(() => {
     return out;
   };
 
+  const draft = useAutosave({
+    draftKey: isEditing
+      ? `antenatal:${patientId}:${editedRecordId || recordIndex}`
+      : `antenatal:new:${patientId}:${selectedDependantId || "self"}`,
+    ready: !loadingPatient && !loadingData,
+    version: isEditing ? undefined : "new",
+    // openedWithIds goes with the typing: entries a colleague added since then must not look deleted
+    value: { formData, openedWithIds },
+    restore: (saved) => {
+      setFormData(saved.formData);
+      setOpenedWithIds(saved.openedWithIds);
+    },
+  });
+
   const handleSave = async () => {
     setSaving(true);
     const backendData = transformFrontendToBackend(formData);
@@ -453,6 +469,7 @@ useEffect(() => {
       {
         loading: isEditing ? 'Updating record...' : 'Saving record...',
         success: (saved) => {
+          draft.finish();
           openDetails(isEditing ? editedRecordId : null);
           if (saved?.lockedCount) return LOCKED_NOTICE;
           return isEditing ? 'Record updated successfully!' : 'Record created successfully!';
@@ -544,6 +561,8 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
               </button>
             </div>
           </div>
+
+          <DraftNotice draft={draft} />
 
           <AntenatalComplaintsSection
             complaints={formData.complaints}

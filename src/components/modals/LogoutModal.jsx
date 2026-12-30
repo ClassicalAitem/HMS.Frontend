@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { logoutUser } from '../../store/slices/authSlice';
 import toast from 'react-hot-toast';
 import { sayGoodbye } from '@/utils/goodbye';
+import { leaveByChoice } from '@/utils/lastPage';
 
 const LogoutModal = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
@@ -93,6 +94,7 @@ const LogoutModal = ({ isOpen, onClose }) => {
     setIsLoggingOut(true);
     const toastId = toast.loading('Logging you out...');
 
+    await leaveByChoice();
     // Never fails: without a connection the person is still signed out on this computer.
     await dispatch(logoutUser());
     for (const key of ['token', 'refreshToken', 'persist:root', 'authToken', 'user', 'changePasswordUserId']) {

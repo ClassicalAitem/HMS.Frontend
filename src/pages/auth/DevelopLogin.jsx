@@ -8,6 +8,7 @@ import { signedIn, toSession } from '@/store/slices/authSlice';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { DEVELOPER_LOGIN, rememberLoginPath, STAFF_LOGIN } from '@/utils/loginPath';
 import { isTokenExpired } from '@/utils/serverClock';
+import { pageAfterSignIn } from '@/utils/lastPage';
 
 const HOME = '/developer/health';
 
@@ -53,7 +54,8 @@ const DevelopLogin = () => {
       }
       rememberLoginPath(DEVELOPER_LOGIN);
       dispatch(signedIn(toSession(answer)));
-      navigate(HOME, { replace: true });
+      const { to, state } = await pageAfterSignIn(null, HOME);
+      navigate(to, { replace: true, state });
     } catch (problem) {
       const message = problem.response?.data?.message;
       if (message?.message && message.data) {

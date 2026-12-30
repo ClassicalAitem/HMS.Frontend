@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useAutosave } from "@/hooks/useAutosave";
+import DraftNotice from "@/components/common/DraftNotice";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { Header } from "@/components/common";
 import Sidebar from "@/components/doctor/dashboard/Sidebar";
@@ -335,6 +337,37 @@ const isFemale = useMemo(() => {
     setAttachments(prev => prev.filter((_, i) => i !== idx));
   };
 
+  const [filesToAddAgain, setFilesToAddAgain] = useState([]);
+  // Kept until the examination step is done, so a logout in between continues with that step
+  // instead of an empty form that would create the consultation twice.
+  const draft = useAutosave({
+    draftKey: `consultation:new:${isPostnatalConsultation ? "postnatal:" : ""}${patientId}:${selectedDependantId || "self"}`,
+    version: "new",
+    value: {
+      complaints, medicalHistory, surgicalHistory, familyHistory, socialHistory, allergicHistory,
+      gynaecologicalHistory, obstetricsHistory, notes, visitReason, historyOfPresentingComplaint,
+      fileNames: attachments.map((file) => file.name),
+      cid, createdConsultationId, clinicalStep,
+    },
+    restore: (saved) => {
+      setComplaints(saved.complaints);
+      setMedicalHistory(saved.medicalHistory);
+      setSurgicalHistory(saved.surgicalHistory);
+      setFamilyHistory(saved.familyHistory);
+      setSocialHistory(saved.socialHistory);
+      setAllergicHistory(saved.allergicHistory);
+      setGynaecologicalHistory(saved.gynaecologicalHistory);
+      setObstetricsHistory(saved.obstetricsHistory);
+      setNotes(saved.notes);
+      setVisitReason(saved.visitReason);
+      setHistoryOfPresentingComplaint(saved.historyOfPresentingComplaint);
+      setFilesToAddAgain(saved.createdConsultationId ? [] : saved.fileNames);
+      setCid(saved.cid);
+      setCreatedConsultationId(saved.createdConsultationId);
+      setClinicalStep(saved.clinicalStep);
+    },
+  });
+
   const onSave = () => setIsConfirmOpen(true);
 
   // ✅ Fix 4 — handleConfirmSave is now clean with dependantId included
@@ -465,6 +498,11 @@ const handleConfirmSave = async () => {
 
           <CurrentVitalsCard patient={summarySubject} latest={enrichedLatest} loading={loading} onRecordOpen={() => setIsRecordOpen(true)} buttonHidden={true} />
  
+          <DraftNotice
+            draft={draft}
+            note={filesToAddAgain.length > 0 ? `Add these files again: ${filesToAddAgain.join(", ")}.` : ""}
+          />
+
           {/* Visit Reason */}
           <div className="card bg-base-100 shadow-sm">
             <div className="card-body p-4">
@@ -796,14 +834,14 @@ const handleConfirmSave = async () => {
            {cid && (
   <button
     className="btn btn-outline border-base-300 text-base-content px-12 h-12 text-lg font-normal normal-case rounded-md"
-    onClick={() => navigate(`/dashboard/doctor/medical-history/${patientId}/consultation/${cid}`, {
+    onClick={() => { draft.finish(); navigate(`/dashboard/doctor/medical-history/${patientId}/consultation/${cid}`, {
       state: {
         from: fromIncoming ? "incoming" : "patients",
         patientSnapshot: patient,
         dependantId: incomingDependantId,
         dependantSnapshot: selectedDependant || fullDependantRecord || incomingDependantSnapshot,
       },
-    })}
+    }); }}
   >
     Next
   </button>
@@ -843,6 +881,7 @@ const handleConfirmSave = async () => {
         isOpen={clinicalStep === 'examination'}
         consultationId={createdConsultationId}
         onSkip={() => {
+          draft.finish();
           setClinicalStep(null);
           navigate(`/dashboard/doctor/medical-history/${patientId}/consultation/${cid}`, {
             state: {
@@ -853,6 +892,7 @@ const handleConfirmSave = async () => {
           });
         }}
         onSaved={() => {
+          draft.finish();
           setClinicalStep(null);
           navigate(`/dashboard/doctor/medical-history/${patientId}/consultation/${cid}`, {
             state: {

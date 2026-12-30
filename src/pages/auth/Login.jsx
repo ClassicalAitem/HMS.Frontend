@@ -14,6 +14,7 @@ import shiftAccessAPI from "../../services/api/shiftAccessAPI";
 import { lagosDayAndTime } from "@/utils/shiftTimes";
 import { isTokenExpired } from "@/utils/serverClock";
 import { rememberLoginPath, STAFF_LOGIN } from "@/utils/loginPath";
+import { pageAfterSignIn } from "@/utils/lastPage";
 import toast from "react-hot-toast";
 import "../../utils/testAPI"; // This will run the API config test
 
@@ -57,7 +58,7 @@ const Login = () => {
   
   // Local state
   const [showPassword, setShowPassword] = useState(false);
-  const [welcome, setWelcome] = useState(null); // { name, path } right after signing in
+  const [welcome, setWelcome] = useState(null); // { name, page } right after signing in
   const signingIn = useRef(false); // the welcome screen opens the next page, not the redirect below
 
   // Shift Lockout & Emergency Request state
@@ -107,9 +108,10 @@ const Login = () => {
       }
       
       // The page they were trying to open, or their own dashboard
-      const redirectPath = location.state?.from?.pathname || getDashboardPath(user.role || user.accountType);
-      
-      navigate(redirectPath, { replace: true });
+      let current = true;
+      pageAfterSignIn(location.state?.from, getDashboardPath(user.role || user.accountType))
+        .then(({ to, state }) => current && navigate(to, { replace: true, state }));
+      return () => { current = false; };
     }
   }, [isAuthenticated, user, needsPasswordChange, navigate, location.state, token, dispatch]);
 
@@ -131,9 +133,10 @@ const Login = () => {
       }
       setWelcome({
         name: getUserFullName(person),
-        path: mustChangePassword
-          ? '/change-password'
-          : location.state?.from?.pathname || getDashboardPath(person.role || person.accountType),
+        // Looked up while the welcome screen shows
+        page: mustChangePassword
+          ? Promise.resolve({ to: '/change-password' })
+          : pageAfterSignIn(location.state?.from, getDashboardPath(person.role || person.accountType)),
       });
     } else {
       
@@ -268,7 +271,7 @@ const Login = () => {
       )}
 
       {welcome && (
-        <WelcomeScreen name={welcome.name} onDone={() => navigate(welcome.path, { replace: true })} />
+        <WelcomeScreen name={welcome.name} onDone={() => welcome.page.then(({ to, state }) => navigate(to, { replace: true, state }))} />
       )}
 
       {/* Shift Lockout Notification Modal */}

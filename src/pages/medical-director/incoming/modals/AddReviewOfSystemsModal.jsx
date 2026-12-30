@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useAutosave } from '@/hooks/useAutosave';
+import DraftNotice from '@/components/common/DraftNotice';
 import { FaPlus, FaTimes, FaTrash } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import {
@@ -42,6 +44,19 @@ const AddReviewOfSystemsModal = ({
       : [{ ...emptyReview }]);
     setSuggestions({});
   }, [isOpen, review]);
+
+  const draft = useAutosave({
+    draftKey: `review-of-systems:${review?.id || review?._id || `new:${consultationId}`}`,
+    ready: Boolean(isOpen && consultationId),
+    version: review ? undefined : 'new',
+    value: reviews,
+    restore: setReviews,
+  });
+
+  const close = () => {
+    draft.finish();
+    onClose?.();
+  };
 
   if (!isOpen) return null;
 
@@ -104,7 +119,7 @@ const AddReviewOfSystemsModal = ({
 
       toast.success(review ? 'Review of systems updated successfully' : 'Review of systems saved successfully');
       onReviewAdded?.();
-      onClose?.();
+      close();
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Failed to save review of systems');
     } finally {
@@ -120,12 +135,13 @@ const AddReviewOfSystemsModal = ({
       <div className="w-full max-w-2xl bg-base-100 rounded-xl shadow-2xl overflow-hidden border border-base-200">
         <div className="flex items-center justify-between border-b p-5">
           <h2 className="text-xl font-bold text-base-content">{review ? 'Edit Review of Systems' : 'Review of Systems'}</h2>
-          <button type="button" onClick={onClose} disabled={saving} className="text-base-content/60 hover:text-base-content">
+          <button type="button" onClick={close} disabled={saving} className="text-base-content/60 hover:text-base-content">
             <FaTimes className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="max-h-[80vh] space-y-4 overflow-y-auto p-5">
+          <DraftNotice draft={draft} />
           {reviews.map((item, index) => (
             <div key={index} className="rounded-lg border p-3">
               <div className="mb-2 flex gap-2">
@@ -176,7 +192,7 @@ const AddReviewOfSystemsModal = ({
           )}
 
           <div className="flex justify-end gap-3 pt-3">
-            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>Skip</button>
+            <button type="button" className="btn btn-ghost" onClick={close} disabled={saving}>Skip</button>
             <button type="submit" className="btn btn-primary" disabled={saving}>
               {saving ? 'Saving...' : review ? 'Update Review of Systems' : 'Save Review of Systems'}
             </button>

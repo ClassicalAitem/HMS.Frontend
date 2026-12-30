@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { useAutosave } from '@/hooks/useAutosave'
+import DraftNotice from '@/components/common/DraftNotice'
 import { useLocation, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import DOMPurify from 'dompurify'
@@ -131,6 +133,48 @@ const WardRoundTab = ({
   const [showPreview, setShowPreview] = useState(false)
   const [docPreviewHtml, setDocPreviewHtml] = useState(null)
   const [docPreviewLoading, setDocPreviewLoading] = useState(false)
+
+  // Medicines typed but not yet added to the round
+  const [typedMedicines, setTypedMedicines] = useState(null)
+  const [prescribeFormKey, setPrescribeFormKey] = useState(0)
+  const closePrescribe = () => {
+    setIsPrescribeOpen(false)
+    setTypedMedicines(null)
+  }
+  const roundAdmissionId = admission?._id || admission?.id
+  const roundDraft = useAutosave({
+    draftKey: `ward-round:${roundAdmissionId}`,
+    ready: Boolean(isDoctor && roundAdmissionId),
+    version: 'new',
+    value: { form, inlineMedications, inlineInvestigationOrders, typedMedicines },
+    restore: (saved) => {
+      setForm(saved.form)
+      setInlineMedications(saved.inlineMedications)
+      setInlineInvestigationOrders(saved.inlineInvestigationOrders)
+      setTypedMedicines(saved.typedMedicines)
+      setIsPrescribeOpen(Boolean(saved.typedMedicines))
+      setPrescribeFormKey((key) => key + 1)
+    },
+  })
+  const editDraft = useAutosave({
+    draftKey: `ward-round:edit:${editingRoundId}`,
+    ready: Boolean(editingRoundId),
+    value: { editNote, editDischargeNote, editIsDischargeRound, editPrescriptions },
+    restore: (saved) => {
+      setEditNote(saved.editNote)
+      setEditDischargeNote(saved.editDischargeNote)
+      setEditIsDischargeRound(saved.editIsDischargeRound)
+      // A medicine given out since then stays locked
+      setEditPrescriptions((current) =>
+        current.map((prescription) => {
+          const typed = saved.editPrescriptions.find((item) => item.id === prescription.id)
+          return typed?.isDirty && prescription.isEditable
+            ? { ...prescription, isDirty: true, medications: typed.medications }
+            : prescription
+        })
+      )
+    },
+  })
 
   const handleViewResult = async (inv) => {
     try {
@@ -451,10 +495,11 @@ const WardRoundTab = ({
           : 'Ward round saved.'
       )
 
+      roundDraft.clear()
       setForm({ note: '', dischargeNote: '', isDischargeRound: false })
       setInlineMedications([])
       setInlineInvestigationOrders([])
-      setIsPrescribeOpen(false)
+      closePrescribe()
       await fetchRelated()
       if (onRoundSaved) onRoundSaved()
     } catch (err) {
@@ -473,7 +518,8 @@ const WardRoundTab = ({
         setForm({ note: '', dischargeNote: '', isDischargeRound: false })
         setInlineMedications([])
         setInlineInvestigationOrders([])
-        setIsPrescribeOpen(false)
+        closePrescribe()
+        roundDraft.clear()
         toast('Draft cleared')
       }
     }
@@ -590,6 +636,7 @@ const WardRoundTab = ({
   }
 
   const cancelEditingRound = () => {
+    editDraft.finish()
     setEditingRoundId(null)
     setEditPrescriptions([])
   }
@@ -692,6 +739,7 @@ const WardRoundTab = ({
       {isDoctor && (
         <div className="rounded-2xl border border-base-200 bg-base-100 p-4 sm:p-5">
           <form onSubmit={handlePreSubmit} className="space-y-5">
+            <DraftNotice draft={roundDraft} />
             <div>
               <label htmlFor="ward-round-note" className="mb-1.5 block text-sm font-semibold text-base-content">
                 Today&apos;s note
@@ -754,7 +802,10 @@ const WardRoundTab = ({
 
               {isPrescribeOpen && (
                 <WardRoundPrescribeForm
-                  onClose={() => setIsPrescribeOpen(false)}
+                  key={prescribeFormKey}
+                  typed={typedMedicines}
+                  onTyped={setTypedMedicines}
+                  onClose={closePrescribe}
                   onDraftChange={setHasPrescribeDraft}
                   onQueue={(meds) => setInlineMedications((prev) => [...prev, ...meds])}
                 />
@@ -1037,6 +1088,7 @@ const WardRoundTab = ({
                       <span className="text-xs uppercase tracking-wider font-bold text-base-content/60">
                         Clinical Progress Note
                       </span>
+                      {isSelectedRoundEditing && <DraftNotice draft={editDraft} />}
                       {isSelectedRoundEditing ? (
                         <textarea
                           value={editNote}

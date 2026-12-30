@@ -1,4 +1,6 @@
 import React, { useMemo, useState, useEffect } from "react";
+import { useAutosave } from "@/hooks/useAutosave";
+import DraftNotice from "@/components/common/DraftNotice";
 
 import { SurgeonLayout } from "@/layouts/surgeon";
 import PatientDetailsCard from "@/components/common/PatientDetailsCard";
@@ -681,6 +683,33 @@ const CreateSurgicalNote = () => {
     return () => window.removeEventListener("beforeunload", warn);
   }, [unsavedSections.length]);
 
+  // Only sections that differ from the saved note, so restoring never undoes what a colleague saved elsewhere
+  const newNoteKey = `new:${effectivePatientId}:${dependantId || "self"}:${appointmentSnapshot?._id || appointmentSnapshot?.id || "none"}`;
+  const changedSections = Object.keys(SECTION_FIELDS).filter((section) => isSectionChanged(form, loadedSurgery, section));
+  const draft = useAutosave({
+    draftKey: `surgery:${surgeryId || surgeryIdToLoad || newNoteKey}`,
+    ready: Boolean(surgeryId || (!surgeryIdToLoad && effectivePatientId)),
+    version: surgeryId ? String(loadedSurgery?.theatreRevision || 0) : "new",
+    value: {
+      sections: Object.fromEntries(changedSections.map((section) => [section, pickSection(form, section)])),
+      showBaby: form.showBaby,
+      prescriptions: newMedicines.length > 0 ? prescriptions : null,
+      amendment,
+    },
+    restore: (saved) => {
+      setAmendment(saved.amendment);
+      if (saved.amendment) setAmending(true);
+      if (locked || isClosed) return; // signed: only an amendment can still be added
+      setForm((previous) => ({
+        ...previous,
+        ...Object.assign({}, ...Object.values(saved.sections)),
+        showBaby: saved.showBaby,
+      }));
+      if (saved.sections.schedule) setProcedureSearch(saved.sections.schedule.procedureName || "");
+      setPrescriptions(saved.prescriptions || [{ ...initialPrescription }]);
+    },
+  });
+
   const startOrChangeTeam = async (people) => {
     let id = surgeryId;
     if (!id) {
@@ -702,6 +731,7 @@ const CreateSurgicalNote = () => {
       if (!id) throw new Error("The record could not be created. Try again.");
       // Before anything else can fail, so trying again never creates a second record
       loadedIdRef.current = id;
+      draft.finish();
       setLoadedSurgery(created);
       setForm(formFromSurgery(created));
       setSearchParams((current) => { current.set("surgeryId", id); return current; }, { replace: true, state: location.state });
@@ -875,6 +905,8 @@ const CreateSurgicalNote = () => {
               {error}
             </div>
           )}
+
+          <DraftNotice draft={draft} />
 
           {/* Patient Info */}
           <PatientDetailsCard

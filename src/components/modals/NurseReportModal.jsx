@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import { useAutosave } from '@/hooks/useAutosave'
+import DraftNotice from '@/components/common/DraftNotice'
 import {
   FaTimes,
   FaClipboardList,
@@ -59,6 +61,19 @@ const NurseReportModal = ({
   const [shift, setShift] = useState('Morning Shift')
   const [title, setTitle] = useState('')
   const [reportText, setReportText] = useState('')
+
+  const draft = useAutosave({
+    draftKey: `nurse-report:${admissionId}`,
+    ready: Boolean(isOpen && !readOnly && admissionId),
+    version: 'new',
+    value: { shift, title, reportText },
+    empty: !reportText.trim() && !title.trim(),
+    restore: (saved) => {
+      setShift(saved.shift)
+      setTitle(saved.title)
+      setReportText(saved.reportText)
+    },
+  })
 
   const loadData = useCallback(async () => {
     try {
@@ -163,6 +178,7 @@ const NurseReportModal = ({
 
       const created = res?.data ?? res
       setPastReports((prev) => [created, ...prev])
+      draft.clear()
       setReportText('')
       setTitle('')
       setActiveTab('history')
@@ -347,6 +363,7 @@ const NurseReportModal = ({
               {/* TAB 1: WRITE REPORT */}
               {activeTab === 'write' && (
                 <div className="space-y-4">
+                  <DraftNotice draft={draft} />
                   {/* Controls Bar: Shift Selector & Auto-Generate Button */}
                   <div className="bg-base-200/50 p-3 sm:p-4 rounded-2xl border border-base-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-3">

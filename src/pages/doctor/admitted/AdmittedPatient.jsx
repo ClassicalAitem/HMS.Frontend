@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
+import { useResumedState } from '@/hooks/useResumedState'
 import { DoctorLayout } from '@/layouts/doctor'
 import { getAdmissionById, getAdmissionByPatientId } from '@/services/api/admissionApi'
 import { getVitalsByPatient, normalizeVitalsResponse } from '@/services/api/vitalsAPI'
@@ -58,7 +59,7 @@ const DRAdmittedPatient = () => {
   const { isLocked, locksAt } = useDischargeLock(admission)
   const [vitals, setVitals] = useState([])
   const [vitalsLoading, setVitalsLoading] = useState(true)
-  const [activeTab, setActiveTab] = useState(location?.state?.activeTab || 'ward')
+  const [activeTab, setActiveTab] = useResumedState('tab', location?.state?.activeTab || 'ward')
   const [isMoreOpen, setIsMoreOpen] = useState(false)
   const [showPatientDetails, setShowPatientDetails] = useState(false)
   const [isReportsOpen, setIsReportsOpen] = useState(false)

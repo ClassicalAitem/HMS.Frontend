@@ -12,6 +12,7 @@ import GlobalShortcutManager from './components/common/GlobalShortcutManager';
 import CriticalAlertManager from './components/critical/CriticalAlertManager';
 import EmergencyCallManager from './components/emergency/EmergencyCallManager';
 import DrugWarningDialog from './components/common/DrugWarningDialog';
+import RememberPage from './components/common/RememberPage';
 import ShiftGuard from './components/common/ShiftGuard';
 import FestiveLights from './components/festive/FestiveLights';
 import NewYearGreeting from './components/festive/NewYearGreeting';
@@ -37,6 +38,7 @@ function App() {
               <div className="App">
                 <GlobalShortcutManager />
                 <AutoLogoutHandler />
+                <RememberPage />
                 <NurseMedicationAlertManager />
                 <CriticalAlertManager />
                 <EmergencyCallManager />

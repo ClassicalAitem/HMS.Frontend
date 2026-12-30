@@ -112,14 +112,14 @@ const emptyMedication = {
  * the ward round. onDraftChange tells the parent whether anything is typed
  * but not yet added, so the round is not saved with medicines left behind.
  */
-const WardRoundPrescribeForm = ({ onClose, onQueue, onDraftChange }) => {
+const WardRoundPrescribeForm = ({ onClose, onQueue, onDraftChange, typed, onTyped }) => {
   const [drugList, setDrugList] = useState([]);
   const [drugDropdownIndex, setDrugDropdownIndex] = useState(null);
   const [drugSearch, setDrugSearch] = useState('');
 
   const { control, setValue, handleSubmit, watch, formState: { errors } } = useForm({
     resolver: yupResolver(schema),
-    defaultValues: { medications: [emptyMedication] },
+    defaultValues: { medications: typed?.length ? typed : [emptyMedication] },
   });
 
   const { fields, append, remove } = useFieldArray({ control, name: 'medications' });
@@ -145,6 +145,13 @@ const WardRoundPrescribeForm = ({ onClose, onQueue, onDraftChange }) => {
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
+
+  // The parent keeps what is typed here, so it survives a logout
+  useEffect(() => {
+    if (!onTyped) return undefined;
+    const watching = watch((values) => onTyped(JSON.parse(JSON.stringify(values.medications || []))));
+    return () => watching.unsubscribe();
+  }, [watch, onTyped]);
 
   const watchedMedications = watch('medications');
   const hasDraft = (watchedMedications || []).some((m) => String(m?.drugName || '').trim());

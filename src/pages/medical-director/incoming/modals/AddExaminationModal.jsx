@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useAutosave } from '@/hooks/useAutosave';
+import DraftNotice from '@/components/common/DraftNotice';
 import { FaPlus, FaTimes, FaTrash } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import {
@@ -61,6 +63,23 @@ const AddExaminationModal = ({
     setSuggestions({});
     setFieldSuggestions({});
   }, [isOpen, examination]);
+
+  const draft = useAutosave({
+    draftKey: `examination:${examination?.id || examination?._id || `new:${consultationId}`}`,
+    ready: Boolean(isOpen && consultationId),
+    version: examination ? undefined : 'new',
+    value: { generalAppearance, generalNotes, findings },
+    restore: (saved) => {
+      setGeneralAppearance(saved.generalAppearance);
+      setGeneralNotes(saved.generalNotes);
+      setFindings(saved.findings);
+    },
+  });
+
+  const skip = () => {
+    draft.finish();
+    onSkip?.();
+  };
 
   const updateFinding = (index, field, value) => {
     setFindings((previous) =>
@@ -155,6 +174,7 @@ const AddExaminationModal = ({
       }
 
       toast.success(examination ? 'Examination updated successfully' : 'Examination saved successfully');
+      draft.finish();
       onSaved?.();
     } catch (error) {
       toast.error(
@@ -175,12 +195,14 @@ const AddExaminationModal = ({
             {examination ? 'Edit  Examination' : 'Add  Examination'}
           </h2>
 
-          <button type="button" onClick={onSkip} disabled={saving}>
+          <button type="button" onClick={skip} disabled={saving}>
             <FaTimes />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="max-h-[80vh] space-y-4 overflow-y-auto p-5">
+          <DraftNotice draft={draft} />
+
           <textarea
             className="textarea textarea-bordered w-full"
             placeholder="General examination notes"
@@ -261,7 +283,7 @@ const AddExaminationModal = ({
             <button
               type="button"
               className="btn btn-ghost"
-              onClick={onSkip}
+              onClick={skip}
               disabled={saving}
             >
               Skip

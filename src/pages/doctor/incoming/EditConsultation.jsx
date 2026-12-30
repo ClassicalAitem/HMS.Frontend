@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useAutosave } from "@/hooks/useAutosave";
+import DraftNotice from "@/components/common/DraftNotice";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { Header } from "@/components/common";
 import Sidebar from "@/components/doctor/dashboard/Sidebar";
@@ -204,6 +206,32 @@ const EditConsultation = () => {
     setAttachments(attachments.filter((_, i) => i !== idx));
   };
 
+  const [filesToAddAgain, setFilesToAddAgain] = useState([]);
+  const draft = useAutosave({
+    draftKey: `consultation:edit:${consultationId}`,
+    ready: !loadingConsultation && Boolean(consultationData),
+    value: {
+      complaints, medicalHistory, surgicalHistory, familyHistory, socialHistory, allergyHistory,
+      gynaecologicalHistory, obstetricsHistory, notes, visitReason, historyOfPresentingComplaint, diagnosis,
+      fileNames: attachments.map((file) => file.name),
+    },
+    restore: (saved) => {
+      setComplaints(saved.complaints);
+      setMedicalHistory(saved.medicalHistory);
+      setSurgicalHistory(saved.surgicalHistory);
+      setFamilyHistory(saved.familyHistory);
+      setSocialHistory(saved.socialHistory);
+      setAllergyHistory(saved.allergyHistory);
+      setGynaecologicalHistory(saved.gynaecologicalHistory);
+      setObstetricsHistory(saved.obstetricsHistory);
+      setNotes(saved.notes);
+      setVisitReason(saved.visitReason);
+      setHistoryOfPresentingComplaint(saved.historyOfPresentingComplaint);
+      setDiagnosis(saved.diagnosis);
+      setFilesToAddAgain(saved.fileNames);
+    },
+  });
+
   const onSave = async () => {
     setIsConfirmOpen(true);
   };
@@ -271,6 +299,7 @@ const EditConsultation = () => {
       {
         loading: 'Updating consultation...',
         success: (res) => {
+          draft.finish();
           toast.success('Consultation updated successfully');
           // after update go back to medical history
           navigate(`/dashboard/doctor/medical-history/${patientId}`, {
@@ -328,6 +357,11 @@ const EditConsultation = () => {
               </div>
             </div>
           </div>
+
+          <DraftNotice
+            draft={draft}
+            note={filesToAddAgain.length > 0 ? `Add these files again: ${filesToAddAgain.join(", ")}.` : ""}
+          />
 
           {/* Visit Reason & Diagnosis Section */}
           <div className="grid grid-cols-1 gap-4">
