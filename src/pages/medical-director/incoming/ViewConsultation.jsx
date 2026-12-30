@@ -521,7 +521,7 @@ const ViewConsultation = () => {
 
       if (examinationResult.status === 'fulfilled') {
         const response = examinationResult.value;
-        const data = response?.data?.examination ?? response?.data ?? response;
+        const data = response?.data?.examination ?? response?.data;
         setExamination(data && !Array.isArray(data) ? data : null);
       } else {
         setExamination(null);
@@ -1385,7 +1385,7 @@ const ViewConsultation = () => {
         consultationId={consultationId}
         patientId={patientId}
         dependantId={consultation?.dependantId || null}
-        review={editingReview}
+        review={editingReview === 'new' ? null : editingReview}
         onClose={() => setEditingReview(null)}
         onReviewAdded={() => {
           setEditingReview(null);
@@ -1910,6 +1910,18 @@ const ViewConsultation = () => {
                           Review of Systems
                           {reviewOfSystems.length > 0 && ` (${reviewOfSystems.length})`}
                         </span>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="btn btn-xs btn-ghost text-primary absolute right-9 top-2 z-20"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setEditingReview('new');
+                            }}
+                          >
+                            + Add
+                          </button>
+                        )}
                       </div>
                       <div className="collapse-content">
                         {reviewOfSystems.length > 0 ? (
@@ -1950,7 +1962,7 @@ const ViewConsultation = () => {
                         Physical Examination
                         {examination?.findings?.length > 0 && ` (${examination.findings.length})`}
                       </span>
-                        {canEdit && examination && (
+                        {canEdit && (
                           <button
                             type="button"
                             className="btn btn-xs btn-ghost text-primary absolute right-9 top-2 z-20"
@@ -1959,7 +1971,7 @@ const ViewConsultation = () => {
                               setEditingExamination(true);
                             }}
                           >
-                            <FaEdit /> Edit
+                            {examination ? <><FaEdit /> Edit</> : '+ Add'}
                           </button>
                         )}
                       </div>

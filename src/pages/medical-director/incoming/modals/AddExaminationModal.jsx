@@ -8,6 +8,7 @@ import {
   getExaminationTemplates,
   updateExamination,
 } from '@/services/api/examinationAPI';
+import { tickedWithoutFindings } from '@/utils/clinicalAssessment';
 
 const SYSTEMS = [
   'CVS',
@@ -148,10 +149,18 @@ const AddExaminationModal = ({
   const handleSubmit = async (event) => {
     event.preventDefault();
 
+    const unfinished = tickedWithoutFindings(findings);
+    if (unfinished) {
+      toast.error(`Write the findings for ${unfinished.system}, or untick Normal`);
+      return;
+    }
     const validFindings = findings.filter(
       (item) => item.system && item.findings.trim()
     );
-
+    if (!examination && !validFindings.length && !generalNotes.trim()) {
+      toast.error('Write the examination notes or at least one finding');
+      return;
+    }
 
     setSaving(true);
 

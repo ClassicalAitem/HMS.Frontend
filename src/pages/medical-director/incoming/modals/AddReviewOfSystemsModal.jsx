@@ -8,6 +8,7 @@ import {
   getReviewOfSystemsTemplates,
   updateReviewOfSystems,
 } from '@/services/api/reviewOfSystemAPI';
+import { tickedWithoutFindings } from '@/utils/clinicalAssessment';
 import { REVIEW_OF_SYSTEMS } from '@/constants/reviewOfSystem';
 
 const SYSTEMS = Object.values(REVIEW_OF_SYSTEMS);
@@ -90,6 +91,11 @@ const AddReviewOfSystemsModal = ({
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    const unfinished = tickedWithoutFindings(reviews);
+    if (unfinished) {
+      toast.error(`Write the findings for ${unfinished.system}, or untick Normal`);
+      return;
+    }
     const validReviews = reviews.filter((item) => item.system && item.findings.trim());
     if (!validReviews.length) {
       toast.error('Add at least one review of systems entry');
