@@ -38,6 +38,9 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT }}
           script: |
+            # Stop at the first failure, so the live files are only replaced after a good build
+            set -e
+
             echo "🚀 Starting TEST deployment..."
 
             cd /root/HMS.Frontend-Test
@@ -49,7 +52,7 @@ jobs:
             cp /root/.env.test .env
 
             npm install
-            npm run build 2>&1 | tee /tmp/hms-test-build.log || (echo "❌ Build failed:" && cat /tmp/hms-test-build.log && exit 1)
+            npm run build
 
             rm -rf /var/www/hms-frontend-test/*
             cp -r dist/* /var/www/hms-frontend-test/
@@ -73,6 +76,9 @@ jobs:
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT }}
           script: |
+            # Stop at the first failure, so the live files are only replaced after a good build
+            set -e
+
             echo "🚀 Starting PROD deployment..."
 
             cd /root/HMS.Frontend
@@ -84,7 +90,7 @@ jobs:
             cp /root/.env.prod .env
 
             npm install
-            npm run build 2>&1 | tee /tmp/hms-build.log || (echo "❌ Build failed:" && cat /tmp/hms-build.log && exit 1)
+            npm run build
 
             rm -rf /var/www/hms-frontend/*
             cp -r dist/* /var/www/hms-frontend/
