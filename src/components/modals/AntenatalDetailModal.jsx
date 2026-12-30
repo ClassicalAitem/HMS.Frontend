@@ -9,6 +9,7 @@ import { getAdmissionsByAntenatalId } from '@/services/api/admissionApi';
 import apiClient from '@/services/api/apiClient';
 import { HmoStatusBadge } from './ConsultationDetailModal';
 import PresentPregnancyList from '@/components/antenatal/PresentPregnancyList';
+import { routineTestsOf } from '@/utils/routineTests';
 import { pregnancyOf } from '@/utils/presentPregnancy';
 import { normalizeAntenatalComplaints } from '@/utils/antenatalComplaints';
 import {
@@ -54,26 +55,6 @@ const hasArray = (arr) => Array.isArray(arr) && arr.length > 0;
 
 const getAntenatalRecordId = (record) =>
   record?._id || record?.id || record?.antenatalId || record?.recordId || record?.__wrapperId || null;
-
-const getRoutineTestField = (record, field) => {
-  if (!record) return '—';
-  const routine = Array.isArray(record.routineTest)
-    ? record.routineTest[0]
-    : (record.routineTest || record.routineTests || record.presentPregnancyHistories?.[0]?.routineTest);
-  if (!routine) return '—';
-  const normField = String(field || '').toLowerCase();
-  if (normField === 'abo' || normField === 'bloodgroup') {
-    return routine.ABO || routine.abo || routine.bloodGroup || routine.BloodGroup || '—';
-  }
-  if (normField === 'genotype') {
-    return routine.GENOTYPE || routine.genotype || routine.Genotype || '—';
-  }
-  if (normField === 'pcv') return routine.PCV || routine.pcv || '—';
-  if (normField === 'rvs') return routine.RVS || routine.rvs || '—';
-  if (normField === 'vdrl') return routine.VDRL || routine.vdrl || '—';
-  if (normField === 'hbv') return routine.HBV || routine.hbv || '—';
-  return routine[field] || routine[field.toUpperCase?.()] || routine[field.toLowerCase?.()] || '—';
-};
 
 const AntenatalDetailModal = ({
   antenatalRecord,
@@ -256,15 +237,8 @@ const AntenatalDetailModal = ({
     );
   };
 
-  const routineTests = [
-    { label: 'Blood Group (ABO)', value: getRoutineTestField(r, 'ABO') },
-    { label: 'Genotype', value: getRoutineTestField(r, 'GENOTYPE') },
-    { label: 'PCV', value: getRoutineTestField(r, 'PCV') },
-    { label: 'RVS', value: getRoutineTestField(r, 'RVS') },
-    { label: 'VDRL', value: getRoutineTestField(r, 'VDRL') },
-    { label: 'HBV', value: getRoutineTestField(r, 'HBV') },
-  ];
-  const hasRoutineTests = routineTests.some((t) => t.value && t.value !== '—');
+  const routineTests = routineTestsOf(r);
+  const hasRoutineTests = routineTests.some((t) => t.value);
 
   return (
     <div
@@ -437,7 +411,9 @@ const AntenatalDetailModal = ({
                   {routineTests.map((t) => (
                     <div key={t.label} className="p-3 rounded-lg bg-base-200/50">
                       <span className="text-sm text-base-content/60 block">{t.label}</span>
-                      <span className="font-bold text-lg text-base-content">{t.value}</span>
+                      <span className="font-bold text-lg text-base-content">{t.value || '—'}</span>
+                      {t.resultedAt && <span className="block text-xs text-base-content/60">From the lab result</span>}
+                      {t.typed && <span className="block text-xs text-base-content/60">Typed on the record: {t.typed}</span>}
                     </div>
                   ))}
                 </div>

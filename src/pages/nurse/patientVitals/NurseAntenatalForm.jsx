@@ -82,6 +82,7 @@ const NurseAntenatalForm = () => {
   const [editedRecordId, setEditedRecordId] = useState(location?.state?.recordId || null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [openedWithIds, setOpenedWithIds] = useState([]);
+  const [labTests, setLabTests] = useState({});
 
   const [selectedDependantId, setSelectedDependantId] = useState(incomingDependantId || "");
 
@@ -265,6 +266,7 @@ const NurseAntenatalForm = () => {
         const loaded = transformBackendToFrontend(record, nurseName);
         setFormData(loaded);
         setOpenedWithIds(loadedItemIds(loaded));
+        setLabTests(record.labRoutineTests || {});
         setEditedRecordId(antenatalIdOf(record));
         setSelectedDependantId(record.dependantId || "");
       } catch (err) {
@@ -813,6 +815,11 @@ const NurseAntenatalForm = () => {
                         value={formData.routineTest[field]}
                         onChange={(e) => updateRoutineTest(field, e.target.value)}
                       />
+                    )}
+                    {labTests[field.toUpperCase()] && (
+                      <p className="mt-1 text-xs text-base-content/70">
+                        Lab result: <span className="font-semibold">{labTests[field.toUpperCase()].value}</span>. Shows on the record by itself.
+                      </p>
                     )}
                   </div>
                 ))}

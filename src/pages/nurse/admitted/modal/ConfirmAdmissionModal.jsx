@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FaTimes, FaChevronDown, FaCheck, FaTrash, FaMinus, FaPlus } from 'react-icons/fa';
 import toast from 'react-hot-toast';
+import { filledRoutineTests } from '@/utils/routineTests';
 import {
   cancelAdmission,
   confirmAdmission,
@@ -941,7 +942,7 @@ const ConfirmAdmissionModal = ({
           ['Medical history', antenatalRecord.medicalHistories],
           ['Family history', antenatalRecord.familyHistories],
           ['Obstetric history', antenatalRecord.obstetricHistories],
-          ['Routine tests', antenatalRecord.routineTest],
+          ['Routine tests', filledRoutineTests(antenatalRecord)],
           ['Antenatal examinations', antenatalRecord.anteNatalExamination],
         ].map(([title, source]) => {
           const records = Array.isArray(source) ? source : source ? [source] : [];

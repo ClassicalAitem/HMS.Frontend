@@ -4,6 +4,7 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { FaTimes, FaPlus, FaHospital, FaTrash, FaBed } from 'react-icons/fa';
 import toast from 'react-hot-toast';
+import { filledRoutineTests } from '@/utils/routineTests';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { getServiceCharges } from '@/services/api/serviceChargesAPI';
 import { getAllWards } from '@/services/api/wardAPI';
@@ -495,7 +496,7 @@ const AdmissionModal = ({
                 <AntenatalSummarySection title="Medical history" records={antenatalRecord?.medicalHistories || []} />
                 <AntenatalSummarySection title="Family history" records={antenatalRecord?.familyHistories || []} />
                 <AntenatalSummarySection title="Obstetric history" records={antenatalRecord?.obstetricHistories || []} />
-                <AntenatalSummarySection title="Routine tests" records={antenatalRecord?.routineTest || []} />
+                <AntenatalSummarySection title="Routine tests" records={filledRoutineTests(antenatalRecord)} />
                 <AntenatalSummarySection title="Antenatal examinations" records={antenatalRecord?.anteNatalExamination || []} />
 
                 <section className="rounded-xl border border-base-300 p-4">

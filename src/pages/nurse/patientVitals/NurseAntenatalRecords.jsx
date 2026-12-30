@@ -11,6 +11,7 @@ import { LabResultDetailsModal } from "@/components/modals";
 import DeliverySummary from "@/components/antenatal/DeliverySummary";
 import PresentPregnancyList from "@/components/antenatal/PresentPregnancyList";
 import { antenatalIdOf } from "@/utils/antenatalRecord";
+import { routineTestValue } from '@/utils/routineTests';
 import { pregnancyOf } from "@/utils/presentPregnancy";
 import { usersAPI } from "@/services/api/usersAPI";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
@@ -385,12 +386,7 @@ const NurseAntenatalRecords = () => {
   const getPresentPregnancy = pregnancyOf;
   const getExams = (record) =>
     record?.antenatalExaminations || record?.anteNatalExamination || [];
-  const getRoutineTestField = (record, field) => {
-    if (!record) return '—';
-    const routine = Array.isArray(record.routineTest) ? record.routineTest[0] : record.routineTest;
-    if (!routine) return '—';
-    return routine[field] || routine[field.toLowerCase?.()] || routine[field.toUpperCase?.()] || '—';
-  };
+  const getRoutineTestField = (record, field) => routineTestValue(record, field) || '—';
 
   const handleEditRecord = (record) => {
     navigate(`/dashboard/nurse/patient/${patientId}/antenatal-records/edit/${antenatalIdOf(record)}`, {

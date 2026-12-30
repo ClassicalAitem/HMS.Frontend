@@ -13,6 +13,7 @@ import { getPatientById } from '@/services/api/patientsAPI';
 import { normalizeAntenatalComplaints } from '@/utils/antenatalComplaints';
 import { antenatalIdOf, dateOrText, pregnancyOf, staffName, visitsOf, weeksOf } from '@/utils/antenatalRecord';
 import { pregnancyEntriesOf } from '@/utils/presentPregnancy';
+import { routineTestsOf } from '@/utils/routineTests';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import WhatChanged from '@/components/patient-details/WhatChanged';
@@ -41,7 +42,7 @@ const Nothing = ({ children }) => <p className="py-3 text-center text-sm text-ba
 /** Label and answer pairs. Anything not filled in says so, rather than reading as a "No". */
 const Answers = ({ items }) => (
   <dl className="divide-y divide-base-200 text-sm">
-    {items.map(([label, value]) => (
+    {items.map(([label, value, note]) => (
       <div key={label} className="flex justify-between gap-4 py-2 first:pt-0 last:pb-0">
         <dt className="shrink-0 text-base-content/70">{label}</dt>
         <dd
@@ -50,6 +51,7 @@ const Answers = ({ items }) => (
           }`}
         >
           {value || 'Not recorded'}
+          {note && <span className="block text-xs font-normal text-base-content/60">{note}</span>}
         </dd>
       </div>
     ))}
@@ -236,7 +238,6 @@ const AntenatalRecordView = ({ basePath }) => {
   const pregnancy = pregnancyOf(record);
   const visits = visitsOf(record);
   const [lastVisit = {}] = visits;
-  const tests = (Array.isArray(record.routineTest) ? record.routineTest[0] : record.routineTest) || {};
   const medical = record.medicalHistories?.[0] || {};
   const family = record.familyHistories?.[0] || {};
   const obstetric = record.obstetricHistories || [];
@@ -393,14 +394,11 @@ const AntenatalRecordView = ({ basePath }) => {
 
           <Card id="tests" icon={FaNotesMedical} title="Routine Tests">
             <Answers
-              items={[
-                ['Blood group (ABO)', tests.ABO || tests.abo],
-                ['Genotype', tests.GENOTYPE || tests.genotype],
-                ['PCV', tests.PCV || tests.pcv],
-                ['RVS', tests.RVS || tests.rvs],
-                ['HBV', tests.HBV || tests.hbv],
-                ['VDRL', tests.VDRL || tests.vdrl],
-              ]}
+              items={routineTestsOf(record).map(({ label, value, resultedAt, typed }) => [
+                label,
+                value,
+                resultedAt && `Lab result, ${formatNigeriaDate(resultedAt)}${typed ? `. Typed on the record: ${typed}` : ''}`,
+              ])}
             />
           </Card>
 
