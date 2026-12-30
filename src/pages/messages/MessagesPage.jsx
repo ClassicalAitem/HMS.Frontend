@@ -12,7 +12,7 @@ import {
   mergeLoadedMessages,
   mergeMessage,
 } from "@/utils/chatMessages";
-import { getSocket } from "@/services/socket";
+import { getSocket, joinChat } from "@/services/socket";
 import { setOpenChat } from "@/utils/openChat";
 import StaffDirectoryModal from "@/components/chat/StaffDirectoryModal";
 import BroadcastModal from "@/components/chat/BroadcastModal";
@@ -127,7 +127,7 @@ export const MessagesPage = () => {
     const cached = getCachedMessages(currentUserId, convId);
     setMessages(cached || []);
     setLoadingMessages(!cached);
-    getSocket().emit("chat:join", { conversationId: convId });
+    joinChat(convId);
     try {
       const res = await chatAPI.getMessages(convId);
       // Another chat was opened while this one was loading
