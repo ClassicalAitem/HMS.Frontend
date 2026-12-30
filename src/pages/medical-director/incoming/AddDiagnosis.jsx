@@ -23,8 +23,18 @@ import { getInventories } from "@/services/api/inventoryAPI";
 import CurrentVitalsCard from "@/components/doctor/patient/CurrentVitalsCard";
 import KolakLoader from "@/components/common/KolakLoader";
 
-import AddExaminationModal from "./modals/AddExaminationModal";
-import AddReviewOfSystemsModal from "./modals/AddReviewOfSystemsModal";
+import ClinicalAssessmentFields from "@/components/consultation/ClinicalAssessmentFields";
+import { emptyEntry, saveClinicalAssessment, tickedWithoutFindings } from "@/utils/clinicalAssessment";
+import { createReviewOfSystems, getReviewOfSystemsByConsultationId } from "@/services/api/reviewOfSystemAPI";
+import { createExamination, getExaminationByConsultationId, updateExamination } from "@/services/api/examinationAPI";
+
+const assessmentAPI = {
+  createReviews: createReviewOfSystems,
+  getReviews: getReviewOfSystemsByConsultationId,
+  createExamination,
+  getExamination: getExaminationByConsultationId,
+  updateExamination,
+};
 
 const AddDiagnosis = () => {
   const { patientId } = useParams();
@@ -69,12 +79,13 @@ const AddDiagnosis = () => {
   const [visitReason, setVisitReason] = useState(isPostnatalConsultation ? "Postnatal care" : "");
   const [historyOfPresentingComplaint, setHistoryOfPresentingComplaint] = useState("");
   const [diagnosis, setDiagnosis] = useState("");
+  const [reviews, setReviews] = useState([emptyEntry("chest")]);
+  const [examination, setExamination] = useState({ generalNotes: "", findings: [emptyEntry("CVS")] });
+  // Set once the consultation itself is saved. From then on only the two sections above can still be saved.
   const [cid, setCid] = useState(null);
   const [attachments, setAttachments] = useState([]);
   const { user } = useAppSelector((state) => state.auth);
   
-const [clinicalStep, setClinicalStep] = useState(null);
-const [createdConsultationId, setCreatedConsultationId] = useState(null);
 
   const [activeModal, setActiveModal] = useState(null);
     const [isRecordOpen, setIsRecordOpen] = useState(false);
@@ -340,7 +351,7 @@ const isFemale = useMemo(() => {
   };
 
   const [filesToAddAgain, setFilesToAddAgain] = useState([]);
-  // Kept until the examination step is done, so a logout in between continues with that step
+  // Kept until everything is saved, so a logout in between continues with what is left
   // instead of an empty form that would create the consultation twice.
   const draft = useAutosave({
     draftKey: `consultation:new:${isPostnatalConsultation ? "postnatal:" : ""}${patientId}:${selectedDependantId || "self"}`,
@@ -349,7 +360,7 @@ const isFemale = useMemo(() => {
       complaints, medicalHistory, surgicalHistory, familyHistory, socialHistory, allergicHistory,
       gynaecologicalHistory, obstetricsHistory, notes, visitReason, historyOfPresentingComplaint,
       fileNames: attachments.map((file) => file.name),
-      cid, createdConsultationId, clinicalStep,
+      reviews, examination, cid,
     },
     restore: (saved) => {
       setComplaints(saved.complaints);
@@ -363,14 +374,64 @@ const isFemale = useMemo(() => {
       setNotes(saved.notes);
       setVisitReason(saved.visitReason);
       setHistoryOfPresentingComplaint(saved.historyOfPresentingComplaint);
-      setFilesToAddAgain(saved.createdConsultationId ? [] : saved.fileNames);
+      setFilesToAddAgain(saved.cid ? [] : saved.fileNames);
       setCid(saved.cid);
-      setCreatedConsultationId(saved.createdConsultationId);
-      setClinicalStep(saved.clinicalStep);
+      // Work kept before these sections were part of this form does not have them.
+      if (saved.reviews) setReviews(saved.reviews);
+      if (saved.examination) setExamination(saved.examination);
     },
   });
 
-  const onSave = () => setIsConfirmOpen(true);
+  const openConsultation = (consultationId) => {
+    draft.finish();
+    navigate(`/dashboard/medical-director/medical-history/${patientId}/consultation/${consultationId}`, {
+      state: {
+        from: "incoming",
+        patientSnapshot: patient,
+        dependantId: selectedDependantId || null,
+        dependantSnapshot: selectedDependant || null,
+      },
+    });
+  };
+
+  /** Saves Review of Systems and Examination, then opens the consultation. Stays here if one fails. */
+  const finishConsultation = async (consultationId, { toastId, retrying }) => {
+    const failed = await saveClinicalAssessment({
+      api: assessmentAPI,
+      consultationId,
+      patientId,
+      dependantId: selectedDependantId || null,
+      reviews,
+      examination,
+      retrying,
+    });
+    if (failed.length > 0) {
+      toast.error(`The consultation is saved, but ${failed.join(" and ")} could not be saved. Please try again.`, { id: toastId });
+      return;
+    }
+    toast.success("Consultation saved successfully", { id: toastId });
+    openConsultation(consultationId);
+  };
+
+  const onSave = async () => {
+    const unfinished = [["Review of Systems", reviews], ["Examination", examination.findings]]
+      .map(([title, entries]) => [title, tickedWithoutFindings(entries)])
+      .find(([, entry]) => entry);
+    if (unfinished) {
+      toast.error(`${unfinished[0]}: write the findings for ${unfinished[1].system}, or untick Normal`);
+      return;
+    }
+    if (!cid) {
+      setIsConfirmOpen(true);
+      return;
+    }
+    setSaving(true);
+    try {
+      await finishConsultation(cid, { toastId: toast.loading("Saving..."), retrying: true });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // ✅ Fix 4 — handleConfirmSave is now clean with dependantId included
 const handleConfirmSave = async () => {
@@ -442,11 +503,7 @@ const handleConfirmSave = async () => {
     const data = res?.data ?? res;
     const newConsultationId = data.id || data._id;
     setCid(newConsultationId);
-    setCreatedConsultationId(newConsultationId);   
-    
-    toast.success("Consultation saved successfully", { id: toastId });
-    
-    setClinicalStep('reviewOfSystems');
+    await finishConsultation(newConsultationId, { toastId, retrying: false });
   } catch (err) {
     const errorMsg = err?.response?.data?.message || "Failed to save consultation";
     toast.error(errorMsg, { id: toastId });
@@ -511,6 +568,8 @@ const handleConfirmSave = async () => {
             note={filesToAddAgain.length > 0 ? `Add these files again: ${filesToAddAgain.join(", ")}.` : ""}
           />
 
+          {/* Once the consultation is saved, changes here would not be saved any more */}
+          <fieldset disabled={Boolean(cid)} className="contents">
           {/* Visit Reason */}
           <div className="card bg-base-100 shadow-sm">
             <div className="card-body p-4">
@@ -799,7 +858,18 @@ const handleConfirmSave = async () => {
             </div>
           </div>
 
+          </fieldset>
+
+          <ClinicalAssessmentFields
+            reviews={reviews}
+            onReviewsChange={setReviews}
+            examination={examination}
+            onExaminationChange={setExamination}
+            disabled={saving}
+          />
+
           {/* Attachments */}
+          <fieldset disabled={Boolean(cid)} className="contents">
           <div className="card bg-base-100 shadow-sm">
             <div className="card-body p-4">
               <h3 className="card-title text-lg font-semibold text-base-content mb-3">
@@ -830,6 +900,14 @@ const handleConfirmSave = async () => {
             </div>
           </div>
 
+          </fieldset>
+
+          {cid && !saving && (
+            <div role="alert" className="alert alert-warning">
+              The consultation is already saved. Save what is left in Review of Systems and Examination, or open the consultation.
+            </div>
+          )}
+
           {/* Action Buttons */}
           <div className="flex justify-center gap-4 pt-4 pb-12">
             <button
@@ -837,23 +915,17 @@ const handleConfirmSave = async () => {
               onClick={onSave}
               disabled={saving}
             >
-              Save Now
+              {cid ? "Save what is left" : "Save Now"}
             </button>
-           {cid && (
-          <button
-            className="btn btn-outline border-base-300 text-base-content px-12 h-12 text-lg font-normal normal-case rounded-md"
-            onClick={() => { draft.finish(); navigate(`/dashboard/medical-director/medical-history/${patientId}/consultation/${cid}`, {
-              state: {
-                from: fromIncoming ? "incoming" : "patients",
-                patientSnapshot: patient,
-                dependantId: incomingDependantId,
-                dependantSnapshot: selectedDependant || fullDependantRecord || incomingDependantSnapshot,
-              },
-            }); }}
-          >
-            Next
-          </button>
-        )}
+            {cid && (
+              <button
+                className="btn btn-outline border-base-300 text-base-content px-12 h-12 text-lg font-normal normal-case rounded-md"
+                onClick={() => openConsultation(cid)}
+                disabled={saving}
+              >
+                Open Consultation
+              </button>
+            )}
           </div>
         </div>
  
@@ -876,40 +948,6 @@ const handleConfirmSave = async () => {
         message={`Are you sure you want to save this ${isPostnatalConsultation ? "postnatal " : ""}consultation? This action cannot be undone.`}
         confirmText={isPostnatalConsultation ? "Save Post Natal Consultation" : "Save Consultation"}
         cancelText="Cancel"
-      />
-          <AddReviewOfSystemsModal
-        isOpen={clinicalStep === 'reviewOfSystems'}
-        consultationId={createdConsultationId}
-        patientId={patientId}
-        dependantId={selectedDependantId || null}
-        onReviewAdded={() => {}}
-        onClose={() => setClinicalStep('examination')}
-      />
-      <AddExaminationModal
-        isOpen={clinicalStep === 'examination'}
-        consultationId={createdConsultationId}
-        onSkip={() => {
-          draft.finish();
-          setClinicalStep(null);
-          navigate(`/dashboard/medical-director/medical-history/${patientId}/consultation/${cid}`, {
-            state: {
-              from: 'incoming',
-              dependantId: selectedDependantId || null,
-              dependantSnapshot: selectedDependant || null,
-            },
-          });
-        }}
-        onSaved={() => {
-          draft.finish();
-          setClinicalStep(null);
-          navigate(`/dashboard/medical-director/medical-history/${patientId}/consultation/${cid}`, {
-            state: {
-              from: 'incoming',
-              dependantId: selectedDependantId || null,
-              dependantSnapshot: selectedDependant || null,
-            },
-          });
-        }}
       />
          </div>
 
