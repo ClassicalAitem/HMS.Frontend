@@ -1,3 +1,4 @@
+import { pregnancyOf } from '@/utils/presentPregnancy';
 import React, { useEffect, useState } from 'react';
 import { getConsultations } from '@/services/api/consultationAPI';
 import { getAnteNatalRecordByPatientId, unwrapAnteNatalRecords } from '@/services/api/anteNatalAPI';
@@ -153,7 +154,7 @@ const ConsultationAntenatalHistory = ({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {antenatalRecords.map((record, index) => {
-              const pregnancy = record.presentPregnancyHistories?.[0] || record.presentPregnancy;
+              const pregnancy = pregnancyOf(record);
               return (
                 <button
                   key={record.id || record._id || record.__wrapperId || index}

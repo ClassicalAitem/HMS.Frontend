@@ -937,7 +937,7 @@ const ConfirmAdmissionModal = ({
                 }]
               : []),
           ]],
-          ['Present pregnancy history', antenatalRecord.presentPregnancyHistories],
+          ['History of present pregnancy', antenatalRecord.presentPregnancyHistories],
           ['Medical history', antenatalRecord.medicalHistories],
           ['Family history', antenatalRecord.familyHistories],
           ['Obstetric history', antenatalRecord.obstetricHistories],
@@ -959,7 +959,7 @@ const ConfirmAdmissionModal = ({
                   <dl key={record._id || index} className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
                     {Object.entries(record)
                       .filter(([key, value]) =>
-                        !['_id', 'id', '__v', 'createdAt', 'updatedAt'].includes(key) &&
+                        !['_id', 'id', '__v', 'createdAt', 'updatedAt', 'itemId', 'addedAt', 'addedById', 'addedByRole', 'locked'].includes(key) &&
                         value !== null && value !== undefined && String(value).trim() !== ''
                       )
                       .map(([key, value]) => (

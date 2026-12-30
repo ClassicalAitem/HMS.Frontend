@@ -59,6 +59,9 @@ const createAdmissionSchema = (
 const hasContent = (value) =>
   value !== null && value !== undefined && String(value).trim() !== '';
 
+// Kept by the system on each entry, of no use to the reader
+const STAMP_KEYS = ['itemId', 'addedAt', 'addedById', 'addedByRole', 'locked'];
+
 const AntenatalSummarySection = ({ title, records = [] }) => {
   const rows = Array.isArray(records) ? records : records ? [records] : [];
   const entries = rows.flatMap((record) =>
@@ -66,6 +69,7 @@ const AntenatalSummarySection = ({ title, records = [] }) => {
       key !== '_id' &&
       key !== 'id' &&
       key !== '__v' &&
+      !STAMP_KEYS.includes(key) &&
       hasContent(value)
     )
   );
@@ -479,7 +483,7 @@ const AdmissionModal = ({
                   </p>
                 </div>
                 <AntenatalSummarySection
-                  title="Present pregnancy"
+                  title="History of present pregnancy"
                   records={antenatalRecord?.presentPregnancyHistories || []}
                 />
                 <AntenatalSummarySection title="Complaints and diagnosis" records={[

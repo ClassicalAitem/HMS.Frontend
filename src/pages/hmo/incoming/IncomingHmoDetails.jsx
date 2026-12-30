@@ -1,3 +1,4 @@
+import { pregnancyOf } from '@/utils/presentPregnancy';
 import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { getDependantById } from "@/services/api/dependantAPI";
@@ -1513,7 +1514,7 @@ useEffect(() => {
               <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {antenatalRecords.map((rec, idx) => {
                   const isDep = !!rec.dependantId;
-                  const present = rec.presentPregnancyHistories?.[0] || rec.presentPregnancy;
+                  const present = pregnancyOf(rec);
                   return (
                     <button
                       key={rec.id || rec._id || idx}

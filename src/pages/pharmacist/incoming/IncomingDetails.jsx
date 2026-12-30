@@ -1,3 +1,4 @@
+import { pregnancyOf } from '@/utils/presentPregnancy';
 import React, { useEffect, useMemo, useState } from 'react'
 import WhatChanged from '@/components/patient-details/WhatChanged';
 import { useAppSelector } from '@/store/hooks'
@@ -1133,7 +1134,7 @@ const getDispenseInfo = (med) => {
               ) : (
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
                   {antenatalRecords.map((rec, idx) => {
-                    const present = rec.presentPregnancyHistories?.[0] || rec.presentPregnancy
+                    const present = pregnancyOf(rec)
                     return (
                       <button
                         key={rec.id || rec._id || idx}

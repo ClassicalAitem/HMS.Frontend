@@ -8,6 +8,7 @@ export const itemStamp = (item) => ({
 const LISTS = [
   ['complaints', 'complaints'],
   ['obstetricHistories', 'previousObstetricHistory'],
+  ['presentPregnancyHistories', 'presentPregnancies'],
   ['anteNatalExamination', 'antenatalExaminations'],
 ];
 

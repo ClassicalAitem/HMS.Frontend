@@ -1,3 +1,4 @@
+import { pregnancyOf } from "@/utils/presentPregnancy";
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import WhatChanged from '@/components/patient-details/WhatChanged';
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -964,7 +965,7 @@ useEffect(() => {
                 ) : (
                   <div className="space-y-3">
                     {antenatalRecords.map((rec, idx) => {
-                      const present = rec.presentPregnancyHistories?.[0] || rec.presentPregnancy;
+                      const present = pregnancyOf(rec);
                       const staffName = rec.createdByName || rec.doctorName || rec.nurseName || '';
                       return (
                         <article
@@ -1147,7 +1148,7 @@ useEffect(() => {
                     </thead>
                     <tbody>
                       {antenatalRecords.slice(0, 4).map((record, idx) => {
-                        const presentPregnancy = record?.presentPregnancy || record?.presentPregnancyHistories?.[0] || {};
+                        const presentPregnancy = pregnancyOf(record);
                         const recordIndex = record.__originalIndex ?? idx;
                         return (
                           <tr key={record._id || record.id || idx}>
@@ -1190,7 +1191,7 @@ useEffect(() => {
               )}
 
               {selectedAntenatalRecord && (() => {
-                const pregnancyData = selectedAntenatalRecord?.presentPregnancy || selectedAntenatalRecord?.presentPregnancyHistories?.[0] || {};
+                const pregnancyData = pregnancyOf(selectedAntenatalRecord);
                 const selectedRecordIndex = selectedAntenatalRecord.__originalIndex ?? 0;
                 return (
                 <div className="mt-4 p-3 border rounded-lg bg-base-200">

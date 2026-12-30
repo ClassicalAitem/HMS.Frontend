@@ -23,6 +23,13 @@ import { IoIosCloseCircleOutline } from "react-icons/io";
 import { formatAntenatalUrine, parseAntenatalUrine } from "@/utils/antenatalUrine";
 import AntenatalComplaintsSection from "@/components/antenatal/AntenatalComplaintsSection";
 import LockedNote from "@/components/antenatal/LockedNote";
+import PresentPregnancyFields from "@/components/antenatal/PresentPregnancyFields";
+import {
+  newPregnancyEntry,
+  pregnancyEntriesToForm,
+  pregnancyEntriesToSave,
+  upgradePregnancyDraft,
+} from "@/utils/presentPregnancy";
 import { LOCKED_NOTICE, itemStamp, loadedItemIds, removedItemIds } from "@/utils/antenatalItems";
 import {
   createAntenatalComplaint,
@@ -38,12 +45,7 @@ const emptyForm = (doctorName = "") => ({
   },
   familyHistory: { twins: '', malformation: '', tuberculosis: '' },
   previousObstetricHistory: [],
-  presentPregnancy: {
-    dateOfBooking: '', lmp: '', edd: '', bleeding: '',
-    durationInWeeks: '', fmf: '', headache: '', vomiting: '',
-    oedema: '', constipation: '', urinarySymptoms: '', jaundice: '',
-    otherSymptoms: '', vaginalDischarge: '', takenBy: doctorName
-  },
+  presentPregnancies: [newPregnancyEntry()],
   antenatalExaminations: [],
 
 });
@@ -238,7 +240,6 @@ useEffect(() => {
     if (doctorName && !isEditing) {
       setFormData(prev => ({
         ...prev,
-        presentPregnancy: { ...prev.presentPregnancy, takenBy: doctorName },
         antenatalExaminations: (prev.antenatalExaminations || []).map(exam => ({
           ...exam,
           signature: exam.signature || doctorName,
@@ -311,23 +312,7 @@ useEffect(() => {
         ageOfDeath: item.ageAtDeath || '',
         causeOfDeath: item.causeOfDeath || ''
       })),
-      presentPregnancy: {
-        dateOfBooking: backendData.presentPregnancyHistories?.[0]?.dateOfBooking || '',
-        lmp: backendData.presentPregnancyHistories?.[0]?.LMP || '',
-        edd: backendData.presentPregnancyHistories?.[0]?.EDD || '',
-        bleeding: backendData.presentPregnancyHistories?.[0]?.bleeding || '',
-        durationInWeeks: backendData.presentPregnancyHistories?.[0]?.durationOfPregnancyInWeek || '',
-        fmf: backendData.presentPregnancyHistories?.[0]?.FMF || '',
-        headache: backendData.presentPregnancyHistories?.[0]?.headache || '',
-        vomiting: backendData.presentPregnancyHistories?.[0]?.vomiting || '',
-        oedema: backendData.presentPregnancyHistories?.[0]?.oedema || '',
-        constipation: backendData.presentPregnancyHistories?.[0]?.constipation || '',
-        urinarySymptoms: backendData.presentPregnancyHistories?.[0]?.urinarySymptoms || '',
-        jaundice: backendData.presentPregnancyHistories?.[0]?.jaundice || '',
-        otherSymptoms: backendData.presentPregnancyHistories?.[0]?.otherSymptoms || '',
-        vaginalDischarge: backendData.presentPregnancyHistories?.[0]?.vaginalDischarge || '',
-        takenBy: backendData.presentPregnancyHistories?.[0]?.takenBy || docName
-      },
+      presentPregnancies: pregnancyEntriesToForm(backendData),
       antenatalExaminations: (backendData.anteNatalExamination || []).map(item => ({
         ...itemStamp(item),
         date: item.Date ? new Date(item.Date).toISOString().split('T')[0] : '',
@@ -398,22 +383,8 @@ useEffect(() => {
       }));
     if (obs.length > 0) out.obstetricHistories = obs;
 
-    const preg = {};
-    if (fd.presentPregnancy.dateOfBooking?.trim()) preg.dateOfBooking = fd.presentPregnancy.dateOfBooking.trim();
-    if (fd.presentPregnancy.lmp?.trim()) preg.LMP = fd.presentPregnancy.lmp.trim();
-    if (fd.presentPregnancy.edd?.trim()) preg.EDD = fd.presentPregnancy.edd.trim();
-    if (fd.presentPregnancy.bleeding?.trim()) preg.bleeding = fd.presentPregnancy.bleeding.trim();
-    if (fd.presentPregnancy.durationInWeeks?.trim()) preg.durationOfPregnancyInWeek = fd.presentPregnancy.durationInWeeks.trim();
-    if (fd.presentPregnancy.fmf?.trim()) preg.FMF = fd.presentPregnancy.fmf.trim();
-    if (fd.presentPregnancy.headache?.trim()) preg.headache = fd.presentPregnancy.headache.trim();
-    if (fd.presentPregnancy.vomiting?.trim()) preg.vomiting = fd.presentPregnancy.vomiting.trim();
-    if (fd.presentPregnancy.oedema?.trim()) preg.oedema = fd.presentPregnancy.oedema.trim();
-    if (fd.presentPregnancy.constipation?.trim()) preg.constipation = fd.presentPregnancy.constipation.trim();
-    if (fd.presentPregnancy.urinarySymptoms?.trim()) preg.urinarySymptoms = fd.presentPregnancy.urinarySymptoms.trim();
-    if (fd.presentPregnancy.jaundice?.trim()) preg.jaundice = fd.presentPregnancy.jaundice.trim();
-    if (fd.presentPregnancy.otherSymptoms?.trim()) preg.otherSymptoms = fd.presentPregnancy.otherSymptoms.trim();
-    if (fd.presentPregnancy.vaginalDischarge?.trim()) preg.vaginalDischarge = fd.presentPregnancy.vaginalDischarge.trim();
-    if (Object.keys(preg).length > 0) out.presentPregnancyHistories = [preg];
+    const pregnancies = pregnancyEntriesToSave(fd.presentPregnancies);
+    if (pregnancies.length > 0) out.presentPregnancyHistories = pregnancies;
 
     const exams = fd.antenatalExaminations
       .filter(i => i.itemId || i.date?.trim() || i.heightOfFundus?.trim() || i.bp?.trim() || i.urine?.trim() || (i.weight != null && String(i.weight).trim()) || (i.nextVisit != null && String(i.nextVisit).trim()))
@@ -450,7 +421,7 @@ useEffect(() => {
     // openedWithIds goes with the typing: entries a colleague added since then must not look deleted
     value: { formData, openedWithIds },
     restore: (saved) => {
-      setFormData(saved.formData);
+      setFormData(upgradePregnancyDraft(saved.formData, formData.presentPregnancies));
       setOpenedWithIds(saved.openedWithIds);
     },
   });
@@ -482,7 +453,7 @@ useEffect(() => {
   // --- Form field updaters ---
   const updateMedical = (field, value) => setFormData(p => ({ ...p, previousMedicalHistory: { ...p.previousMedicalHistory, [field]: value } }));
   const updateFamily = (field, value) => setFormData(p => ({ ...p, familyHistory: { ...p.familyHistory, [field]: value } }));
-  const updatePregnancy = (field, value) => { if (field === 'takenBy') return; setFormData(p => ({ ...p, presentPregnancy: { ...p.presentPregnancy, [field]: value } })); };
+  const updatePregnancies = (change) => setFormData(p => ({ ...p, presentPregnancies: change(p.presentPregnancies) }));
   const updateComplaint = (idx, field, value) => setFormData(p => ({
     ...p,
     complaints: p.complaints.map((item, i) => i === idx ? { ...item, [field]: value } : item),
@@ -675,40 +646,11 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
             <div className="card-body p-3 sm:p-4">
               <SectionHeader title="HISTORY OF PRESENT PREGNANCY" sectionKey="pregnancy" />
               {openSections.pregnancy && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-                {[
-                  { field: 'dateOfBooking', label: 'Date of Booking', type: 'date' },
-                  { field: 'lmp', label: 'LMP', type: 'date' },
-                  { field: 'edd', label: 'EDD', type: 'date' },
-                  { field: 'bleeding', label: 'Bleeding', type: 'text', placeholder: 'Yes/No/Details' },
-                  { field: 'durationInWeeks', label: 'EGA', type: 'text', placeholder: 'e.g. 28 weeks' },
-                  { field: 'fmf', label: 'FMF', type: 'text', placeholder: 'Fetal Movement Felt' },
-                  { field: 'headache', label: 'Headache', type: 'text', placeholder: 'Yes/No/Details' },
-                  { field: 'vomiting', label: 'Vomiting', type: 'text', placeholder: 'Yes/No/Details' },
-                  { field: 'oedema', label: 'Oedema', type: 'text', placeholder: 'Yes/No/Details' },
-                  { field: 'constipation', label: 'Constipation', type: 'text', placeholder: 'Yes/No/Details' },
-                  { field: 'urinarySymptoms', label: 'Urinary Symptoms', type: 'text', placeholder: 'Details' },
-                  { field: 'jaundice', label: 'Jaundice', type: 'text', placeholder: 'Yes/No/Details' },
-                  { field: 'otherSymptoms', label: 'Other Symptoms', type: 'text', placeholder: 'Details' },
-                  { field: 'vaginalDischarge', label: 'Vaginal Discharge', type: 'text', placeholder: 'Details' },
-                ].map(({ field, label, type, placeholder }) => (
-                  <div key={field}>
-                    <label className="label"><span className="label-text">{label}</span></label>
-                    <input
-                      type={type}
-                      className="input input-bordered w-full"
-                      placeholder={placeholder}
-                      value={formData.presentPregnancy[field]}
-                      onChange={(e) => updatePregnancy(field, e.target.value)}
-                    />
-                  </div>
-                ))}
-                <div>
-                  <label className="label"><span className="label-text">Taken By</span></label>
-                  <input type="text" className="input input-bordered w-full" value={formData.presentPregnancy.takenBy || doctorName} disabled />
-                </div>
-                
-              </div>
+                <PresentPregnancyFields
+                  entries={formData.presentPregnancies}
+                  onChange={updatePregnancies}
+                  staffName={doctorName}
+                />
               )}
             </div>
           </div>
@@ -890,7 +832,6 @@ const removeExamination = (idx) => setFormData(p => ({ ...p, antenatalExaminatio
                       onChange={(e) => updateExamination(idx, 'signature', e.target.value)}
                       disabled
                     />
-                  {/* <input type="text" className="input input-bordered w-full" value={formData.presentPregnancy.takenBy || doctorName} disabled /> */}
 
                   </td>
                 </tr>

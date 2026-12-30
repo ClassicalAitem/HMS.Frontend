@@ -1,10 +1,11 @@
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
+import { pregnancyOf } from '@/utils/presentPregnancy';
 
 // Reads the parts of an antenatal record. Older records use different names for some of them.
 
 export const antenatalIdOf = (record) => record?._id || record?.id || null;
 
-export const pregnancyOf = (record) => record?.presentPregnancyHistories?.[0] || record?.presentPregnancy || {};
+export { pregnancyOf };
 
 /** Every examination on the record, newest first. */
 export const visitsOf = (record) =>

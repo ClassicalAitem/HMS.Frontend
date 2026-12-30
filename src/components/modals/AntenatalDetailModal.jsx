@@ -8,6 +8,8 @@ import { getPatientById } from '@/services/api/patientsAPI';
 import { getAdmissionsByAntenatalId } from '@/services/api/admissionApi';
 import apiClient from '@/services/api/apiClient';
 import { HmoStatusBadge } from './ConsultationDetailModal';
+import PresentPregnancyList from '@/components/antenatal/PresentPregnancyList';
+import { pregnancyOf } from '@/utils/presentPregnancy';
 import { normalizeAntenatalComplaints } from '@/utils/antenatalComplaints';
 import {
   billLineStatus,
@@ -218,7 +220,7 @@ const AntenatalDetailModal = ({
     r.creator || r.doctor || r.createdBy,
     r.createdByName || r.doctorName || r.nurseName
   );
-  const presentPregnancy = r.presentPregnancyHistories?.[0] || r.presentPregnancy || null;
+  const presentPregnancy = pregnancyOf(r);
   const complaintEntries = normalizeAntenatalComplaints(r);
   const medicalHistory = r.medicalHistories?.[0] || null;
   const familyHistory = r.familyHistories?.[0] || null;
@@ -420,68 +422,9 @@ const AntenatalDetailModal = ({
 
           {/* Section 1: Present Pregnancy & Symptoms */}
           <details className="collapse collapse-arrow border border-base-200 bg-base-100 rounded-xl overflow-hidden" open>
-            <SectionHeader title="Present Pregnancy & Symptoms" badgeColor="badge-info" />
+            <SectionHeader title="History of Present Pregnancy" badgeColor="badge-info" />
             <div className="collapse-content p-4 space-y-4 pt-2 border-t border-base-200">
-              {presentPregnancy ? (
-                <>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-base">
-                    <div className="p-3 rounded-lg bg-base-200/50">
-                      <span className="text-sm text-base-content/60 block">EDD</span>
-                      <span className="font-bold text-lg text-base-content">
-                        {presentPregnancy.EDD ? formatNigeriaDate(presentPregnancy.EDD) : '—'}
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-lg bg-base-200/50">
-                      <span className="text-sm text-base-content/60 block">LMP</span>
-                      <span className="font-bold text-lg text-base-content">
-                        {presentPregnancy.LMP ? formatNigeriaDate(presentPregnancy.LMP) : '—'}
-                      </span>
-                    </div>
-                    <div className="p-3 rounded-lg bg-base-200/50">
-                      <span className="text-sm text-base-content/60 block">Gestational Age</span>
-                      <span className="font-bold text-lg text-base-content">
-                        {presentPregnancy.durationOfPregnancyInWeek ?? 0} weeks
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-base">
-                    {[
-                      { label: 'Bleeding', val: presentPregnancy.bleeding },
-                      { label: 'Headache', val: presentPregnancy.headache },
-                      { label: 'Vomiting', val: presentPregnancy.vomiting },
-                      { label: 'Oedema', val: presentPregnancy.oedema },
-                      { label: 'Constipation', val: presentPregnancy.constipation },
-                      { label: 'Urinary Symptoms', val: presentPregnancy.urinarySymptoms },
-                      { label: 'Jaundice', val: presentPregnancy.jaundice },
-                      { label: 'Vaginal Discharge', val: presentPregnancy.vaginalDischarge },
-                    ].map((sym) => {
-                      const isYes = String(sym.val || '').toLowerCase() === 'yes';
-                      return (
-                        <div key={sym.label} className="p-3 rounded-lg bg-base-200/40 flex justify-between items-center gap-2">
-                          <span className="text-base-content/60">{sym.label}:</span>
-                          <span className={`font-semibold capitalize ${isYes ? 'text-error' : 'text-base-content/80'}`}>
-                            {sym.val || 'No'}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {presentPregnancy.otherSymptoms && (
-                    <div>
-                      <h4 className="text-sm font-semibold uppercase tracking-wider text-base-content/60 mb-1">
-                        Other Symptoms
-                      </h4>
-                      <p className="text-base leading-relaxed text-base-content/90 bg-base-200/40 p-3 rounded-lg whitespace-pre-wrap">
-                        {presentPregnancy.otherSymptoms}
-                      </p>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <EmptyNote>No present pregnancy details recorded</EmptyNote>
-              )}
+              <PresentPregnancyList record={r} />
             </div>
           </details>
 

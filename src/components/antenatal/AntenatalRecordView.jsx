@@ -12,11 +12,13 @@ import { getDependantById } from '@/services/api/dependantAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { normalizeAntenatalComplaints } from '@/utils/antenatalComplaints';
 import { antenatalIdOf, dateOrText, pregnancyOf, staffName, visitsOf, weeksOf } from '@/utils/antenatalRecord';
+import { pregnancyEntriesOf } from '@/utils/presentPregnancy';
 import { getErrorMessage } from '@/utils/errorHandler';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import WhatChanged from '@/components/patient-details/WhatChanged';
 import AntenatalOrders from './AntenatalOrders';
 import DeliverySummary from './DeliverySummary';
+import PresentPregnancyList from './PresentPregnancyList';
 
 const NEEDS_ATTENTION = /^\s*(yes|pos|reactive|\+)/i;
 const fullName = (person) =>
@@ -257,7 +259,7 @@ const AntenatalRecordView = ({ basePath }) => {
     { id: 'orders', label: 'Orders' },
     { id: 'visits', label: 'Visits', count: visits.length },
     { id: 'complaints', label: 'Complaints', count: complaints.length },
-    { id: 'pregnancy', label: 'Pregnancy' },
+    { id: 'pregnancy', label: 'Pregnancy', count: pregnancyEntriesOf(record).length },
     { id: 'tests', label: 'Routine tests' },
     { id: 'history', label: 'History' },
     { id: 'delivery', label: 'Delivery' },
@@ -385,22 +387,8 @@ const AntenatalRecordView = ({ basePath }) => {
         </div>
 
         <div className="min-w-0 space-y-4">
-          <Card id="pregnancy" icon={MdPregnantWoman} title="Present Pregnancy">
-            <Answers
-              items={[
-                ['Date of booking', dateOrText(pregnancy.dateOfBooking)],
-                ['Bleeding', pregnancy.bleeding],
-                ['Headache', pregnancy.headache],
-                ['Vomiting', pregnancy.vomiting],
-                ['Oedema', pregnancy.oedema],
-                ['Constipation', pregnancy.constipation],
-                ['Urinary symptoms', pregnancy.urinarySymptoms],
-                ['Jaundice', pregnancy.jaundice],
-                ['Vaginal discharge', pregnancy.vaginalDischarge],
-                ['F.M.F', pregnancy.FMF],
-                ['Other symptoms', pregnancy.otherSymptoms],
-              ]}
-            />
+          <Card id="pregnancy" icon={MdPregnantWoman} title="History of Present Pregnancy">
+            <PresentPregnancyList record={record} />
           </Card>
 
           <Card id="tests" icon={FaNotesMedical} title="Routine Tests">

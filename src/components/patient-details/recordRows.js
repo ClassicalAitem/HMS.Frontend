@@ -1,3 +1,4 @@
+import { pregnancyOf } from '@/utils/presentPregnancy';
 import { formatNigeriaDate, formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 
 // Each function turns one record into what its row on the details page shows.
@@ -15,7 +16,7 @@ export const consultationRow = (record) => {
 };
 
 export const antenatalRow = (record, number) => {
-  const present = record.presentPregnancyHistories?.[0] || record.presentPregnancy;
+  const present = pregnancyOf(record);
   const weeks = present?.durationOfPregnancyInWeek;
   return {
     title: present?.EDD ? `Due ${formatNigeriaDate(present.EDD)}` : `Antenatal record ${number}`,

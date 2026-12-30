@@ -9,6 +9,8 @@ import { getInvestigationsByAntenatalId } from "@/services/api/investigationRequ
 import { getLabResults } from "@/services/api/labResultsAPI";
 import { LabResultDetailsModal } from "@/components/modals";
 import DeliverySummary from "@/components/antenatal/DeliverySummary";
+import PresentPregnancyList from "@/components/antenatal/PresentPregnancyList";
+import { pregnancyOf } from "@/utils/presentPregnancy";
 import { usersAPI } from "@/services/api/usersAPI";
 import { formatNigeriaDate, formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
 import { normalizeAntenatalComplaints } from "@/utils/antenatalComplaints";
@@ -379,8 +381,7 @@ const NurseAntenatalRecords = () => {
     return dep ? `${dep.fullName} (${dep.relationshipType || 'Dependant'})` : null;
   };
 
-  const getPresentPregnancy = (record) =>
-    record?.presentPregnancy || record?.presentPregnancyHistories?.[0] || {};
+  const getPresentPregnancy = pregnancyOf;
   const getExams = (record) =>
     record?.antenatalExaminations || record?.anteNatalExamination || [];
   const getRoutineTestField = (record, field) => {
@@ -840,84 +841,7 @@ const NurseAntenatalRecords = () => {
                                     </button>
                                   </div>
 
-                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm mb-4">
-                                    <div className="p-3 bg-base-200/50 rounded-lg">
-                                      <span className="text-xs text-base-content/60 block">Date of Booking</span>
-                                      <span className="font-semibold text-base-content">
-                                        {presentPregnancy.dateOfBooking ? formatNigeriaDate(presentPregnancy.dateOfBooking) : '—'}
-                                      </span>
-                                    </div>
-                                    <div className="p-3 bg-base-200/50 rounded-lg">
-                                      <span className="text-xs text-base-content/60 block">LMP</span>
-                                      <span className="font-semibold text-base-content">
-                                        {(presentPregnancy.LMP || presentPregnancy.lmp) ? formatNigeriaDate(presentPregnancy.LMP || presentPregnancy.lmp) : '—'}
-                                      </span>
-                                    </div>
-                                    <div className="p-3 bg-base-200/50 rounded-lg">
-                                      <span className="text-xs text-base-content/60 block">EDD</span>
-                                      <span className="font-semibold text-primary">
-                                        {(presentPregnancy.EDD || presentPregnancy.edd) ? formatNigeriaDate(presentPregnancy.EDD || presentPregnancy.edd) : '—'}
-                                      </span>
-                                    </div>
-                                    <div className="p-3 bg-base-200/50 rounded-lg">
-                                      <span className="text-xs text-base-content/60 block">Gestational Age (EGA)</span>
-                                      <span className="font-semibold text-base-content">
-                                        {(presentPregnancy.durationOfPregnancyInWeek || presentPregnancy.durationInWeeks)
-                                          ? `${presentPregnancy.durationOfPregnancyInWeek || presentPregnancy.durationInWeeks} w`
-                                          : '—'}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded">
-                                      <span className="text-base-content/70">Bleeding:</span>
-                                      <span className="font-medium">{presentPregnancy.bleeding || 'No'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded">
-                                      <span className="text-base-content/70">FMF:</span>
-                                      <span className="font-medium">{presentPregnancy.FMF || '—'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded">
-                                      <span className="text-base-content/70">Headache:</span>
-                                      <span className="font-medium">{presentPregnancy.headache || 'No'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded">
-                                      <span className="text-base-content/70">Vomiting:</span>
-                                      <span className="font-medium">{presentPregnancy.vomiting || 'No'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded">
-                                      <span className="text-base-content/70">Oedema:</span>
-                                      <span className="font-medium">{presentPregnancy.oedema || 'No'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded">
-                                      <span className="text-base-content/70">Constipation:</span>
-                                      <span className="font-medium">{presentPregnancy.constipation || 'No'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded">
-                                      <span className="text-base-content/70">Urinary Symptoms:</span>
-                                      <span className="font-medium">{presentPregnancy.urinarySymptoms || 'No'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded">
-                                      <span className="text-base-content/70">Jaundice:</span>
-                                      <span className="font-medium">{presentPregnancy.jaundice || 'No'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded col-span-2">
-                                      <span className="text-base-content/70">Vaginal Discharge:</span>
-                                      <span className="font-medium">{presentPregnancy.vaginalDischarge || 'None'}</span>
-                                    </div>
-                                    <div className="flex justify-between p-2 bg-base-200/30 rounded col-span-2">
-                                      <span className="text-base-content/70">Taken By:</span>
-                                      <span className="font-medium">{presentPregnancy.takenBy || getRecordStaffName(record)}</span>
-                                    </div>
-                                  </div>
-
-                                  {presentPregnancy.otherSymptoms && (
-                                    <div className="mt-3 text-xs bg-base-200/40 p-2.5 rounded-lg">
-                                      <span className="font-semibold block mb-0.5">Other Symptoms:</span>
-                                      <p className="text-base-content/80">{presentPregnancy.otherSymptoms}</p>
-                                    </div>
-                                  )}
+                                  <PresentPregnancyList record={record} />
                                 </div>
                               </div>
 
