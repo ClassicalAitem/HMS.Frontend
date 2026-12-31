@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { FaTimes, FaCheckCircle, FaSyncAlt } from 'react-icons/fa';
-import { calculatePrescriptionLine, isSingleUnitDispense, hasOldIuQuantity, getSavedQuantity } from '@/utils/prescriptionsCalculator';
+import { calculatePrescriptionLine, isSingleUnitDispense, hasOldIuQuantity, getSavedQuantity, getQuantityToVerify } from '@/utils/prescriptionsCalculator';
 import { formatStock } from '@/utils/stockLabel';
 
 const VerifyPrescriptionModal = ({
@@ -72,7 +72,7 @@ const VerifyPrescriptionModal = ({
         const hasStaleInfusionValues =
           (isInfusion && hasSavedQty && !savedQtyMatchesCalc) || hasOldIuQuantity(m, inv, { billedQuantity: calc.billedQuantity });
         const hasSavedPrice = m.unitPrice !== undefined && m.unitPrice !== null && Number(m.unitPrice) >= 0 && prescription.pharmacistId;
-        const qty = hasSavedQty && !hasStaleInfusionValues ? Number(m.billedQuantity) : calc.billedQuantity;
+        const qty = getQuantityToVerify(m, calc.billedQuantity, Boolean(prescription.pharmacistId) && !hasStaleInfusionValues);
         const unitPrice = hasSavedPrice && !hasStaleInfusionValues ? Number(m.unitPrice) : calc.unitPrice;
         const availability =
           m.availability === 'unavailable' || (!inv && m.availability !== 'available')
@@ -88,6 +88,7 @@ const VerifyPrescriptionModal = ({
           duration: m.duration || '',
           billedQuantity: qty,
           unitPrice,
+          _calcQty: inv ? calc.billedQuantity : null,
           _billingUnit: calc.billingUnit,
           _invStock: inv ? Number(inv.stock || 0) : 0,
           _invStockLabel: inv ? formatStock(inv) : '',
@@ -112,6 +113,7 @@ const VerifyPrescriptionModal = ({
       inventoryId: inv ? inv._id || inv.id : r.inventoryId,
       billedQuantity: calc.billedQuantity,
       unitPrice: calc.unitPrice,
+      _calcQty: inv ? calc.billedQuantity : null,
       _billingUnit: calc.billingUnit,
       availability: inv && Number(inv.stock || 0) > 0 ? 'available' : 'unavailable',
       _invStock: inv ? Number(inv.stock || 0) : 0,
@@ -128,7 +130,7 @@ const VerifyPrescriptionModal = ({
 
   const handleSave = (e) => {
     e.preventDefault();
-    const cleaned = rows.map(({ _invStock, _invName, _form, _billingUnit, ...rest }) => {
+    const cleaned = rows.map(({ _invStock, _invName, _form, _billingUnit, _calcQty, ...rest }) => {
       const qty = Math.max(1, Number(rest.billedQuantity) || 1);
       const price = rest.availability === 'unavailable' ? 0 : Math.max(0, Number(rest.unitPrice) || 0);
       return {
@@ -271,6 +273,12 @@ const VerifyPrescriptionModal = ({
                     />
                   </div>
                 </div>
+
+                {!isUnavailable && r._calcQty !== null && Number(r.billedQuantity) !== Number(r._calcQty) && (
+                  <p className="text-xs text-warning font-medium">
+                    The dose and stock settings work out to {r._calcQty}{r._billingUnit ? ` ${r._billingUnit}${Number(r._calcQty) === 1 ? '' : 's'}` : ''}, but {r.billedQuantity || 0} will be billed. Check before saving.
+                  </p>
+                )}
 
                 <div className="flex justify-end text-sm font-semibold">
                   <span className={isUnavailable ? 'text-error' : 'text-primary'}>

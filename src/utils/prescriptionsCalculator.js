@@ -589,6 +589,16 @@ export function hasOldIuQuantity(med, inventory, line) {
   return saved === old && saved !== correct;
 }
 
+/**
+ * Quantity the pharmacist starts from when verifying. Until a pharmacist has confirmed it, the saved
+ * number is only the prescriber's estimate, made with the stock settings of that moment, so the
+ * current calculation wins. A confirmed quantity is kept.
+ */
+export function getQuantityToVerify(med, calculatedQuantity, isConfirmed) {
+  const saved = Number(med?.billedQuantity) || 0;
+  return isConfirmed && saved > 0 ? saved : calculatedQuantity;
+}
+
 /** What to charge when the dose cannot be converted. An IU total is never a number of vials. */
 export function getSavedQuantity(med, inventory) {
   if (med?.dosageUnit !== 'iu') return Number(med?.billedQuantity || med?.prescribedQuantity || 1);

@@ -58,6 +58,7 @@ const IncomingDetails = () => {
   const [dispenseModalRows, setDispenseModalRows] = useState(null)
   const [dispenseSubmitting, setDispenseSubmitting] = useState(false)
   const [editingPrescription, setEditingPrescription] = useState(null)
+  const [openingVerifyId, setOpeningVerifyId] = useState(null)
   const [verifyingSaving, setVerifyingSaving] = useState(false)
   const [sendingToCashier, setSendingToCashier] = useState(false)
   const [sendingToHmo, setSendingToHmo] = useState(false)
@@ -465,6 +466,11 @@ const getDispenseInfo = (med) => {
                 ? formatContainers(m.inventoryItem, m.bottlesNeeded)
                 : `${formatQty(m.prescribedQty)} ${m.suggestedUnit || 'unit(s)'}`}
             </div>
+            {m.bottlesNeeded > 0 && m.inventoryItem && m.availability !== 'unavailable' && Number(m.billedQty) !== Number(m.bottlesNeeded) && (
+              <div className="text-sm font-medium text-error">
+                Billed: {formatContainers(m.inventoryItem, m.billedQty)} (does not match)
+              </div>
+            )}
           </div>
           <div className="text-sm sm:text-right space-y-2 w-full sm:w-auto flex-shrink-0">
             <div className="bg-base-200/70 p-2.5 rounded-lg border border-base-300 min-w-[150px] text-left sm:text-right">
@@ -606,6 +612,21 @@ const getDispenseInfo = (med) => {
   const handlePrescriptionAction = (p) => {
     setPendingAction({ prescriptionIds: [p._id] })
     setDispenseModalRows(buildDispenseRowsForPrescriptions([p]))
+  }
+
+  // Stock settings may have been corrected since this page loaded, so read them again first.
+  const openVerification = async (p) => {
+    setOpeningVerifyId(p._id)
+    try {
+      const invRes = await getInventories()
+      if (Array.isArray(invRes?.data)) setInventory(invRes.data)
+      setEditingPrescription(p)
+    } catch (err) {
+      console.error('Failed to refresh inventory before verifying:', err)
+      toast.error(getErrorMessage(err, 'Could not load the latest inventory. Please try again.'))
+    } finally {
+      setOpeningVerifyId(null)
+    }
   }
 
   const handleSaveVerification = async (updatedMeds) => {
@@ -956,8 +977,8 @@ const getDispenseInfo = (med) => {
                 <button
                   type="button"
                   className="btn btn-outline btn-primary btn-sm"
-                  disabled={dispenseSubmitting || verifyingSaving || sendingToCashier || sendingToHmo}
-                  onClick={() => setEditingPrescription(p)}
+                  disabled={dispenseSubmitting || verifyingSaving || sendingToCashier || sendingToHmo || openingVerifyId !== null}
+                  onClick={() => openVerification(p)}
                 >
                   Verify & Edit
                 </button>
