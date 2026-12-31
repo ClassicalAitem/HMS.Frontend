@@ -998,6 +998,8 @@ const getInventoryMatch = (medication) => {
             prescription._id ||
             prescription.id,
 
+          inventoryId: medication.inventoryId || null,
+
           availability:
             unavailable
               ? 'unavailable'

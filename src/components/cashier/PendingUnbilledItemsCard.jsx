@@ -15,6 +15,7 @@ import { useLivePrescriptions } from '@/hooks/useLivePrescriptions';
 import { resolveServiceCharge } from '@/utils/serviceChargeHelper';
 import { getAdmissionChargeDays } from '@/utils/admissionBilling';
 import { getErrorMessage } from '@/utils/errorHandler';
+import { findBilledMedicines } from '@/utils/medicineLine';
 import { normalizePrescriptionAvailability } from '@/utils/prescriptionAvailability';
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
 import AdmissionModal from '@/components/modals/admissionModal';
@@ -123,7 +124,6 @@ const PendingUnbilledItemsCard = ({
       (bill.itemDetails || []).forEach((it) => {
         const desc = String(it.description || '').trim().toLowerCase();
         if (it.investigationId) inc(`inv:${it.investigationId}:${desc}`);
-        if (it.prescriptionId) inc(`rx:${it.prescriptionId}:${desc}`);
         if (it.surgeryId) inc(`surg:${it.surgeryId}`);
         if (it.appointmentId) inc(`appt:${it.appointmentId}`);
         if (it.admissionId && !it.timedServiceSessionId) {
@@ -315,9 +315,13 @@ const PendingUnbilledItemsCard = ({
           const rxId = String(getId(p));
           const meds = Array.isArray(p.medications) ? p.medications : [];
           const admissionGroupId = getAdmissionGroup(p);
+          const billedMeds = findBilledMedicines(
+            meds,
+            (billings || []).flatMap((bill) => bill.itemDetails || []).filter((it) => String(it.prescriptionId || '') === rxId)
+          );
           meds.forEach((m, idx) => {
             const description = `${m.drugName || 'Medication'} (${m.dosage || ''})`;
-            if (consumeBilled(`rx:${rxId}:${description.trim().toLowerCase()}`)) return;
+            if (billedMeds.has(m)) return;
 
             const availability = normalizePrescriptionAvailability(m.availability);
             const isUnavailable = availability === 'unavailable';
@@ -381,6 +385,7 @@ const PendingUnbilledItemsCard = ({
               parentType: admissionGroupId ? 'admission' : 'prescription',
               parentId: admissionGroupId || rxId,
               prescriptionId: rxId,
+              inventoryId: getRelationId(m.inventoryId) || null,
               ...(admissionGroupId && { admissionId: admissionGroupId }),
               serviceChargeId: p.serviceChargeId || m.serviceChargeId || null,
               code: admissionGroupId ? 'ADMISSION' : 'PRESCRIPTION',
@@ -816,6 +821,7 @@ const PendingUnbilledItemsCard = ({
           ...(it.serviceChargeId && { serviceChargeId: it.serviceChargeId }),
           ...(it.investigationId && { investigationId: it.investigationId }),
           ...(it.prescriptionId && { prescriptionId: it.prescriptionId }),
+          ...(it.inventoryId && { inventoryId: it.inventoryId }),
           ...(it.admissionId && { admissionId: it.admissionId }),
           ...(it.appointmentId && { appointmentId: it.appointmentId }),
           ...(it.surgeryId && { surgeryId: it.surgeryId }),

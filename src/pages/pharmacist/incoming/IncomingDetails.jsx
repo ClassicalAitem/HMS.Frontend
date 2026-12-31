@@ -36,6 +36,7 @@ import {
 } from '@/services/api/vitalsAPI'
 import CurrentVitalsCard from '@/components/doctor/patient/CurrentVitalsCard'
 import { isMaleGender } from '@/utils/gender';
+import { isLineForMedicine } from '@/utils/medicineLine';
 import { formatContainers, formatStock } from '@/utils/stockLabel';
 
 const IncomingDetails = () => {
@@ -378,7 +379,7 @@ const getDispenseInfo = (med) => {
   }
 }
 
-  const getBillingStatusForMed = (prescription, drugName) => {
+  const getBillingStatusForMed = (prescription, medicine) => {
     const prescriptionId = prescription._id
     // The procedure fee pays for it, so there is no separate bill to wait for.
     if (prescription.procedureCoverage === 'paid') {
@@ -396,9 +397,7 @@ const getDispenseInfo = (med) => {
       const match = (bill.itemDetails || []).find(
         (item) =>
           item.prescriptionId === prescriptionId &&
-          String(item.description || '')
-            .toLowerCase()
-            .includes(String(drugName || '').toLowerCase())
+          isLineForMedicine(item, medicine, prescription.medications)
       )
       if (match) {
         const isHmoApproved = match.hmoStatus === 'approved'
@@ -507,7 +506,7 @@ const getDispenseInfo = (med) => {
     return (p.medications || []).map((m) => {
       const dispenseInfo = getDispenseInfo(m)
       const availabilityInfo = getDrugAvailabilityStatus(m, dispenseInfo)
-      const billingStatus = getBillingStatusForMed(p, m.drugName)
+      const billingStatus = getBillingStatusForMed(p, m)
 
       const hasStaleInfusionBilling =
         String(m.medicationType || '').toLowerCase() === 'infusion' &&
@@ -567,13 +566,15 @@ const getDispenseInfo = (med) => {
         ? dependant ? `${dependant.firstName || ''} ${dependant.lastName || ''}`.trim() : 'Dependant'
         : `${patient?.firstName || ''} ${patient?.lastName || ''}`.trim()
 
-      return (p.medications || []).map((m) => {
+      return (p.medications || []).flatMap((m, index) => {
+        // Already handed out: sending it again would stop the rest from being dispensed.
+        if (m.dispensedStatus === 'dispensed') return []
         const dispenseInfo = getDispenseInfo(m)
         const availabilityInfo = getDrugAvailabilityStatus(m, dispenseInfo)
-        const billingStatus = getBillingStatusForMed(p, m.drugName)
+        const billingStatus = getBillingStatusForMed(p, m)
 
         return {
-          key: `${p._id}-${m.drugName}`,
+          key: `${p._id}-${index}`,
           prescriptionId: p._id,
           medicationId: m._id || m.id,
           inventoryId: m.inventoryId || dispenseInfo.inv?._id || dispenseInfo.inv?.id,
@@ -787,21 +788,17 @@ const getDispenseInfo = (med) => {
     }, {})
 
     const isPrescriptionFullyFulfilled = (prescription) => {
-      const meds = prescription.medications || []
+      const meds = (prescription.medications || []).map((m, index) => ({ m, key: `${prescription._id}-${index}` }))
       // Exclude HMO-rejected items as they are not eligible for dispensing
-      const activeMeds = meds.filter((m) => {
-        const billingStatus = getBillingStatusForMed(prescription, m.drugName)
+      const activeMeds = meds.filter(({ m }) => {
+        const billingStatus = getBillingStatusForMed(prescription, m)
         return billingStatus.hmoStatus !== 'rejected'
       })
 
       if (activeMeds.length === 0) return true
 
-      return activeMeds.every((m) =>
-        dispensableRows.some(
-          (r) =>
-            r.prescriptionId === prescription._id &&
-            r.drugName?.toLowerCase() === m.drugName?.toLowerCase()
-        )
+      return activeMeds.every(
+        ({ m, key }) => m.dispensedStatus === 'dispensed' || dispensableRows.some((r) => r.key === key)
       )
     }
 

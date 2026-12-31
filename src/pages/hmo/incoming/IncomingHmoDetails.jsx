@@ -46,6 +46,7 @@ import { AppointmentDetailsModal, ConsultationDetailModal, AntenatalDetailModal 
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
 import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
+import { findLineMedicines } from '@/utils/medicineLine';
 import { useLivePrescriptions } from '@/hooks/useLivePrescriptions';
 
 
@@ -1204,9 +1205,7 @@ useEffect(() => {
                                     )
                               );
                               const matchedMed =
-                                (matchedRx?.medications || []).find((m) =>
-                                  m.drugName && descLower.includes(String(m.drugName).toLowerCase())
-                                ) || matchedRx?.medications?.[0];
+                                findLineMedicines(item, matchedRx?.medications)[0] || matchedRx?.medications?.[0];
                               if (matchedMed) {
                                 regimenText = [
                                   matchedMed.dosage || (matchedMed.dosageAmount ? `${matchedMed.dosageAmount}${matchedMed.dosageUnit ? ` ${matchedMed.dosageUnit}` : ''}` : ''),

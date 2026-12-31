@@ -15,6 +15,7 @@ import { DispenseConfirmModal } from '@/components/modals'
 import { FaArrowLeft, FaShieldAlt, FaDownload, FaPills, FaFilter, FaSearch, FaUserInjured } from 'react-icons/fa'
 import toast from 'react-hot-toast'
 import { getErrorMessage } from '@/utils/errorHandler'
+import { isLineForMedicine } from '@/utils/medicineLine'
 import { formatStock } from '@/utils/stockLabel'
 
 const PharmacyReview = () => {
@@ -212,9 +213,8 @@ const PharmacyReview = () => {
     return { label: `In Stock (${formatStock(inv, stockQty)} available)`, badgeClass: 'badge-success', inStock: true, stockQty }
   }
 
-  // Same matching approach used on the pharmacist page: prescriptionId + a
-  // drug-name substring check against the bill item's description.
-  const getHmoStatusForMed = (prescriptionId, drugName) => {
+  // Same matching approach used on the pharmacist page.
+  const getHmoStatusForMed = (prescription, medicine) => {
     if (!billings.length) return null
     for (const bill of billings) {
       const matchesSubject = selected?.dependantId
@@ -225,10 +225,8 @@ const PharmacyReview = () => {
       const items = bill.itemDetails || []
       const match = items.find(
         (item) =>
-          item.prescriptionId === prescriptionId &&
-          String(item.description || '')
-            .toLowerCase()
-            .includes(String(drugName || '').toLowerCase())
+          item.prescriptionId === prescription._id &&
+          isLineForMedicine(item, medicine, prescription.medications)
       )
       if (match) return match.hmoStatus || 'pending'
     }
@@ -237,7 +235,7 @@ const PharmacyReview = () => {
 
   const buildDispenseRows = () =>
     prescriptions.flatMap((p) =>
-      (p.medications || []).map((m) => {
+      (p.medications || []).map((m, index) => {
         let inv = null;
         if (m.inventoryId) {
           inv = inventory.find((i) => (i._id || i.id) === m.inventoryId)
@@ -247,11 +245,12 @@ const PharmacyReview = () => {
         }
         const suggestedQty = calculateQuantity(m)
         const availabilityInfo = getDrugAvailabilityStatus(m, suggestedQty)
-        const hmoStatus = getHmoStatusForMed(p._id, m.drugName)
+        const hmoStatus = getHmoStatusForMed(p, m)
 
         return {
-          key: `${p._id}-${m.drugName}`,
+          key: `${p._id}-${index}`,
           prescriptionId: p._id,
+          inventoryId: m.inventoryId || inv?._id || inv?.id,
           drugName: m.drugName,
           dosage: m.dosage,
           frequency: m.frequency,
@@ -278,6 +277,7 @@ const PharmacyReview = () => {
       const byPrescription = dispensableRows.reduce((acc, row) => {
         if (!acc[row.prescriptionId]) acc[row.prescriptionId] = []
         acc[row.prescriptionId].push({
+          inventoryId: row.inventoryId,
           drugName: row.drugName,
           quantity: Number(row.suggestedQty) || 0,
         })
@@ -495,7 +495,7 @@ const PharmacyReview = () => {
                       (p.medications || []).map((m, idx) => {
                         const suggestedQty = calculateQuantity(m)
                         const availabilityInfo = getDrugAvailabilityStatus(m, suggestedQty)
-                        const hmoStatus = getHmoStatusForMed(p._id, m.drugName)
+                        const hmoStatus = getHmoStatusForMed(p, m)
                         return (
                           <div key={`${p._id}-${idx}`} className="p-3 rounded-lg border bg-base-100">
                             <div className="flex items-center gap-2 flex-wrap mb-2">

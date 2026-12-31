@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { isLineForMedicine } from '@/utils/medicineLine'
 import toast from 'react-hot-toast'
 import { dispenseMedicationSlot, getMedicationDispenseSlots } from '@/services/api/dispensesAPI'
 import { getBillingsByAdmissionId } from '@/services/api/billingAPI'
@@ -197,10 +198,13 @@ const PharmacyWardRoundDispenseModal = ({ isOpen, onClose, admissionId, prescrip
                   let paymentStatus = item.medication.paymentStatus || null
                   let isPaid = Boolean(item.medication.isPaid)
 
+                  const prescriptionMedicines = medications
+                    .filter((other) => other.prescriptionId === item.prescriptionId)
+                    .map((other) => other.medication)
                   for (const bill of billings) {
                     const match = (bill.itemDetails || []).find((bItem) => {
                       if (bItem.prescriptionId && bItem.prescriptionId === item.prescriptionId) {
-                        return !bItem.description || String(bItem.description).toLowerCase().includes(String(item.medication.drugName).toLowerCase())
+                        return !bItem.description || isLineForMedicine(bItem, item.medication, prescriptionMedicines)
                       }
                       return String(bItem.description || '').toLowerCase().includes(String(item.medication.drugName).toLowerCase())
                     })

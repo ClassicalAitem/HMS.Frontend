@@ -3,13 +3,15 @@
 // The rules copy the ones the cashier's Unbilled Items card uses to decide an item is already
 // billed (PendingUnbilledItemsCard), so every screen agrees with what the cashier sees:
 //   test            -> line.investigationId is the request AND the line names the same test
-//   medicine        -> line.prescriptionId is the prescription AND the line names the same drug
+//   medicine        -> line.prescriptionId is the prescription AND the line is for the same inventory item
 //   procedure       -> line.appointmentId (or surgeryId) is the procedure
 //   admission item  -> line.admissionId is the admission AND the line names the same item
 //
 // Only a bill line counts. Statuses stored on the order itself (test.hmoStatus, prescription
 // hmoStatus, the patient's HMO status) are never used: the backend copies one line's decision onto
 // the whole prescription, so those fields can belong to a different item.
+
+import { isLineForMedicine } from './medicineLine.js';
 
 const norm = (value) => String(value ?? '').trim().toLowerCase();
 const idOf = (value) => (value && typeof value === 'object' ? value.id || value._id : value);
@@ -69,7 +71,10 @@ export const findMedicationBillLine = (prescription, medication, billings) => {
   if (!name) return null;
   return findLine(billings, (line, bill) => {
     if (line.prescriptionId) {
-      return sameId(line.prescriptionId, rxId) && drugName(line.description) === name;
+      return (
+        sameId(line.prescriptionId, rxId) &&
+        isLineForMedicine(line, medication, prescription.medications || [medication])
+      );
     }
     return (
       hasNoLink(line, 'investigationId', 'admissionId', 'appointmentId', 'surgeryId') &&

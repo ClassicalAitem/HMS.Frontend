@@ -42,6 +42,7 @@ import { ALL_FORMS, InventoryFormModal } from '@/components/modals/InventoryForm
 import MedicationStockAdjustmentModal from './MedicationStockAdjustmentModal';
 import ScheduleMedicationModal from './ScheduleMedicationModal';
 import { formatStock, isLowStock } from '@/utils/stockLabel';
+import { isLineForMedicine } from '@/utils/medicineLine';
 
 const TIME_SLOTS = ['Morning', 'Midday', 'Afternoon', 'Evening', 'Night', 'Overnight'];
 const SLOT_TIMINGS = { Morning: '08:00', Midday: '12:00', Afternoon: '16:00', Evening: '20:00', Night: '22:00', Overnight: '02:00' };
@@ -390,7 +391,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
       const match = items.find((item) => {
         if (item.prescriptionId && item.prescriptionId === pId) {
           if (!item.description) return true;
-          return String(item.description).toLowerCase().includes(String(med.drugName || '').toLowerCase());
+          return isLineForMedicine(item, med, prescription.medications);
         }
         return String(item.description || '').toLowerCase().includes(String(med.drugName || '').toLowerCase());
       });

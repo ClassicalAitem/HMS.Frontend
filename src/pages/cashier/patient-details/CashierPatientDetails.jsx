@@ -25,6 +25,7 @@ import { ReceiptModal, AdjustDiscountModal, ConsultationDetailModal, AntenatalDe
 import PendingUnbilledItemsCard from '@/components/cashier/PendingUnbilledItemsCard';
 import MedicationAvailabilityBadge from '@/components/common/MedicationAvailabilityBadge';
 import { getPrescriptionAvailabilityForBillingItem } from '@/utils/prescriptionAvailability';
+import { findLineMedicines } from '@/utils/medicineLine';
 import SendPatientModal from '@/components/modals/SendPatientModal';
 import { formatNigeriaDate, formatNigeriaTime, formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import PatientDetailsCard from '@/components/common/PatientDetailsCard';
@@ -812,9 +813,7 @@ const CashierPatientDetails = () => {
                                             m.drugName && descLower.includes(String(m.drugName).toLowerCase())
                                           )
                                     );
-                                    const matchedMed = (matchedRx?.medications || []).find((m) =>
-                                      m.drugName && descLower.includes(String(m.drugName).toLowerCase())
-                                    ) || matchedRx?.medications?.[0];
+                                    const matchedMed = findLineMedicines(item, matchedRx?.medications)[0] || matchedRx?.medications?.[0];
                                     if (matchedMed) {
                                       regimenText = [
                                         matchedMed.dosage || (matchedMed.dosageAmount ? `${matchedMed.dosageAmount}${matchedMed.dosageUnit ? ` ${matchedMed.dosageUnit}` : ''}` : ''),

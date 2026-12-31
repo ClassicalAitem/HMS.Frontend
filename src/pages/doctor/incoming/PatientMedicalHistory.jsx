@@ -884,6 +884,7 @@ const latestLab = useMemo(() => {
         quantity: unbillable ? 1 : (line?.billedQuantity ?? 1),
         price: unbillable ? 0 : (line?.unitPrice ?? 0),
         prescriptionId: pres?.id || pres?._id,
+        inventoryId: med.inventoryId || null,
         availability: isUnavailable ? 'unavailable' : 'available',
         stock,
       };

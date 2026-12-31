@@ -889,6 +889,7 @@ const ViewConsultation = () => {
             price: unavailable ? 0 : Number(unitPrice) || 0,
             lineTotal: unavailable ? 0 : Number(lineTotal) || 0,
             prescriptionId: prescription._id || prescription.id,
+            inventoryId: medication.inventoryId || null,
           };
         }),
       );

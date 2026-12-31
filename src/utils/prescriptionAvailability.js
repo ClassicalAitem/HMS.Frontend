@@ -1,3 +1,5 @@
+import { findLineMedicines } from './medicineLine.js';
+
 export const normalizePrescriptionAvailability = (availability) => {
   const value = String(availability || '').trim().toLowerCase();
   if (value === 'available') return 'available';
@@ -14,13 +16,11 @@ export const getPrescriptionAvailabilityForBillingItem = (item, prescriptions = 
   const medications = Array.isArray(prescription?.medications) ? prescription.medications : [];
   const medication = item?.medicationId
     ? medications.find((record) => getId(record) === String(item.medicationId))
-    : [...medications]
-        .sort((a, b) => String(b.drugName || '').length - String(a.drugName || '').length)
-        .find((record) => {
-          const description = String(item?.description || '').trim().toLowerCase();
-          const drugName = String(record.drugName || '').trim().toLowerCase();
-          return drugName && (description === drugName || description.startsWith(`${drugName} (`));
-        });
+    : findLineMedicines(item, medications, (record) => {
+        const description = String(item?.description || '').trim().toLowerCase();
+        const drugName = String(record.drugName || '').trim().toLowerCase();
+        return drugName && (description === drugName || description.startsWith(`${drugName} (`));
+      }).sort((a, b) => String(b.drugName || '').length - String(a.drugName || '').length)[0];
 
   const availability = normalizePrescriptionAvailability(item?.availability || medication?.availability);
   const pharmacistVerified = Boolean(
