@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import { RECORD_PAGE_SIZES } from "@/hooks/useRecordPage";
 import { FaCalendarAlt, FaDownload, FaSyncAlt, FaChevronLeft, FaChevronRight } from "react-icons/fa";
 
 export const formatNaira = (val) => {
@@ -150,6 +151,39 @@ export const usePagination = (items = [], initialPageSize = 15) => {
     paginatedItems,
   };
 };
+
+/** What a table says while it has no rows: still loading, could not load, or nothing there. */
+export const EmptyRow = ({ colSpan, list, children }) => (
+  <tr>
+    <td colSpan={colSpan} className="text-center py-8 text-sm text-base-content/50">
+      {list.failed ? (
+        <>
+          The records could not be loaded.{" "}
+          <button type="button" onClick={list.refresh} className="font-medium text-primary hover:underline">
+            Try again
+          </button>
+        </>
+      ) : list.loading ? (
+        "Loading..."
+      ) : (
+        children
+      )}
+    </td>
+  </tr>
+);
+
+/** The page bar of a list the server cuts into pages. */
+export const RecordPaginationBar = ({ table }) => (
+  <PaginationBar
+    currentPage={table.page}
+    totalPages={Math.max(1, Math.ceil(table.total / table.pageSize))}
+    totalItems={table.total}
+    pageSize={table.pageSize}
+    onPageChange={table.onPage}
+    onPageSizeChange={table.onPageSize}
+    pageSizeOptions={RECORD_PAGE_SIZES}
+  />
+);
 
 const getPageNumbers = (current, total) => {
   if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);

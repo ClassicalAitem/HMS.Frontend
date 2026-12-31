@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
-import accountantAPI from "@/services/api/accountantAPI";
+import { getLedgerPage } from "@/services/api/accountantAPI";
+import { useAccountSummary } from "@/hooks/useAccountSummary";
+import { useRecordPage } from "@/hooks/useRecordPage";
 import KolakLoader from "@/components/common/KolakLoader";
 import { formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
-import { PeriodFilterBar, formatNaira, exportToCsv } from "./accountantUtils";
+import { EmptyRow, PeriodFilterBar, formatNaira, exportToCsv } from "./accountantUtils";
 import {
   FaMoneyBillWave,
   FaReceipt,
@@ -30,53 +32,8 @@ const AccountantDashboard = () => {
   const [period, setPeriod] = useState("month");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [data, setData] = useState({
-    summary: {
-      totalMoneyIn: 0,
-      patientReceiptsTotal: 0,
-      directIncomeTotal: 0,
-      totalExpenses: 0,
-      netBalance: 0,
-      pendingBillsAmount: 0,
-      pendingBillsCount: 0,
-      hmoPendingAmount: 0,
-      totalReceiptsCount: 0,
-      totalExpensesCount: 0,
-    },
-    revenueStreams: [],
-    paymentChannels: [],
-    ledger: [],
-  });
-
-  const loadDashboard = useCallback(
-    async (isManual = false) => {
-      if (isManual || hasLoadedOnce) setRefreshing(true);
-      else setLoading(true);
-      try {
-        const res = await accountantAPI.getDashboard({
-          period,
-          ...(period === "custom" && startDate ? { startDate } : {}),
-          ...(period === "custom" && endDate ? { endDate } : {}),
-        });
-        if (res?.data) setData(res.data);
-        setHasLoadedOnce(true);
-      } catch (err) {
-        console.error("Failed to load accountant dashboard:", err);
-        toast.error("Failed to load accountant overview");
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [period, startDate, endDate, hasLoadedOnce]
-  );
-
-  useEffect(() => {
-    loadDashboard();
-  }, [loadDashboard]);
+  const data = useAccountSummary(period, startDate, endDate);
+  const latest = useRecordPage(getLedgerPage, { period, customStart: startDate, customEnd: endDate });
 
   const handleExportOverviewCsv = () => {
     const headers = ["Section", "Item / Stream", "Transactions", "Amount (NGN)"];
@@ -92,12 +49,12 @@ const AccountantDashboard = () => {
     toast.success("Accountant overview exported to CSV");
   };
 
-  const { summary, revenueStreams, paymentChannels, ledger } = data;
+  const { summary, revenueStreams, paymentChannels } = data;
   const maxStreamAmount = Math.max(1, ...revenueStreams.map((s) => Number(s.amount || 0)));
 
   return (
     <AccountantLayout>
-      {loading && !hasLoadedOnce && <KolakLoader fullscreen text="Loading accountant workspace..." />}
+      {data.isFirstLoad && <KolakLoader fullscreen text="Loading accountant workspace..." />}
 
       <div className="space-y-6">
         {/* Header */}
@@ -130,8 +87,11 @@ const AccountantDashboard = () => {
           setEndDate={setEndDate}
           onExportCsv={handleExportOverviewCsv}
           exportLabel="Export Summary CSV"
-          onRefresh={() => loadDashboard(true)}
-          refreshing={refreshing}
+          onRefresh={() => {
+            data.refresh();
+            latest.refresh();
+          }}
+          refreshing={data.loading}
         />
 
         {/* Purposeful KPI Cards (4 key financial metrics only) */}
@@ -329,7 +289,7 @@ const AccountantDashboard = () => {
                 </tr>
               </thead>
               <tbody>
-                {ledger.slice(0, 10).map((entry) => (
+                {latest.records.slice(0, 10).map((entry) => (
                   <tr key={`${entry.source}-${entry.id}`} className="hover">
                     <td>
                       {entry.type === "income" ? (
@@ -373,12 +333,10 @@ const AccountantDashboard = () => {
                     </td>
                   </tr>
                 ))}
-                {ledger.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="text-center py-8 text-sm text-base-content/50">
-                      No account transactions found for the selected period.
-                    </td>
-                  </tr>
+                {latest.records.length === 0 && (
+                  <EmptyRow colSpan={6} list={latest}>
+                    No account transactions found for the selected period.
+                  </EmptyRow>
                 )}
               </tbody>
             </table>

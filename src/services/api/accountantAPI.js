@@ -1,13 +1,15 @@
 import apiClient from './apiClient';
 
-export const accountantAPI = {
-  getDashboard: async (params = {}) => {
-    const response = await apiClient.get('/accountant/dashboard', { params });
-    return response.data;
-  },
+/** One page of the money that came in and went out, newest first. */
+export const getLedgerPage = (params) => apiClient.get('/accountant/ledger', { params });
 
-  getIndividualBills: async (params = {}) => {
-    const response = await apiClient.get('/accountant/individual-bills', { params });
+/** One page of patient bills, each with what has been paid on it. */
+export const getPatientBillPage = (params) => apiClient.get('/accountant/bills', { params });
+
+export const accountantAPI = {
+  /** Totals only: the cards, revenue streams and payment channels of a period. */
+  getSummary: async (params = {}) => {
+    const response = await apiClient.get('/accountant/summary', { params });
     return response.data;
   },
 

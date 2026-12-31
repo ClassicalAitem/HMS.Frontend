@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
-import accountantAPI from "@/services/api/accountantAPI";
+import accountantAPI, { getLedgerPage, getPatientBillPage } from "@/services/api/accountantAPI";
+import { useAccountSummary } from "@/hooks/useAccountSummary";
+import { useRecordPage } from "@/hooks/useRecordPage";
 import KolakLoader from "@/components/common/KolakLoader";
 import { formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
-import { PeriodFilterBar, formatNaira, exportToCsv, usePagination, PaginationBar } from "./accountantUtils";
+import { EmptyRow, PeriodFilterBar, RecordPaginationBar, formatNaira, exportToCsv } from "./accountantUtils";
 import { FaPlus, FaSearch, FaTimes } from "react-icons/fa";
 import toast from "react-hot-toast";
 
@@ -15,16 +17,31 @@ const AccountantRevenue = () => {
   const [activeTab, setActiveTab] = useState("streams"); // 'streams' | 'channels' | 'bills'
   const [channelFilter, setChannelFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
-  const [dashboardData, setDashboardData] = useState({
-    revenueStreams: [],
-    paymentChannels: [],
-    ledger: [],
-  });
-  const [individualBills, setIndividualBills] = useState([]);
+  // The totals are always shown; the two lists are only read while their tab is open
+  const totals = useAccountSummary(period, startDate, endDate);
+  const { revenueStreams, paymentChannels, summary } = totals;
+  const dates = { period, customStart: startDate, customEnd: endDate };
+  const payments = useRecordPage(
+    getLedgerPage,
+    { ...dates, type: "income", method: channelFilter },
+    "",
+    activeTab === "channels"
+  );
+  const bills = useRecordPage(getPatientBillPage, dates, "", activeTab === "bills");
+
+  const changeSearch = (value) => {
+    setSearchQuery(value);
+    payments.setSearch(value);
+    bills.setSearch(value);
+  };
+
+  const refreshAll = () => {
+    totals.refresh();
+    if (activeTab === "channels") payments.refresh();
+    if (activeTab === "bills") bills.refresh();
+  };
 
   // Direct Income Modal
   const [showIncomeModal, setShowIncomeModal] = useState(false);
@@ -39,107 +56,54 @@ const AccountantRevenue = () => {
     receivedAt: new Date().toISOString().slice(0, 10),
   });
 
-  const loadData = useCallback(
-    async (isManual = false) => {
-      if (isManual || hasLoadedOnce) setRefreshing(true);
-      else setLoading(true);
-      try {
-        const params = {
-          period,
-          ...(period === "custom" && startDate ? { startDate } : {}),
-          ...(period === "custom" && endDate ? { endDate } : {}),
-        };
-        const [dashRes, billsRes] = await Promise.all([
-          accountantAPI.getDashboard(params),
-          accountantAPI.getIndividualBills(params),
-        ]);
-        if (dashRes?.data) setDashboardData(dashRes.data);
-        if (Array.isArray(billsRes?.data)) setIndividualBills(billsRes.data);
-        setHasLoadedOnce(true);
-      } catch (err) {
-        console.error(err);
-        toast.error("Failed to load revenue & channel records");
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [period, startDate, endDate, hasLoadedOnce]
-  );
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const incomeTransactions = useMemo(() => {
-    return (dashboardData.ledger || []).filter((item) => {
-      if (item.type !== "income") return false;
-      if (channelFilter !== "all" && item.paymentMethod !== channelFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          String(item.title || "").toLowerCase().includes(q) ||
-          String(item.reference || "").toLowerCase().includes(q) ||
-          String(item.category || "").toLowerCase().includes(q)
+  const handleExportCsv = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      if (activeTab === "streams") {
+        exportToCsv(
+          `revenue-streams-${period}.csv`,
+          ["Revenue Stream", "Transactions", "Amount (NGN)"],
+          revenueStreams.map((s) => [s.label, s.count, s.amount])
+        );
+      } else if (activeTab === "channels") {
+        exportToCsv(
+          `payment-channels-${period}.csv`,
+          ["Reference", "Title", "Category", "Channel", "Date", "Recorded By", "Amount (NGN)"],
+          (await payments.readAll()).map((t) => [
+            t.reference,
+            t.title,
+            t.category,
+            t.paymentMethod?.toUpperCase(),
+            formatNigeriaDateTime(t.date),
+            t.recordedBy,
+            t.amount,
+          ])
+        );
+      } else {
+        exportToCsv(
+          `individual-patient-bills-${period}.csv`,
+          ["Patient", "Hospital ID", "Items", "Total Bill", "Discount", "Amount Paid", "Outstanding", "Status", "Date"],
+          (await bills.readAll()).map((b) => [
+            b.patientName,
+            b.hospitalId,
+            b.itemsSummary,
+            b.totalAmount,
+            b.discountAmount,
+            b.amountPaid,
+            b.outstandingBill,
+            b.isCleared ? "Cleared" : "Outstanding",
+            formatNigeriaDateTime(b.createdAt),
+          ])
         );
       }
-      return true;
-    });
-  }, [dashboardData.ledger, channelFilter, searchQuery]);
-
-  const filteredBills = useMemo(() => {
-    if (!searchQuery.trim()) return individualBills;
-    const q = searchQuery.toLowerCase();
-    return individualBills.filter(
-      (b) =>
-        String(b.patientName || "").toLowerCase().includes(q) ||
-        String(b.hospitalId || "").toLowerCase().includes(q) ||
-        String(b.itemsSummary || "").toLowerCase().includes(q)
-    );
-  }, [individualBills, searchQuery]);
-
-  const channelsPagination = usePagination(incomeTransactions, 15);
-  const billsPagination = usePagination(filteredBills, 15);
-
-  const handleExportCsv = () => {
-    if (activeTab === "streams") {
-      exportToCsv(
-        `revenue-streams-${period}.csv`,
-        ["Revenue Stream", "Transactions", "Amount (NGN)"],
-        dashboardData.revenueStreams.map((s) => [s.label, s.count, s.amount])
-      );
-    } else if (activeTab === "channels") {
-      exportToCsv(
-        `payment-channels-${period}.csv`,
-        ["Reference", "Title", "Category", "Channel", "Date", "Recorded By", "Amount (NGN)"],
-        incomeTransactions.map((t) => [
-          t.reference,
-          t.title,
-          t.category,
-          t.paymentMethod?.toUpperCase(),
-          formatNigeriaDateTime(t.date),
-          t.recordedBy,
-          t.amount,
-        ])
-      );
-    } else {
-      exportToCsv(
-        `individual-patient-bills-${period}.csv`,
-        ["Patient", "Hospital ID", "Items", "Total Bill", "Discount", "Amount Paid", "Outstanding", "Status", "Date"],
-        filteredBills.map((b) => [
-          b.patientName,
-          b.hospitalId,
-          b.itemsSummary,
-          b.totalAmount,
-          b.discountAmount,
-          b.amountPaid,
-          b.outstandingBill,
-          b.isCleared ? "Cleared" : "Outstanding",
-          formatNigeriaDateTime(b.createdAt),
-        ])
-      );
+      toast.success("Exported CSV successfully");
+    } catch (err) {
+      console.error(err);
+      toast.error("The export could not be prepared. Please try again.");
+    } finally {
+      setIsExporting(false);
     }
-    toast.success("Exported CSV successfully");
   };
 
   const handleCreateIncome = async (e) => {
@@ -165,7 +129,7 @@ const AccountantRevenue = () => {
         notes: "",
         receivedAt: new Date().toISOString().slice(0, 10),
       });
-      loadData(true);
+      refreshAll();
     } catch (err) {
       toast.error(err?.response?.data?.error || "Failed to record income");
     } finally {
@@ -175,7 +139,7 @@ const AccountantRevenue = () => {
 
   return (
     <AccountantLayout>
-      {loading && !hasLoadedOnce && <KolakLoader fullscreen text="Loading revenue streams..." />}
+      {totals.isFirstLoad && <KolakLoader fullscreen text="Loading revenue streams..." />}
 
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-base-100 p-6 rounded-2xl border border-base-200 shadow-sm">
@@ -204,9 +168,9 @@ const AccountantRevenue = () => {
           endDate={endDate}
           setEndDate={setEndDate}
           onExportCsv={handleExportCsv}
-          exportLabel="Export CSV"
-          onRefresh={() => loadData(true)}
-          refreshing={refreshing}
+          exportLabel={isExporting ? "Preparing..." : "Export CSV"}
+          onRefresh={refreshAll}
+          refreshing={totals.loading}
         />
 
         {/* Tabs */}
@@ -234,7 +198,7 @@ const AccountantRevenue = () => {
               }`}
               onClick={() => setActiveTab("bills")}
             >
-              Individual Patient Bills ({individualBills.length})
+              Individual Patient Bills ({summary.billsCount.toLocaleString()})
             </button>
           </div>
 
@@ -245,7 +209,7 @@ const AccountantRevenue = () => {
                 type="text"
                 placeholder="Search patient, ref, or item..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => changeSearch(e.target.value)}
                 className="input input-bordered input-sm w-full pl-9 rounded-xl bg-base-100"
               />
             </div>
@@ -265,7 +229,7 @@ const AccountantRevenue = () => {
                 </tr>
               </thead>
               <tbody>
-                {dashboardData.revenueStreams.map((stream, idx) => (
+                {revenueStreams.map((stream, idx) => (
                   <tr key={stream.key} className="hover">
                     <td className="font-mono text-xs text-base-content/60">{idx + 1}</td>
                     <td className="font-semibold text-base-content">{stream.label}</td>
@@ -286,7 +250,7 @@ const AccountantRevenue = () => {
         {activeTab === "channels" && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {dashboardData.paymentChannels.map((ch) => (
+              {paymentChannels.map((ch) => (
                 <button
                   key={ch.method}
                   type="button"
@@ -313,7 +277,10 @@ const AccountantRevenue = () => {
             </div>
 
             <div className="bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm overflow-x-auto">
-              <table className="table table-sm w-full">
+              <table
+                className={`table table-sm w-full transition-opacity ${payments.loading ? "opacity-50" : ""}`}
+                aria-busy={payments.loading}
+              >
                 <thead>
                   <tr className="text-xs uppercase text-base-content/60">
                     <th>Reference</th>
@@ -326,7 +293,7 @@ const AccountantRevenue = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {channelsPagination.paginatedItems.map((t) => (
+                  {payments.records.map((t) => (
                     <tr key={`${t.source}-${t.id}`} className="hover">
                       <td className="font-mono text-xs">{t.reference}</td>
                       <td className="font-medium">
@@ -360,23 +327,14 @@ const AccountantRevenue = () => {
                       </td>
                     </tr>
                   ))}
-                  {incomeTransactions.length === 0 && (
-                    <tr>
-                      <td colSpan={7} className="text-center py-8 text-sm text-base-content/50">
-                        No incoming payments match your filter.
-                      </td>
-                    </tr>
+                  {payments.records.length === 0 && (
+                    <EmptyRow colSpan={7} list={payments}>
+                      No incoming payments match your filter.
+                    </EmptyRow>
                   )}
                 </tbody>
               </table>
-              <PaginationBar
-                currentPage={channelsPagination.currentPage}
-                totalPages={channelsPagination.totalPages}
-                totalItems={channelsPagination.totalItems}
-                pageSize={channelsPagination.pageSize}
-                onPageChange={channelsPagination.setCurrentPage}
-                onPageSizeChange={channelsPagination.setPageSize}
-              />
+              <RecordPaginationBar table={payments.table} />
             </div>
           </div>
         )}
@@ -384,7 +342,10 @@ const AccountantRevenue = () => {
         {/* Tab 3: Individual Patient Bills */}
         {activeTab === "bills" && (
           <div className="bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm overflow-x-auto">
-            <table className="table table-sm w-full">
+            <table
+              className={`table table-sm w-full transition-opacity ${bills.loading ? "opacity-50" : ""}`}
+              aria-busy={bills.loading}
+            >
               <thead>
                 <tr className="text-xs uppercase text-base-content/60">
                   <th>Patient</th>
@@ -398,7 +359,7 @@ const AccountantRevenue = () => {
                 </tr>
               </thead>
               <tbody>
-                {billsPagination.paginatedItems.map((b) => (
+                {bills.records.map((b) => (
                   <tr key={b.id} className="hover">
                     <td className="font-semibold">
                       {b.patientId || b.dependantId ? (
@@ -441,23 +402,14 @@ const AccountantRevenue = () => {
                     </td>
                   </tr>
                 ))}
-                {filteredBills.length === 0 && (
-                  <tr>
-                    <td colSpan={8} className="text-center py-8 text-sm text-base-content/50">
-                      No patient bills found for this period.
-                    </td>
-                  </tr>
+                {bills.records.length === 0 && (
+                  <EmptyRow colSpan={8} list={bills}>
+                    No patient bills found for this period.
+                  </EmptyRow>
                 )}
               </tbody>
             </table>
-            <PaginationBar
-              currentPage={billsPagination.currentPage}
-              totalPages={billsPagination.totalPages}
-              totalItems={billsPagination.totalItems}
-              pageSize={billsPagination.pageSize}
-              onPageChange={billsPagination.setCurrentPage}
-              onPageSizeChange={billsPagination.setPageSize}
-            />
+            <RecordPaginationBar table={bills.table} />
           </div>
         )}
       </div>
@@ -496,7 +448,7 @@ const AccountantRevenue = () => {
                     onChange={(e) => setIncomeForm({ ...incomeForm, stream: e.target.value })}
                     className="select select-bordered select-sm w-full rounded-xl"
                   >
-                    {dashboardData.revenueStreams.map((s) => (
+                    {revenueStreams.map((s) => (
                       <option key={s.key} value={s.key}>
                         {s.label}
                       </option>

@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
-import accountantAPI from "@/services/api/accountantAPI";
+import { getLedgerPage } from "@/services/api/accountantAPI";
+import { useAccountSummary } from "@/hooks/useAccountSummary";
+import { useRecordPage } from "@/hooks/useRecordPage";
 import KolakLoader from "@/components/common/KolakLoader";
 import { formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
-import { PeriodFilterBar, formatNaira, exportToCsv, usePagination, PaginationBar } from "./accountantUtils";
+import { EmptyRow, PeriodFilterBar, RecordPaginationBar, formatNaira, exportToCsv } from "./accountantUtils";
 import { FaArrowDown, FaArrowUp, FaSearch } from "react-icons/fa";
 import toast from "react-hot-toast";
 
@@ -13,82 +15,46 @@ const AccountantLedger = () => {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [typeFilter, setTypeFilter] = useState("all"); // 'all' | 'income' | 'expense'
-  const [searchQuery, setSearchQuery] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [ledger, setLedger] = useState([]);
-  const [summary, setSummary] = useState({ totalMoneyIn: 0, totalExpenses: 0, netBalance: 0 });
+  const [isExporting, setIsExporting] = useState(false);
+  const { summary, isFirstLoad, loading, refresh } = useAccountSummary(period, startDate, endDate);
+  const entries = useRecordPage(getLedgerPage, {
+    period,
+    customStart: startDate,
+    customEnd: endDate,
+    type: typeFilter,
+  });
 
-  const loadLedger = useCallback(
-    async (isManual = false) => {
-      if (isManual || hasLoadedOnce) setRefreshing(true);
-      else setLoading(true);
-      try {
-        const res = await accountantAPI.getDashboard({
-          period,
-          ...(period === "custom" && startDate ? { startDate } : {}),
-          ...(period === "custom" && endDate ? { endDate } : {}),
-        });
-        if (res?.data) {
-          setLedger(res.data.ledger || []);
-          setSummary(res.data.summary || { totalMoneyIn: 0, totalExpenses: 0, netBalance: 0 });
-        }
-        setHasLoadedOnce(true);
-      } catch (err) {
-        console.error(err);
-        toast.error("Failed to load account ledger");
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    },
-    [period, startDate, endDate, hasLoadedOnce]
-  );
-
-  useEffect(() => {
-    loadLedger();
-  }, [loadLedger]);
-
-  const filteredLedger = useMemo(() => {
-    return ledger.filter((entry) => {
-      if (typeFilter !== "all" && entry.type !== typeFilter) return false;
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        return (
-          String(entry.title || "").toLowerCase().includes(q) ||
-          String(entry.reference || "").toLowerCase().includes(q) ||
-          String(entry.category || "").toLowerCase().includes(q) ||
-          String(entry.recordedBy || "").toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [ledger, typeFilter, searchQuery]);
-
-  const ledgerPagination = usePagination(filteredLedger, 15);
-
-  const handleExportCsv = () => {
-    exportToCsv(
-      `account-cashbook-${period}.csv`,
-      ["Type", "Reference", "Description", "Category", "Channel", "Recorded By", "Date", "Amount (NGN)"],
-      filteredLedger.map((e) => [
-        e.type === "income" ? "Money In" : "Expense",
-        e.reference,
-        e.title,
-        e.category,
-        e.paymentMethod?.toUpperCase(),
-        e.recordedBy,
-        formatNigeriaDateTime(e.date),
-        e.type === "income" ? e.amount : -Math.abs(e.amount),
-      ])
-    );
-    toast.success("Account cashbook exported to CSV");
+  const handleExportCsv = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const matching = await entries.readAll();
+      exportToCsv(
+        `account-cashbook-${period}.csv`,
+        ["Type", "Reference", "Description", "Category", "Channel", "Recorded By", "Date", "Amount (NGN)"],
+        matching.map((e) => [
+          e.type === "income" ? "Money In" : "Expense",
+          e.reference,
+          e.title,
+          e.category,
+          e.paymentMethod?.toUpperCase(),
+          e.recordedBy,
+          formatNigeriaDateTime(e.date),
+          e.type === "income" ? e.amount : -Math.abs(e.amount),
+        ])
+      );
+      toast.success("Account cashbook exported to CSV");
+    } catch (err) {
+      console.error(err);
+      toast.error("The export could not be prepared. Please try again.");
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   return (
     <AccountantLayout>
-      {loading && !hasLoadedOnce && <KolakLoader fullscreen text="Loading account cashbook..." />}
+      {isFirstLoad && <KolakLoader fullscreen text="Loading account cashbook..." />}
 
       <div className="space-y-6">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-base-100 p-6 rounded-2xl border border-base-200 shadow-sm">
@@ -124,9 +90,12 @@ const AccountantLedger = () => {
           endDate={endDate}
           setEndDate={setEndDate}
           onExportCsv={handleExportCsv}
-          exportLabel="Export Cashbook CSV"
-          onRefresh={() => loadLedger(true)}
-          refreshing={refreshing}
+          exportLabel={isExporting ? "Preparing..." : "Export Cashbook CSV"}
+          onRefresh={() => {
+            refresh();
+            entries.refresh();
+          }}
+          refreshing={loading}
         />
 
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
@@ -150,15 +119,18 @@ const AccountantLedger = () => {
             <input
               type="text"
               placeholder="Search reference, title, staff..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              value={entries.search}
+              onChange={(e) => entries.setSearch(e.target.value)}
               className="input input-bordered input-sm w-full pl-9 rounded-xl bg-base-100"
             />
           </div>
         </div>
 
         <div className="bg-base-100 rounded-2xl border border-base-200 p-5 shadow-sm overflow-x-auto">
-          <table className="table table-sm w-full">
+          <table
+            className={`table table-sm w-full transition-opacity ${entries.loading ? "opacity-50" : ""}`}
+            aria-busy={entries.loading}
+          >
             <thead>
               <tr className="text-xs uppercase text-base-content/60">
                 <th>Flow</th>
@@ -172,7 +144,7 @@ const AccountantLedger = () => {
               </tr>
             </thead>
             <tbody>
-              {ledgerPagination.paginatedItems.map((entry) => (
+              {entries.records.map((entry) => (
                 <tr key={`${entry.source}-${entry.id}`} className="hover">
                   <td>
                     {entry.type === "income" ? (
@@ -222,23 +194,14 @@ const AccountantLedger = () => {
                   </td>
                 </tr>
               ))}
-              {filteredLedger.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="text-center py-8 text-sm text-base-content/50">
-                    No ledger entries found for the selected filter.
-                  </td>
-                </tr>
+              {entries.records.length === 0 && (
+                <EmptyRow colSpan={8} list={entries}>
+                  No ledger entries found for the selected filter.
+                </EmptyRow>
               )}
             </tbody>
           </table>
-          <PaginationBar
-            currentPage={ledgerPagination.currentPage}
-            totalPages={ledgerPagination.totalPages}
-            totalItems={ledgerPagination.totalItems}
-            pageSize={ledgerPagination.pageSize}
-            onPageChange={ledgerPagination.setCurrentPage}
-            onPageSizeChange={ledgerPagination.setPageSize}
-          />
+          <RecordPaginationBar table={entries.table} />
         </div>
       </div>
     </AccountantLayout>
