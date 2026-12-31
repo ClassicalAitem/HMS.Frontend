@@ -20,7 +20,7 @@ import {
   FaShieldAlt,
 } from "react-icons/fa";
 import { RiFilterLine, RiCloseLine } from "react-icons/ri";
-import { getAllBillings } from "@/services/api/billingAPI";
+import { getBillingRecords } from "@/services/api/billingAPI";
 import { getPatients } from "@/services/api/patientsAPI";
 import { getDependants } from "@/services/api/dependantAPI";
 import { exportRowsToCsv, formatCurrency } from "../reports/adminReportUtils";
@@ -77,13 +77,13 @@ const AdminHmoAttendance = () => {
     setLoading(true);
     try {
       const [billingsRes, patientsRes, dependantsRes] = await Promise.allSettled([
-        getAllBillings(),
+        getBillingRecords({ hmo: "decided", limit: "all", withItems: true }),
         getPatients({ limit: "all" }),
         getDependants({ limit: "all" }),
       ]);
 
       const bills = billingsRes.status === "fulfilled"
-        ? (billingsRes.value?.data?.data ?? billingsRes.value?.data ?? [])
+        ? (billingsRes.value?.data?.data?.records ?? [])
         : [];
 
       const patients = patientsRes.status === "fulfilled"

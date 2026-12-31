@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { personName } from '@/utils/person';
+import { personName, receiptSubject } from '@/utils/person';
 import {
   FaFileAlt,
   FaChartBar,
@@ -13,148 +13,86 @@ import {
   FaSyncAlt,
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
-import { getAllReceipts, getAllBillings } from '@/services/api/billingAPI';
+import { getBillingSummary, getReceiptRecords, getReceiptSummary } from '@/services/api/billingAPI';
 import { exportRowsToCsv } from '@/pages/superadmin/reports/reportUtils';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import { showErrorToast } from '@/utils/errorHandler';
+import { todayAndMonth } from '@/utils/recordPeriod';
+
+const TIMEFRAME_DAYS = { today: 1, 'last-7-days': 7, 'last-30-days': 30, 'last-90-days': 90 };
+
+const sinceTimeframe = (timeframe) => {
+  const days = TIMEFRAME_DAYS[timeframe];
+  return days ? { from: new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString() } : {};
+};
 
 const FinancialReportsTab = () => {
-  const [receipts, setReceipts] = useState([]);
-  const [billings, setBillings] = useState([]);
+  const [income, setIncome] = useState(null);
+  const [billed, setBilled] = useState(null);
   const [loading, setLoading] = useState(true);
   const [timeframe, setTimeframe] = useState('all');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [isExporting, setIsExporting] = useState(false);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const [receiptsRes, billingsRes] = await Promise.all([
-        getAllReceipts({ sort: 'createdAt:desc', limit: 'all' }),
-        getAllBillings({ limit: 'all' }),
-      ]);
-
-      const rawReceipts = receiptsRes?.data?.data ?? receiptsRes?.data ?? [];
-      const listReceipts = Array.isArray(rawReceipts)
-        ? rawReceipts
-        : rawReceipts.receipts ?? [];
-      setReceipts(listReceipts);
-
-      const rawBillings = billingsRes?.data?.data ?? billingsRes?.data ?? [];
-      const listBillings = Array.isArray(rawBillings)
-        ? rawBillings
-        : rawBillings.billings ?? [];
-      setBillings(listBillings);
-    } catch (error) {
-      showErrorToast(error, 'Failed to load financial records');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Only the totals are asked for; the receipts themselves are read when exporting
   useEffect(() => {
-    fetchData();
-  }, []);
-
-  // Filter receipts by timeframe
-  const filteredReceipts = useMemo(() => {
-    if (timeframe === 'all') return receipts;
-    const now = Date.now();
-    const days =
-      timeframe === 'today'
-        ? 1
-        : timeframe === 'last-7-days'
-        ? 7
-        : timeframe === 'last-30-days'
-        ? 30
-        : timeframe === 'last-90-days'
-        ? 90
-        : 365;
-
-    const cutoff = now - days * 24 * 60 * 60 * 1000;
-    return receipts.filter((r) => {
-      const date = new Date(r.paidAt || r.createdAt).getTime();
-      return date >= cutoff;
-    });
-  }, [receipts, timeframe]);
-
-  // Aggregate Metrics
-  const metrics = useMemo(() => {
-    const totalCollected = filteredReceipts.reduce(
-      (sum, r) => sum + (Number(r.amountPaid) || 0),
-      0
-    );
-
-    const totalBilled = billings.reduce(
-      (sum, b) => sum + (Number(b.totalAmount) || 0),
-      0
-    );
-
-    const totalOutstanding = billings.reduce(
-      (sum, b) => sum + (Number(b.outstandingBill) || 0),
-      0
-    );
-
-    const collectionRate =
-      totalBilled > 0
-        ? Math.min(100, Math.round(((totalBilled - totalOutstanding) / totalBilled) * 100))
-        : 100;
-
-    // Payment methods breakdown
-    const methods = { Cash: 0, POS: 0, Transfer: 0, HMO: 0, Other: 0 };
-    filteredReceipts.forEach((r) => {
-      const m = String(r.paymentMethod || '').toUpperCase();
-      const amt = Number(r.amountPaid) || 0;
-      if (m.includes('CASH')) methods.Cash += amt;
-      else if (m.includes('POS')) methods.POS += amt;
-      else if (m.includes('TRANSFER') || m.includes('BANK')) methods.Transfer += amt;
-      else if (m.includes('HMO') || m.includes('INSURANCE')) methods.HMO += amt;
-      else methods.Other += amt;
-    });
-
-    // Categories breakdown
-    const categoriesMap = {
-      Pharmacy: 0,
-      Laboratory: 0,
-      Consultation: 0,
-      Surgery: 0,
-      Admission: 0,
-      Other: 0,
-    };
-
-    billings.forEach((b) => {
-      const items = b.itemDetails || [];
-      const amt = Number(b.totalAmount) || 0;
-      if (!items.length) {
-        categoriesMap.Other += amt;
-      } else {
-        const itemCat = String(items[0]?.category || '').toLowerCase();
-        const desc = String(items[0]?.description || items[0]?.code || '').toLowerCase();
-        if (itemCat.includes('pharm') || desc.includes('drug') || desc.includes('med'))
-          categoriesMap.Pharmacy += amt;
-        else if (itemCat.includes('lab') || desc.includes('test') || desc.includes('scan'))
-          categoriesMap.Laboratory += amt;
-        else if (itemCat.includes('surg') || desc.includes('theatre') || desc.includes('op'))
-          categoriesMap.Surgery += amt;
-        else if (itemCat.includes('admiss') || desc.includes('ward') || desc.includes('bed'))
-          categoriesMap.Admission += amt;
-        else if (itemCat.includes('consult'))
-          categoriesMap.Consultation += amt;
-        else categoriesMap.Other += amt;
+    let isCurrent = true;
+    const load = async () => {
+      try {
+        const [incomeRes, billedRes] = await Promise.all([
+          getReceiptSummary({ ...sinceTimeframe(timeframe), ...todayAndMonth() }),
+          getBillingSummary(),
+        ]);
+        if (!isCurrent) return;
+        setIncome(incomeRes?.data?.data || null);
+        setBilled(billedRes?.data?.data || null);
+      } catch (error) {
+        if (!isCurrent) return;
+        setIncome(null);
+        showErrorToast(error, 'Failed to load financial records');
+      } finally {
+        if (isCurrent) setLoading(false);
       }
-    });
+    };
+    load();
+    return () => {
+      isCurrent = false;
+    };
+  }, [timeframe]);
+
+  const metrics = useMemo(() => {
+    const totalBilled = billed?.billed || 0;
+    const totalOutstanding = billed?.outstanding || 0;
+    const byMethod = income?.methods || {};
+    const { cash = 0, pos = 0, transfer = 0, hmo = 0 } = byMethod;
+    const totalCollected = income?.amount || 0;
 
     return {
       totalCollected,
       totalBilled,
       totalOutstanding,
-      collectionRate,
-      methods,
-      categoriesMap,
+      collectionRate:
+        totalBilled > 0
+          ? Math.min(100, Math.round(((totalBilled - totalOutstanding) / totalBilled) * 100))
+          : 100,
+      methods: { Cash: cash, POS: pos, Transfer: transfer, HMO: hmo, Other: totalCollected - cash - pos - transfer - hmo },
+      categoriesMap: billed?.departments || {},
     };
-  }, [filteredReceipts, billings]);
+  }, [income, billed]);
 
-  const handleExportReport = () => {
-    if (!filteredReceipts.length) {
+  const handleExportReport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    let receipts = [];
+    try {
+      const response = await getReceiptRecords({ ...sinceTimeframe(timeframe), limit: 'all' });
+      receipts = response?.data?.data?.records || [];
+    } catch (error) {
+      showErrorToast(error, 'The export could not be prepared. Please try again.');
+      return;
+    } finally {
+      setIsExporting(false);
+    }
+    if (!receipts.length) {
       toast.error('No transaction data to export.');
       return;
     }
@@ -168,9 +106,9 @@ const FinancialReportsTab = () => {
       { key: 'cashier', label: 'Cashier / Officer' },
     ];
 
-    const rows = filteredReceipts.map((r, i) => ({
+    const rows = receipts.map((r, i) => ({
       receiptNumber: r.receiptNumber || r.id || `RCPT-${i + 1}`,
-      patientName: personName(r.billing, r.patientName || 'Medical Patient'),
+      patientName: personName(receiptSubject(r), 'Medical Patient'),
       amountPaid: r.amountPaid,
       paymentMethod: r.paymentMethod || 'Cash',
       paidAt: (r.paidAt || r.createdAt) ? formatNigeriaDate(r.paidAt || r.createdAt) : '—',
@@ -222,10 +160,11 @@ const FinancialReportsTab = () => {
 
           <button
             onClick={handleExportReport}
+            disabled={isExporting}
             className="btn btn-primary btn-sm rounded-xl px-4 shadow-sm shadow-primary/20"
           >
             <FaDownload className="w-3.5 h-3.5 mr-1.5" />
-            Export CSV
+            {isExporting ? 'Preparing...' : 'Export CSV'}
           </button>
         </div>
       </div>
@@ -241,7 +180,7 @@ const FinancialReportsTab = () => {
               ₦{metrics.totalCollected.toLocaleString()}
             </span>
             <span className="text-[11px] text-base-content/50 block mt-1">
-              {filteredReceipts.length} verified receipts
+              {(income?.count || 0).toLocaleString()} verified receipts
             </span>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center text-xl font-bold">
@@ -258,7 +197,7 @@ const FinancialReportsTab = () => {
               ₦{metrics.totalBilled.toLocaleString()}
             </span>
             <span className="text-[11px] text-base-content/50 block mt-1">
-              {billings.length} total hospital bills
+              {(billed?.count || 0).toLocaleString()} total hospital bills
             </span>
           </div>
           <div className="w-12 h-12 rounded-2xl bg-secondary/10 text-secondary flex items-center justify-center text-xl font-bold">

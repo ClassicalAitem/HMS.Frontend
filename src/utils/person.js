@@ -15,3 +15,11 @@ export const fullNameOf = (person) =>
 /** The name to show on a record. A dependant whose details are missing is never called by the main patient's name. */
 export const personName = (record, fallback = 'Unknown Patient') =>
   fullNameOf(personOf(record)) || (isDependantRecord(record) ? 'Dependant' : record?.patientName || fallback)
+
+/** Whose payment a receipt is. A few older receipts name the dependant only on the bill. */
+export const receiptSubject = (receipt) => ({
+  dependantId: receipt?.dependantId || receipt?.billing?.dependantId || null,
+  dependant: receipt?.dependant || receipt?.billing?.dependant || null,
+  patient: receipt?.billing?.patient || null,
+  opdPatient: receipt?.billing?.opdPatient || null,
+})

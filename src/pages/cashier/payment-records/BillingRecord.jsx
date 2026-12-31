@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { personName } from '@/utils/person';
+import React, { useState, useMemo } from 'react';
+import { fullNameOf, personName } from '@/utils/person';
 import { DataTable } from '@/components/common';
 import { CashierLayout } from '@/layouts/cashier';
 import {
@@ -15,58 +15,19 @@ import {
   FaClock,
   FaMoneyBillWave,
 } from 'react-icons/fa';
-import { getAllBillings } from '@/services/api/billingAPI';
-import { getDependantById } from '@/services/api/dependantAPI';
+import { getBillingRecords } from '@/services/api/billingAPI';
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import KolakLoader from '@/components/common/KolakLoader';
+import PeriodEmptyNote from '@/components/common/PeriodEmptyNote';
+import { useRecordPage } from '@/hooks/useRecordPage';
+import { PERIOD_NAMES } from '@/utils/recordPeriod';
 import { useAppSelector } from '@/store/hooks';
 import AdjustDiscountModal from '@/components/modals/AdjustDiscountModal';
 import toast from 'react-hot-toast';
 
-const isDateInPeriod = (dateStr, period, customStart, customEnd) => {
-  if (!dateStr) return false;
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return false;
-
-  const now = new Date();
-
-  if (period === 'today') {
-    return (
-      d.getDate() === now.getDate() &&
-      d.getMonth() === now.getMonth() &&
-      d.getFullYear() === now.getFullYear()
-    );
-  }
-
-  if (period === 'week') {
-    const startOfWeek = new Date(now);
-    const day = startOfWeek.getDay();
-    const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1);
-    startOfWeek.setDate(diff);
-    startOfWeek.setHours(0, 0, 0, 0);
-
-    const endOfWeek = new Date(startOfWeek);
-    endOfWeek.setDate(startOfWeek.getDate() + 6);
-    endOfWeek.setHours(23, 59, 59, 999);
-
-    return d >= startOfWeek && d <= endOfWeek;
-  }
-
-  if (period === 'month') {
-    return (
-      d.getMonth() === now.getMonth() &&
-      d.getFullYear() === now.getFullYear()
-    );
-  }
-
-  if (period === 'custom') {
-    if (!customStart && !customEnd) return true;
-    const start = customStart ? new Date(`${customStart}T00:00:00`) : new Date(0);
-    const end = customEnd ? new Date(`${customEnd}T23:59:59.999`) : new Date(8640000000000000);
-    return d >= start && d <= end;
-  }
-
-  return true; // 'all'
+const searchInAddress = () => {
+  const params = new URLSearchParams(window.location.search);
+  return params.get('search') || params.get('q') || '';
 };
 
 const exportToCsv = (filename, headers, rows) => {
@@ -92,6 +53,33 @@ const exportToCsv = (filename, headers, rows) => {
   URL.revokeObjectURL(url);
 };
 
+const naira = (amount) => `₦ ${Number(amount || 0).toLocaleString()}`;
+
+const toRow = (bill) => {
+  const isForDependant = !!bill.dependantId;
+  const outstanding = Number(bill.outstandingBill || 0);
+  const isSettled = bill.isCleared || outstanding <= 0;
+  const raisedBy = fullNameOf(bill.raisedBy) || 'N/A';
+
+  return {
+    id: bill.id,
+    billingId: bill.id,
+    name: personName(bill, 'N/A'),
+    isForDependant,
+    guardianName: isForDependant ? fullNameOf(bill.patient) || null : null,
+    totalAmountNum: Number(bill.totalAmount || 0),
+    outstandingBillNum: outstanding,
+    totalAmount: naira(bill.totalAmount),
+    outstandingBill: naira(outstanding),
+    isSettled,
+    status: isSettled ? 'Cleared' : 'Pending',
+    itemDetails: bill.itemDetails,
+    dateTime: formatNigeriaDateTime(bill.createdAt),
+    raisedBy,
+    raw: bill,
+  };
+};
+
 const BillingRecord = () => {
   const { user } = useAppSelector((state) => state.auth);
   const userRole = String(user?.role || user?.accountType || '').toLowerCase().trim().replace(/[_ ]/g, '-');
@@ -104,150 +92,49 @@ const BillingRecord = () => {
     ? 'Admin'
     : 'Medical Director';
 
-  const [paymentRecords, setPaymentRecords] = useState([]);
   const [selectedBilling, setSelectedBilling] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [discountBilling, setDiscountBilling] = useState(null);
 
   // Filter States
-  const [periodFilter, setPeriodFilter] = useState('all'); // 'all' | 'today' | 'week' | 'month' | 'custom'
+  const [periodFilter, setPeriodFilter] = useState('month'); // 'all' | 'today' | 'week' | 'month' | 'custom'
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'cleared' | 'outstanding'
 
-  const fetchBilling = async () => {
-    try {
-      setIsLoading(true);
-      const res = await getAllBillings();
-      const list = res?.data?.data ?? res?.data ?? [];
-      const billingList = Array.isArray(list) ? list : [];
-
-      // Check if any dependant is missing from joined relation
-      const missingDependantIds = [
-        ...new Set(
-          billingList
-            .filter((a) => a.dependantId && !a.dependant)
-            .map((a) => a.dependantId)
-        ),
-      ];
-
-      let extraDependantMap = {};
-      if (missingDependantIds.length > 0) {
-        const dependantEntries = await Promise.all(
-          missingDependantIds.map((id) =>
-            getDependantById(id)
-              .then((r) => [id, r?.data?.data?.dependant || r?.data?.dependant || r?.data])
-              .catch(() => [id, null])
-          )
-        );
-        extraDependantMap = Object.fromEntries(dependantEntries);
-      }
-
-      const mapped = billingList.map((a) => {
-        const isForDependant = !!a.dependantId;
-        const dependant = isForDependant ? a.dependant || extraDependantMap[a.dependantId] : null;
-        const guardian = a.patient;
-
-        const name = isForDependant
-          ? (dependant ? `${dependant.firstName || ''} ${dependant.lastName || ''}`.trim() || 'Dependant' : 'Dependant')
-          : (guardian ? `${guardian.firstName} ${guardian.lastName}` : (a.opdPatient ? `${a.opdPatient.firstName} ${a.opdPatient.lastName}` : 'N/A'));
-
-        const guardianName = isForDependant && guardian
-          ? `${guardian.firstName} ${guardian.lastName}`
-          : null;
-
-        const totalNum = Number(a.totalAmount || 0);
-        const outstandingNum = Number(a.outstandingBill || 0);
-        const isSettled = a.isCleared || outstandingNum <= 0;
-
-        return {
-          billingId: a.id,
-          name,
-          isForDependant,
-          guardianName,
-          totalAmountNum: totalNum,
-          outstandingBillNum: outstandingNum,
-          totalAmount: `₦ ${totalNum.toLocaleString()}`,
-          outstandingBill: `₦ ${outstandingNum.toLocaleString()}`,
-          isSettled,
-          status: isSettled ? 'Cleared' : 'Pending',
-          itemDetails: a.itemDetails,
-          amount: `₦ ${Number(a.amountPaid || 0).toLocaleString()}`,
-          dateTime: formatNigeriaDateTime(a.createdAt),
-          rawDate: a.createdAt,
-          raisedBy: a.raisedBy ? `${a.raisedBy.firstName} ${a.raisedBy.lastName}` : 'N/A',
-          cashierName: a.raisedBy ? `${a.raisedBy.firstName} ${a.raisedBy.lastName}` : 'N/A',
-          raw: a,
-        };
-      });
-      setPaymentRecords(mapped);
-    } catch (err) {
-      console.error('Failed to fetch billings:', err);
-      setPaymentRecords([]);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchBilling();
-  }, []);
-
-  // Filtered records based on active filters
-  const filteredRecords = useMemo(() => {
-    return paymentRecords.filter((item) => {
-      // Date filter
-      if (!isDateInPeriod(item.rawDate, periodFilter, customStartDate, customEndDate)) {
-        return false;
-      }
-      // Status filter
-      if (statusFilter === 'cleared' && !item.isSettled) return false;
-      if (statusFilter === 'outstanding' && item.isSettled) return false;
-
-      return true;
-    });
-  }, [paymentRecords, periodFilter, customStartDate, customEndDate, statusFilter]);
-
-  // Summary Metrics
-  const summaryMetrics = useMemo(() => {
-    const totalRecords = paymentRecords.length;
-    let totalBilled = 0;
-    let totalOutstanding = 0;
-    let clearedCount = 0;
-    let todayCount = 0;
-
-    paymentRecords.forEach((r) => {
-      if (isDateInPeriod(r.rawDate, 'today')) {
-        todayCount += 1;
-      }
-      totalBilled += r.totalAmountNum || 0;
-      totalOutstanding += r.outstandingBillNum || 0;
-      if (r.isSettled) clearedCount += 1;
-    });
-
-    return {
-      totalRecords,
-      totalBilled,
-      totalOutstanding,
-      clearedCount,
-      pendingCount: totalRecords - clearedCount,
-      todayCount,
-    };
-  }, [paymentRecords]);
+  const { records: page, totals, loading, refresh, readAll, table } = useRecordPage(
+    getBillingRecords,
+    { period: periodFilter, customStart: customStartDate, customEnd: customEndDate, status: statusFilter },
+    searchInAddress()
+  );
+  const records = useMemo(() => page.map(toRow), [page]);
+  const isFirstLoad = loading && !totals && !table.failed;
+  const [isExporting, setIsExporting] = useState(false);
 
   const handleResetFilters = () => {
-    setPeriodFilter('all');
+    setPeriodFilter('month');
     setCustomStartDate('');
     setCustomEndDate('');
     setStatusFilter('all');
   };
 
-  const isFilterActive = periodFilter !== 'all' || statusFilter !== 'all' || customStartDate || customEndDate;
+  const isFilterActive = periodFilter !== 'month' || statusFilter !== 'all' || customStartDate || customEndDate;
 
-  const handleExportCSV = () => {
-    if (filteredRecords.length === 0) {
+  const handleExportCSV = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    let exported = [];
+    try {
+      exported = (await readAll()).map(toRow);
+    } catch (err) {
+      console.error('Export failed:', err);
+      toast.error('The export could not be prepared. Please try again.');
+      return;
+    } finally {
+      setIsExporting(false);
+    }
+    if (exported.length === 0) {
       toast.error('No records to export');
       return;
     }
@@ -264,7 +151,7 @@ const BillingRecord = () => {
       'Raised By',
     ];
 
-    const rows = filteredRecords.map((r) => [
+    const rows = exported.map((r) => [
       r.billingId,
       r.name,
       r.isForDependant ? 'Dependant' : 'Patient',
@@ -278,7 +165,7 @@ const BillingRecord = () => {
 
     const dateStr = new Date().toISOString().split('T')[0];
     exportToCsv(`Kolak_Billing_Records_${dateStr}.csv`, headers, rows);
-    toast.success(`Exported ${filteredRecords.length} billing records!`);
+    toast.success(`Exported ${exported.length.toLocaleString()} billing records!`);
   };
 
   const handleViewDetails = (payment) => {
@@ -512,7 +399,7 @@ const BillingRecord = () => {
 
   return (
     <CashierLayout>
-      {isLoading && <KolakLoader fullscreen />}
+      {isFirstLoad && <KolakLoader fullscreen />}
 
       <div className="p-3 sm:p-6 space-y-6">
         {/* Page Header */}
@@ -528,14 +415,15 @@ const BillingRecord = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={handleExportCSV}
+              disabled={isExporting}
               className="btn btn-outline btn-primary gap-2 shadow-sm"
               title="Export records to CSV"
             >
               <FaDownload className="w-4 h-4" />
-              <span>Export CSV</span>
+              <span>{isExporting ? 'Preparing...' : 'Export CSV'}</span>
             </button>
             <button
-              onClick={fetchBilling}
+              onClick={refresh}
               className="btn btn-ghost btn-square"
               title="Refresh Data"
             >
@@ -552,9 +440,9 @@ const BillingRecord = () => {
                 Total Billings
               </p>
               <h3 className="text-2xl font-black text-base-content mt-1">
-                {summaryMetrics.totalRecords}
+                {(totals?.count || 0).toLocaleString()}
               </h3>
-              <p className="text-xs text-base-content/60 mt-0.5">Recorded invoices</p>
+              <p className="text-xs text-base-content/60 mt-0.5">{PERIOD_NAMES[periodFilter]}</p>
             </div>
             <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
               <FaFileInvoiceDollar className="w-6 h-6" />
@@ -567,7 +455,7 @@ const BillingRecord = () => {
                 Today's Billings
               </p>
               <h3 className="text-2xl font-black text-emerald-600 mt-1">
-                {summaryMetrics.todayCount}
+                {(totals?.today || 0).toLocaleString()}
               </h3>
               <p className="text-xs text-base-content/60 mt-0.5">Invoices raised today</p>
             </div>
@@ -582,10 +470,10 @@ const BillingRecord = () => {
                 Pending Accounts
               </p>
               <h3 className="text-2xl font-black text-warning mt-1">
-                {summaryMetrics.pendingCount}
+                {(totals?.pending || 0).toLocaleString()}
               </h3>
               <p className="text-xs text-base-content/60 mt-0.5">
-                Awaiting payment settlement
+                {naira(totals?.outstanding)} still owed
               </p>
             </div>
             <div className="w-12 h-12 rounded-xl bg-warning/10 text-warning flex items-center justify-center">
@@ -599,11 +487,11 @@ const BillingRecord = () => {
                 Settled / Cleared
               </p>
               <h3 className="text-2xl font-black text-success mt-1">
-                {summaryMetrics.clearedCount}
+                {(totals?.cleared || 0).toLocaleString()}
               </h3>
               <p className="text-xs text-base-content/60 mt-0.5">
-                {summaryMetrics.totalRecords > 0
-                  ? Math.round((summaryMetrics.clearedCount / summaryMetrics.totalRecords) * 100)
+                {totals?.count > 0
+                  ? Math.round((totals.cleared / totals.count) * 100)
                   : 0}
                 % clearance rate
               </p>
@@ -711,8 +599,8 @@ const BillingRecord = () => {
           {/* Record Count Badge */}
           <div className="pt-2 border-t border-base-200/60 flex items-center justify-between text-xs text-base-content/60">
             <span>
-              Showing <strong className="text-primary font-bold">{filteredRecords.length}</strong> of{' '}
-              {paymentRecords.length} billing records
+              Found <strong className="text-primary font-bold">{(totals?.count || 0).toLocaleString()}</strong>{' '}
+              billing records
             </span>
             {isFilterActive && (
               <span className="badge badge-sm badge-ghost text-xs">Filtered view</span>
@@ -723,20 +611,25 @@ const BillingRecord = () => {
         {/* Data Table Card */}
         <div className="card bg-base-100 shadow-xl border border-base-200 w-full min-w-0">
           <div className="card-body p-2 sm:p-5 min-w-0">
-            {isLoading ? (
+            {isFirstLoad ? (
               <div className="py-20 flex justify-center items-center">
                 <KolakLoader size="lg" />
               </div>
             ) : (
               <DataTable
-                data={filteredRecords}
+                data={records}
+                server={table}
+                emptyNote={
+                  periodFilter !== 'all' && (
+                    <PeriodEmptyNote period={periodFilter} onAllTime={() => setPeriodFilter('all')} />
+                  )
+                }
                 columns={columns}
                 searchable={true}
                 sortable={true}
                 paginated={true}
-                initialEntriesPerPage={10}
                 showEntries={true}
-                searchPlaceholder="Search by patient, guardian, ID or cashier..."
+                searchPlaceholder="Search by patient, guardian, hospital ID, amount or cashier..."
               />
             )}
           </div>
@@ -924,7 +817,7 @@ const BillingRecord = () => {
           personName(discountBilling, 'Patient')
         }
         approverRole={discountApproverLabel}
-        onSuccess={fetchBilling}
+        onSuccess={refresh}
       />
     </CashierLayout>
   );

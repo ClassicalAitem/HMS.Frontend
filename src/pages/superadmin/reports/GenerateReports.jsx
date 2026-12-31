@@ -26,7 +26,7 @@ import {
   FaExclamationTriangle,
   FaChartLine,
 } from 'react-icons/fa';
-import { getAllBillings } from '@/services/api/billingAPI';
+import { getBillingRecords } from '@/services/api/billingAPI';
 import { getPrescriptions } from '@/services/api/prescriptionsAPI';
 import { getLabResultList } from '@/services/api/labResultsAPI';
 import { getPatients } from '@/services/api/patientsAPI';
@@ -35,7 +35,28 @@ import { getInventories } from '@/services/api/inventoryAPI';
 import { isDateInPeriod, exportRowsToCsv } from './reportUtils';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import toast from 'react-hot-toast';
+import { RECORD_PAGE_SIZES, useRecordPage } from '@/hooks/useRecordPage';
+import { fullNameOf } from '@/utils/person';
 import { formatStock, getContainerSize, isLowStock } from '@/utils/stockLabel';
+
+// The server's words for the payment statuses of the billing report
+const BILL_STATUS = { all: 'all', Paid: 'cleared', Partial: 'partial', Pending: 'unpaid' };
+
+const toBillingRow = (bill) => {
+  const totalAmount = Number(bill.totalAmount || 0);
+  const outstandingBalance = Number(bill.outstandingBill || 0);
+  return {
+    id: bill.id,
+    name: personName(bill, 'Medical Patient'),
+    totalAmount,
+    paymentStatus:
+      bill.isCleared || outstandingBalance <= 0 ? 'Paid' : outstandingBalance < totalAmount ? 'Partial' : 'Pending',
+    outstandingBalance,
+    paymentDate: bill.createdAt || '',
+    attendedBy: fullNameOf(bill.raisedBy) || 'Billing Officer',
+    patientId: bill.patient?.hospitalId || '—',
+  };
+};
 
 const extractArrayFromPayload = (payload) => {
   if (Array.isArray(payload)) return payload;
@@ -157,22 +178,49 @@ const GenerateReports = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
 
+  // Bills are searched, totalled and cut into pages by the server
+  const isBilling = reportType === 'Billing Report';
+  const bills = useRecordPage(
+    getBillingRecords,
+    {
+      period,
+      customStart: customStartDate,
+      customEnd: customEndDate,
+      status: isBilling ? BILL_STATUS[statusFilter] : 'all',
+    },
+    '',
+    isBilling
+  );
+  const billingRows = useMemo(() => bills.records.map(toBillingRow), [bills.records]);
+  const [isExporting, setIsExporting] = useState(false);
+  const changeSearch = (value) => {
+    setSearchTerm(value);
+    bills.setSearch(value);
+  };
+
   const [reportRows, setReportRows] = useState({});
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [isLoadingReport, setLoading] = useState(false);
+  const [reportError, setError] = useState('');
+  const loading = isBilling ? bills.loading && !bills.totals && !bills.failed : isLoadingReport;
+  const error = isBilling ? (bills.failed ? 'Billing records could not be loaded.' : '') : reportError;
 
   // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, setItemsPerPage] = useState(15);
+  const [localPage, setLocalPage] = useState(1);
+  const [localPageSize, setLocalPageSize] = useState(15);
+  const currentPage = isBilling ? bills.table.page : localPage;
+  const itemsPerPage = isBilling ? bills.table.pageSize : localPageSize;
+  const setCurrentPage = (next) => (isBilling ? bills.table.onPage(next) : setLocalPage(next));
+  const startAgain = () => setLocalPage(1);
 
   // Load report data dynamically when tab changes
   useEffect(() => {
+    if (reportType === 'Billing Report') return undefined;
     let isMounted = true;
 
     const loadReportData = async () => {
       setLoading(true);
       setError('');
-      setCurrentPage(1);
+      startAgain();
 
       try {
         let rows = [];
@@ -197,45 +245,6 @@ const GenerateReports = () => {
               drugName: medication.drugName || medication.name || record?.drugName || '—',
               dispenseDate: record?.updatedAt || record?.createdAt || record?.dispensedAt || record?.date || '',
               dispenseBy: record?.pharmacistName || formatName(pharmacist) || 'Attending Pharmacist',
-              patientId:
-                parentPatient?.hospitalId ||
-                subject?.patient?.hospitalId ||
-                subject?.hospitalId ||
-                resolveIdString(record?.patientId) ||
-                '—',
-              raw: record,
-            };
-          });
-        } else if (reportType === 'Billing Report') {
-          const payload = await getAllBillings();
-          const billings = extractArrayFromPayload(payload);
-
-          rows = billings.map((record, index) => {
-            const amount = Number(record?.totalAmount || 0);
-            const outstanding = Number(record?.outstandingBill || 0);
-            const status =
-              record?.isCleared || outstanding <= 0
-                ? 'Paid'
-                : outstanding < amount
-                ? 'Partial'
-                : 'Pending';
-
-            const parentPatient = record?.patient || resolveEmbeddedEntity(record?.patientId);
-            const subject =
-              record?.dependant ||
-              (record?.dependantId ? resolveEmbeddedEntity(record?.dependantId) : parentPatient) ||
-              parentPatient;
-
-            return {
-              id: record?._id || record?.id || `${reportType}-${index}`,
-              name: formatName(subject) || record?.patientName || 'Medical Patient',
-              totalAmount: amount,
-              paymentStatus: status,
-              outstandingBalance: outstanding,
-              paymentDate: record?.createdAt || record?.paymentDate || '',
-              attendedBy: record?.raisedBy?.firstName
-                ? `${record.raisedBy.firstName} ${record.raisedBy.lastName || ''}`.trim()
-                : record?.cashierName || record?.attendedBy || 'Billing Officer',
               patientId:
                 parentPatient?.hospitalId ||
                 subject?.patient?.hospitalId ||
@@ -386,9 +395,7 @@ const GenerateReports = () => {
 
       // 2. Secondary Dropdown Status / Category Filter
       if (statusFilter !== 'all') {
-        if (reportType === 'Billing Report') {
-          if (String(row.paymentStatus || '').toLowerCase() !== statusFilter.toLowerCase()) return false;
-        } else if (reportType === 'Lab Report' || reportType === 'Appointments Report') {
+        if (reportType === 'Lab Report' || reportType === 'Appointments Report') {
           if (String(row.status || '').toLowerCase() !== statusFilter.toLowerCase()) return false;
         } else if (reportType === 'Inventory Report') {
           if (String(row.stockStatus || '').toLowerCase() !== statusFilter.toLowerCase()) return false;
@@ -415,21 +422,19 @@ const GenerateReports = () => {
     const filteredCount = filteredRows.length;
 
     if (reportType === 'Billing Report') {
-      const totalBilled = filteredRows.reduce((acc, curr) => acc + (Number(curr.totalAmount) || 0), 0);
-      const totalOutstanding = filteredRows.reduce((acc, curr) => acc + (Number(curr.outstandingBalance) || 0), 0);
-      const paidCount = filteredRows.filter((r) => r.paymentStatus === 'Paid').length;
+      const { billed = 0, outstanding = 0, cleared = 0, pending = 0, count = 0 } = bills.totals || {};
       return {
         card1Title: 'Total Invoiced',
-        card1Value: `₦${totalBilled.toLocaleString()}`,
-        card1Sub: `${filteredCount} billed accounts`,
+        card1Value: `₦${billed.toLocaleString()}`,
+        card1Sub: `${count.toLocaleString()} billed accounts`,
         card2Title: 'Outstanding Balance',
-        card2Value: `₦${totalOutstanding.toLocaleString()}`,
+        card2Value: `₦${outstanding.toLocaleString()}`,
         card2Sub: 'Unpaid / pending collections',
         card3Title: 'Settled Invoices',
-        card3Value: paidCount.toLocaleString(),
+        card3Value: cleared.toLocaleString(),
         card3Sub: 'Cleared payments',
         card4Title: 'Pending Settlement',
-        card4Value: (filteredCount - paidCount).toLocaleString(),
+        card4Value: pending.toLocaleString(),
         card4Sub: 'Partial & pending',
       };
     }
@@ -527,14 +532,16 @@ const GenerateReports = () => {
       card4Value: (filteredCount - lowStockCount).toLocaleString(),
       card4Sub: 'Optimal clinical supply',
     };
-  }, [currentRows, filteredRows, reportType]);
+  }, [currentRows, filteredRows, reportType, bills.totals]);
 
   // Pagination logic
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / itemsPerPage));
+  const matchCount = isBilling ? bills.totals?.count || 0 : filteredRows.length;
+  const totalPages = Math.max(1, Math.ceil(matchCount / itemsPerPage));
   const paginatedRows = useMemo(() => {
+    if (isBilling) return billingRows;
     const start = (currentPage - 1) * itemsPerPage;
     return filteredRows.slice(start, start + itemsPerPage);
-  }, [filteredRows, currentPage, itemsPerPage]);
+  }, [isBilling, billingRows, filteredRows, currentPage, itemsPerPage]);
 
   const renderCellValue = (row, columnKey) => {
     if (columnKey === 'totalAmount' || columnKey === 'outstandingBalance') {
@@ -608,20 +615,34 @@ const GenerateReports = () => {
     return <span className="text-base-content">{row[columnKey] || '—'}</span>;
   };
 
-  const handleExport = () => {
-    if (!filteredRows.length) {
+  const handleExport = async () => {
+    let exported = filteredRows;
+    if (isBilling) {
+      if (isExporting) return;
+      setIsExporting(true);
+      try {
+        exported = (await bills.readAll()).map(toBillingRow);
+      } catch (err) {
+        console.error('Export failed:', err);
+        toast.error('The export could not be prepared. Please try again.');
+        return;
+      } finally {
+        setIsExporting(false);
+      }
+    }
+    if (!exported.length) {
       toast.error('No records available to export.');
       return;
     }
     const cleanFileName = `${reportType.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${new Date()
       .toISOString()
       .slice(0, 10)}.csv`;
-    exportRowsToCsv(filteredRows, currentColumns, cleanFileName);
-    toast.success(`Exported ${filteredRows.length} records to ${cleanFileName}`);
+    exportRowsToCsv(exported, currentColumns, cleanFileName);
+    toast.success(`Exported ${exported.length} records to ${cleanFileName}`);
   };
 
   const handlePrint = () => {
-    if (!filteredRows.length) {
+    if (!matchCount) {
       toast.error('No records available to print.');
       return;
     }
@@ -632,9 +653,9 @@ const GenerateReports = () => {
     setPeriod('all');
     setCustomStartDate('');
     setCustomEndDate('');
-    setSearchTerm('');
+    changeSearch('');
     setStatusFilter('all');
-    setCurrentPage(1);
+    startAgain();
     toast.success('Filters reset to default.');
   };
 
@@ -677,7 +698,7 @@ const GenerateReports = () => {
             <button
               type="button"
               onClick={handlePrint}
-              disabled={!filteredRows.length || loading}
+              disabled={!matchCount || loading}
               className="btn btn-ghost border border-base-300 btn-sm rounded-xl text-base-content hover:bg-base-200 font-medium gap-1.5"
               title="Print this report"
             >
@@ -687,7 +708,7 @@ const GenerateReports = () => {
             <button
               type="button"
               onClick={handleExport}
-              disabled={!filteredRows.length || loading}
+              disabled={!matchCount || loading || isExporting}
               className="btn btn-primary btn-sm rounded-xl px-4 shadow-xs text-white font-semibold gap-1.5"
               title="Export filtered records to CSV"
             >
@@ -704,7 +725,7 @@ const GenerateReports = () => {
           {REPORT_TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = reportType === tab.id;
-            const rowCount = reportRows[tab.id]?.length;
+            const rowCount = tab.id === 'Billing Report' ? bills.totals?.count : reportRows[tab.id]?.length;
 
             return (
               <button
@@ -822,7 +843,7 @@ const GenerateReports = () => {
                   type="button"
                   onClick={() => {
                     setPeriod(opt.id);
-                    setCurrentPage(1);
+                    startAgain();
                   }}
                   className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
                     period === opt.id
@@ -838,8 +859,8 @@ const GenerateReports = () => {
             {/* Records Count Badge */}
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold text-base-content/60">Matching:</span>
-              <span className="badge badge-primary badge-sm font-bold">
-                {filteredRows.length} of {currentRows.length} Entries
+              <span className="badge badge-primary badge-sm font-bold whitespace-nowrap">
+                {isBilling ? matchCount.toLocaleString() : `${filteredRows.length} of ${currentRows.length}`} Entries
               </span>
             </div>
           </div>
@@ -853,8 +874,8 @@ const GenerateReports = () => {
                 type="text"
                 value={searchTerm}
                 onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setCurrentPage(1);
+                  changeSearch(e.target.value);
+                  startAgain();
                 }}
                 placeholder="Search by name, hospital ID, item, or personnel..."
                 className="input input-sm input-bordered w-full rounded-xl pl-9 text-xs"
@@ -862,7 +883,7 @@ const GenerateReports = () => {
               {searchTerm && (
                 <button
                   type="button"
-                  onClick={() => setSearchTerm('')}
+                  onClick={() => changeSearch('')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-base-content/50 hover:text-base-content"
                 >
                   ✕
@@ -877,7 +898,7 @@ const GenerateReports = () => {
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
-                    setCurrentPage(1);
+                    startAgain();
                   }}
                   className="select select-sm select-bordered w-full rounded-xl text-xs font-semibold"
                 >
@@ -895,7 +916,7 @@ const GenerateReports = () => {
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
-                    setCurrentPage(1);
+                    startAgain();
                   }}
                   className="select select-sm select-bordered w-full rounded-xl text-xs font-semibold"
                 >
@@ -914,7 +935,7 @@ const GenerateReports = () => {
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
-                    setCurrentPage(1);
+                    startAgain();
                   }}
                   className="select select-sm select-bordered w-full rounded-xl text-xs font-semibold"
                 >
@@ -932,7 +953,7 @@ const GenerateReports = () => {
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
-                    setCurrentPage(1);
+                    startAgain();
                   }}
                   className="select select-sm select-bordered w-full rounded-xl text-xs font-semibold"
                 >
@@ -949,7 +970,7 @@ const GenerateReports = () => {
                   value={statusFilter}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
-                    setCurrentPage(1);
+                    startAgain();
                   }}
                   className="select select-sm select-bordered w-full rounded-xl text-xs font-semibold"
                 >
@@ -970,7 +991,7 @@ const GenerateReports = () => {
                   value={customStartDate}
                   onChange={(e) => {
                     setCustomStartDate(e.target.value);
-                    setCurrentPage(1);
+                    startAgain();
                   }}
                   className="input input-sm input-bordered w-full rounded-xl text-xs"
                   placeholder="Start Date"
@@ -981,7 +1002,7 @@ const GenerateReports = () => {
                   value={customEndDate}
                   onChange={(e) => {
                     setCustomEndDate(e.target.value);
-                    setCurrentPage(1);
+                    startAgain();
                   }}
                   className="input input-sm input-bordered w-full rounded-xl text-xs"
                   placeholder="End Date"
@@ -1000,7 +1021,7 @@ const GenerateReports = () => {
             <div>
               <h3 className="font-bold text-base text-base-content flex items-center gap-2">
                 <span>{reportType}</span>
-                <span className="badge badge-sm badge-outline text-xs">{filteredRows.length} items</span>
+                <span className="badge badge-sm badge-outline text-xs">{matchCount.toLocaleString()} items</span>
               </h3>
               <p className="text-xs text-base-content/60 mt-0.5">
                 Official institutional record sheet extracted from central medical database
@@ -1013,16 +1034,16 @@ const GenerateReports = () => {
               <select
                 value={itemsPerPage}
                 onChange={(e) => {
-                  setItemsPerPage(Number(e.target.value));
-                  setCurrentPage(1);
+                  const size = Number(e.target.value);
+                  if (isBilling) bills.table.onPageSize(size);
+                  else setLocalPageSize(size);
+                  startAgain();
                 }}
                 className="select select-bordered select-xs rounded-lg text-xs"
               >
-                <option value={10}>10</option>
-                <option value={15}>15</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
+                {(isBilling ? RECORD_PAGE_SIZES : [10, 15, 25, 50, 100]).map((size) => (
+                  <option key={size} value={size}>{size}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -1041,6 +1062,11 @@ const GenerateReports = () => {
             <div className="p-8 text-center text-error flex flex-col items-center justify-center">
               <FaExclamationTriangle className="w-8 h-8 mb-2 text-error/70" />
               <p className="font-semibold text-sm">{error}</p>
+              {isBilling && (
+                <button type="button" onClick={bills.refresh} className="btn btn-outline btn-xs mt-3 rounded-lg">
+                  Try again
+                </button>
+              )}
             </div>
           ) : (
             <>
@@ -1105,12 +1131,12 @@ const GenerateReports = () => {
                 <div className="p-4 border-t border-base-200 flex flex-col sm:flex-row items-center justify-between gap-3 bg-base-100">
                   <span className="text-xs text-base-content/60">
                     Showing {(currentPage - 1) * itemsPerPage + 1} to{' '}
-                    {Math.min(currentPage * itemsPerPage, filteredRows.length)} of {filteredRows.length} entries
+                    {Math.min(currentPage * itemsPerPage, matchCount)} of {matchCount.toLocaleString()} entries
                   </span>
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
                       disabled={currentPage === 1}
                       className="btn btn-outline btn-xs rounded-lg gap-1"
                     >
@@ -1122,7 +1148,7 @@ const GenerateReports = () => {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
                       disabled={currentPage === totalPages}
                       className="btn btn-outline btn-xs rounded-lg gap-1"
                     >

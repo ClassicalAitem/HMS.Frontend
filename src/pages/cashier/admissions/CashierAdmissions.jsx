@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CashierLayout } from '@/layouts/cashier'
 import { getAdmissions, getDischargedOwing } from '@/services/api/admissionApi'
-import { getAllBillings, getAllReceipts } from '@/services/api/billingAPI'
+import { getAdmittedBillings } from '@/services/api/billingAPI'
 import { getAllWards } from '@/services/api/wardAPI'
 import { getPatientById } from '@/services/api/patientsAPI'
 import { formatNigeriaDateTimeShort } from '@/utils/formatDateTimeUtils'
@@ -135,10 +135,9 @@ const CashierAdmissions = () => {
       setLoading(true)
       setError(null)
 
-      const [admissionsRes, billingsRes, receiptsRes, wardsRes] = await Promise.allSettled([
+      const [admissionsRes, billingsRes, wardsRes] = await Promise.allSettled([
         getAdmissions(),
-        getAllBillings({ skipErrorToast: true }),
-        getAllReceipts({ skipErrorToast: true }),
+        getAdmittedBillings({ skipErrorToast: true }),
         getAllWards(),
       ])
 
@@ -171,13 +170,6 @@ const CashierAdmissions = () => {
         ? (() => {
             const raw = billingsRes.value?.data?.data ?? billingsRes.value?.data ?? []
             return Array.isArray(raw) ? raw : (raw?.billings ?? [])
-          })()
-        : []
-
-      const allReceipts = receiptsRes.status === 'fulfilled'
-        ? (() => {
-            const raw = receiptsRes.value?.data?.data ?? receiptsRes.value?.data ?? []
-            return Array.isArray(raw) ? raw : (raw?.receipts ?? [])
           })()
         : []
 
@@ -322,10 +314,8 @@ const CashierAdmissions = () => {
 
         if (matchedBills.length > 0) {
           matchedBills.forEach(bill => {
-            const billIdStr = String(bill.id || bill._id || '')
             totalAmount += Number(bill.totalAmount || 0)
-            const receipts = allReceipts.filter(r => String(r.billingId || '') === billIdStr)
-            totalPaid += receipts.reduce((sum, r) => sum + (Number(r.amountPaid) || 0), 0)
+            totalPaid += Number(bill.paidTotal || 0)
           })
         }
 

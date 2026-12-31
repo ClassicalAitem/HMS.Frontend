@@ -6,7 +6,7 @@ import { getPatients, getPatientById } from '@/services/api/patientsAPI'
 import { getDependants } from '@/services/api/dependantAPI'
 import { getPrescriptionByPatientId, updatePrescription } from '@/services/api/prescriptionsAPI'
 import { getInventories } from '@/services/api/inventoryAPI'
-import { getAllBillings } from '@/services/api/billingAPI'
+import { getAllBillings, getBillingRecords } from '@/services/api/billingAPI'
 import dispensesAPI from '@/services/api/dispensesAPI'
 import { calculateDispenseQuantity } from '@/utils/prescriptionsCalculator'
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils'
@@ -46,7 +46,7 @@ const PharmacyReview = () => {
         const [patientsRes, dependantsRes, billingsRes] = await Promise.allSettled([
           getPatients(),
           getDependants(),
-          getAllBillings(),
+          getBillingRecords({ hmo: 'rejected', limit: 'all', withItems: true }),
         ])
 
         const patients = patientsRes.status === 'fulfilled'
@@ -61,7 +61,7 @@ const PharmacyReview = () => {
           : []
 
         const rawBillings = billingsRes.status === 'fulfilled'
-          ? (billingsRes.value?.data?.data ?? billingsRes.value?.data ?? [])
+          ? (billingsRes.value?.data?.data?.records ?? [])
           : []
         const allBillings = Array.isArray(rawBillings) ? rawBillings : []
 

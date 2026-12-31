@@ -1,5 +1,5 @@
 import { formatPaymentDestinations } from '@/utils/paymentDestination';
-import { personName } from '@/utils/person';
+import { fullNameOf, personName, receiptSubject } from '@/utils/person';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   FaDownload,
@@ -12,78 +12,74 @@ import {
   FaUndo,
   FaFileInvoiceDollar,
 } from 'react-icons/fa';
-import { getAllReceipts, getAllBillings } from '@/services/api/billingAPI';
-import { exportRowsToCsv, isDateInPeriod } from '@/pages/superadmin/reports/reportUtils';
+import { getBillingSummary, getReceiptRecords, getReceiptSummary } from '@/services/api/billingAPI';
+import { exportRowsToCsv } from '@/pages/superadmin/reports/reportUtils';
 import { formatNigeriaDateTime, formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import { showErrorToast } from '@/utils/errorHandler';
 import toast from 'react-hot-toast';
+import { PaginationBar } from '@/pages/accountant/accountantUtils';
+import { RECORD_PAGE_SIZES, useRecordPage } from '@/hooks/useRecordPage';
+import { todayAndMonth } from '@/utils/recordPeriod';
+
+const toTransaction = (receipt) => {
+  const items = receipt.billing?.itemDetails || [];
+  return {
+    id: receipt.id,
+    reference: receipt.reference || receipt.id,
+    patient: personName(receiptSubject(receipt), receipt.senderName || 'Medical Patient'),
+    service:
+      formatPaymentDestinations(receipt, '') ||
+      (items.length
+        ? `${items[0].description || items[0].code || 'Item'} (${items.length} items)`
+        : 'Clinical Services'),
+    amount: Number(receipt.amountPaid || 0),
+    rawDate: receipt.paidAt || receipt.createdAt,
+    paymentMethod: receipt.paymentMethod || 'Cash',
+    status: receipt.status || 'paid',
+    cashier: fullNameOf(receipt.cashier) || 'Cashier Desk',
+  };
+};
 
 const TransactionsTab = () => {
-  const [transactions, setTransactions] = useState([]);
-  const [billings, setBillings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
   const [period, setPeriod] = useState('all');
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [methodFilter, setMethodFilter] = useState('all');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage] = useState(12);
+  const [isExporting, setIsExporting] = useState(false);
+  const [income, setIncome] = useState(null);
+  const [pendingBills, setPendingBills] = useState(0);
 
+  const {
+    records,
+    totals,
+    loading,
+    failed,
+    refresh,
+    readAll,
+    search: searchTerm,
+    setSearch: setSearchTerm,
+    table,
+  } = useRecordPage(getReceiptRecords, {
+    period,
+    customStart: customStartDate,
+    customEnd: customEndDate,
+    method: methodFilter,
+  });
+  const transactions = useMemo(() => records.map(toTransaction), [records]);
+
+  // The four cards always cover the whole hospital, whatever is filtered below them
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const [rcptRes, billRes] = await Promise.all([
-          getAllReceipts({ sort: 'createdAt:desc', limit: 'all' }),
-          getAllBillings({ limit: 'all' }),
-        ]);
-
-        const rawRcpt = rcptRes?.data?.data ?? rcptRes?.data ?? [];
-        const rcptList = Array.isArray(rawRcpt) ? rawRcpt : (rawRcpt.receipts ?? []);
-
-        const rawBill = billRes?.data?.data ?? billRes?.data ?? [];
-        const billList = Array.isArray(rawBill) ? rawBill : (rawBill.billings ?? []);
-        setBillings(billList);
-
-        const mapped = rcptList.map((a, idx) => {
-          const rawDate = a.paidAt || a.createdAt || a.updatedAt;
-          const patientName = personName(a.billing, a.senderName || a.patientName || 'Medical Patient');
-
-          const serviceName =
-            formatPaymentDestinations(a, '') ||
-            (a.billing?.itemDetails && a.billing.itemDetails.length > 0
-              ? `${a.billing.itemDetails[0].description || a.billing.itemDetails[0].code || 'Item'} (${a.billing.itemDetails.length} items)`
-              : 'Clinical Services');
-
-          const refNum = a.reference || a.id || `RCPT-${String(idx + 1).padStart(5, '0')}`;
-          const cashierName = a.cashier
-            ? `${a.cashier.firstName || ''} ${a.cashier.lastName || ''}`.trim()
-            : 'Cashier Desk';
-
-          return {
-            id: a.id || a._id || `txn-${idx}`,
-            reference: refNum,
-            patient: patientName,
-            service: serviceName,
-            amount: Number(a.amountPaid || 0),
-            rawDate: rawDate,
-            paymentMethod: a.paymentMethod || 'Cash',
-            status: a.status || 'paid',
-            cashier: cashierName,
-            raw: a,
-          };
-        });
-
-        setTransactions(mapped);
-      } catch (error) {
-        showErrorToast(error, 'Failed to load transaction records');
-      } finally {
-        setLoading(false);
-      }
+    let isCurrent = true;
+    Promise.all([getReceiptSummary(todayAndMonth()), getBillingSummary()])
+      .then(([incomeRes, billedRes]) => {
+        if (!isCurrent) return;
+        setIncome(incomeRes?.data?.data || null);
+        setPendingBills(billedRes?.data?.data?.outstanding || 0);
+      })
+      .catch((error) => isCurrent && showErrorToast(error, 'Failed to load the totals'));
+    return () => {
+      isCurrent = false;
     };
-
-    fetchData();
   }, []);
 
   const formatCurrency = (amount) => {
@@ -93,93 +89,20 @@ const TransactionsTab = () => {
     }).format(amount || 0);
   };
 
-  // Real KPI Figures
-  const stats = useMemo(() => {
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-
-    let todayRev = 0;
-    let monthRev = 0;
-    let totalRev = 0;
-
-    transactions.forEach((t) => {
-      const amt = Number(t.amount || 0);
-      totalRev += amt;
-
-      if (t.rawDate) {
-        const d = new Date(t.rawDate);
-        if (!isNaN(d.getTime())) {
-          // Check today in local time
-          if (
-            d.getDate() === now.getDate() &&
-            d.getMonth() === currentMonth &&
-            d.getFullYear() === currentYear
-          ) {
-            todayRev += amt;
-          }
-
-          // Check this month
-          if (d.getMonth() === currentMonth && d.getFullYear() === currentYear) {
-            monthRev += amt;
-          }
-        }
-      }
-    });
-
-    // Real Pending Bills from active hospital billings
-    const pendingTotal = billings.reduce((sum, b) => {
-      if (b.isCleared) return sum;
-      const due = Number(b.outstandingBill !== undefined ? b.outstandingBill : b.totalAmount || 0);
-      return sum + (due > 0 ? due : 0);
-    }, 0);
-
-    return {
-      todayRevenue: todayRev,
-      monthlyRevenue: monthRev,
-      totalCollected: totalRev,
-      pendingBills: pendingTotal,
-    };
-  }, [transactions, billings]);
-
-  // Filter transactions
-  const filteredTransactions = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-
-    return transactions.filter((txn) => {
-      // 1. Method filter
-      if (methodFilter !== 'all') {
-        const m = String(txn.paymentMethod || '').toLowerCase();
-        if (!m.includes(methodFilter.toLowerCase())) return false;
-      }
-
-      // 2. Date period filter
-      if (period !== 'all') {
-        if (!isDateInPeriod(txn.rawDate, period, customStartDate, customEndDate)) {
-          return false;
-        }
-      }
-
-      // 3. Search query
-      if (q) {
-        const match =
-          txn.patient.toLowerCase().includes(q) ||
-          txn.reference.toLowerCase().includes(q) ||
-          txn.service.toLowerCase().includes(q) ||
-          txn.paymentMethod.toLowerCase().includes(q) ||
-          txn.cashier.toLowerCase().includes(q) ||
-          String(txn.amount).includes(q);
-
-        if (!match) return false;
-      }
-
-      return true;
-    });
-  }, [transactions, searchTerm, methodFilter, period, customStartDate, customEndDate]);
-
   // Export to CSV
-  const handleExport = () => {
-    if (!filteredTransactions.length) {
+  const handleExport = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    let exported = [];
+    try {
+      exported = (await readAll()).map(toTransaction);
+    } catch (error) {
+      showErrorToast(error, 'The export could not be prepared. Please try again.');
+      return;
+    } finally {
+      setIsExporting(false);
+    }
+    if (!exported.length) {
       toast.error('No transactions available to export');
       return;
     }
@@ -195,7 +118,7 @@ const TransactionsTab = () => {
       { key: 'status', label: 'Status' },
     ];
 
-    const rows = filteredTransactions.map((t) => ({
+    const rows = exported.map((t) => ({
       reference: t.reference,
       patient: t.patient,
       service: t.service,
@@ -217,7 +140,6 @@ const TransactionsTab = () => {
     setCustomStartDate('');
     setCustomEndDate('');
     setMethodFilter('all');
-    setCurrentPage(1);
   };
 
   const hasActiveFilters =
@@ -226,13 +148,6 @@ const TransactionsTab = () => {
     customStartDate !== '' ||
     customEndDate !== '' ||
     methodFilter !== 'all';
-
-  // Pagination logic
-  const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / itemsPerPage));
-  const paginatedItems = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return filteredTransactions.slice(start, start + itemsPerPage);
-  }, [filteredTransactions, currentPage, itemsPerPage]);
 
   return (
     <div className="space-y-6">
@@ -245,7 +160,7 @@ const TransactionsTab = () => {
               Today's Collections
             </span>
             <span className="text-2xl font-bold text-primary">
-              {formatCurrency(stats.todayRevenue)}
+              {formatCurrency(income?.today)}
             </span>
             <span className="text-[11px] text-base-content/50 block mt-1">Live payments today</span>
           </div>
@@ -261,7 +176,7 @@ const TransactionsTab = () => {
               This Month's Revenue
             </span>
             <span className="text-2xl font-bold text-success">
-              {formatCurrency(stats.monthlyRevenue)}
+              {formatCurrency(income?.month)}
             </span>
             <span className="text-[11px] text-base-content/50 block mt-1">Current calendar month</span>
           </div>
@@ -277,7 +192,7 @@ const TransactionsTab = () => {
               Pending Bills Due
             </span>
             <span className="text-2xl font-bold text-warning">
-              {formatCurrency(stats.pendingBills)}
+              {formatCurrency(pendingBills)}
             </span>
             <span className="text-[11px] text-warning/80 font-medium block mt-1">
               Active ledger outstandings
@@ -295,10 +210,10 @@ const TransactionsTab = () => {
               Total Receipts Recorded
             </span>
             <span className="text-2xl font-bold text-base-content">
-              {formatCurrency(stats.totalCollected)}
+              {formatCurrency(income?.amount)}
             </span>
             <span className="text-[11px] text-base-content/50 block mt-1">
-              {transactions.length} issued receipts
+              {(income?.count || 0).toLocaleString()} issued receipts
             </span>
           </div>
           <div className="w-12 h-12 rounded-xl bg-base-200 text-base-content flex items-center justify-center text-xl font-bold">
@@ -317,10 +232,7 @@ const TransactionsTab = () => {
               type="text"
               placeholder="Search by receipt ID, patient, service, cashier..."
               value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setSearchTerm(e.target.value)}
               className="input input-bordered input-sm w-full pl-10 rounded-xl bg-base-200/50 focus:bg-base-100"
             />
           </div>
@@ -334,10 +246,7 @@ const TransactionsTab = () => {
               <select
                 className="select select-bordered select-xs rounded-lg"
                 value={period}
-                onChange={(e) => {
-                  setPeriod(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => setPeriod(e.target.value)}
               >
                 <option value="all">All Time</option>
                 <option value="today">Today</option>
@@ -356,10 +265,7 @@ const TransactionsTab = () => {
               <select
                 className="select select-bordered select-xs rounded-lg"
                 value={methodFilter}
-                onChange={(e) => {
-                  setMethodFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => setMethodFilter(e.target.value)}
               >
                 <option value="all">All Methods</option>
                 <option value="cash">Cash</option>
@@ -386,10 +292,11 @@ const TransactionsTab = () => {
             <button
               type="button"
               onClick={handleExport}
+              disabled={isExporting}
               className="btn btn-primary btn-sm rounded-xl gap-1.5 shadow-sm text-white"
             >
               <FaDownload className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
+              <span>{isExporting ? 'Preparing...' : 'Export CSV'}</span>
             </button>
           </div>
         </div>
@@ -401,20 +308,14 @@ const TransactionsTab = () => {
             <input
               type="date"
               value={customStartDate}
-              onChange={(e) => {
-                setCustomStartDate(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setCustomStartDate(e.target.value)}
               className="input input-bordered input-xs rounded-lg"
             />
             <span className="text-base-content/50">to</span>
             <input
               type="date"
               value={customEndDate}
-              onChange={(e) => {
-                setCustomEndDate(e.target.value);
-                setCurrentPage(1);
-              }}
+              onChange={(e) => setCustomEndDate(e.target.value)}
               className="input input-bordered input-xs rounded-lg"
             />
           </div>
@@ -427,19 +328,19 @@ const TransactionsTab = () => {
           <h3 className="text-base font-bold text-base-content flex items-center gap-2">
             <span>Payment Receipt Ledger</span>
             <span className="badge badge-sm badge-neutral font-semibold">
-              {filteredTransactions.length} records
+              {(totals?.count || 0).toLocaleString()} records
             </span>
           </h3>
         </div>
 
-        {loading ? (
+        {loading && !totals ? (
           <div className="space-y-3 py-8">
             {[...Array(6)].map((_, i) => (
               <div key={i} className="h-12 bg-base-200/70 rounded-xl animate-pulse" />
             ))}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-base-200">
+          <div className={`overflow-x-auto rounded-xl border border-base-200 transition-opacity ${loading ? 'opacity-50' : ''}`} aria-busy={loading}>
             <table className="table table-zebra w-full text-xs sm:text-sm">
               <thead className="bg-base-200/60 text-base-content/70">
                 <tr>
@@ -453,8 +354,8 @@ const TransactionsTab = () => {
                 </tr>
               </thead>
               <tbody>
-                {paginatedItems.length > 0 ? (
-                  paginatedItems.map((txn) => (
+                {transactions.length > 0 ? (
+                  transactions.map((txn) => (
                     <tr key={txn.id} className="hover:bg-base-200/40 transition-colors">
                       <td className="py-3 font-mono font-bold text-xs text-primary">
                         {txn.reference}
@@ -484,7 +385,16 @@ const TransactionsTab = () => {
                 ) : (
                   <tr>
                     <td colSpan="7" className="text-center text-base-content/50 py-12">
-                      No transaction records match the specified filters.
+                      {failed ? (
+                        <>
+                          The receipts could not be loaded.{' '}
+                          <button type="button" onClick={refresh} className="font-medium text-primary hover:underline">
+                            Try again
+                          </button>
+                        </>
+                      ) : (
+                        'No transaction records match the specified filters.'
+                      )}
                     </td>
                   </tr>
                 )}
@@ -493,38 +403,15 @@ const TransactionsTab = () => {
           </div>
         )}
 
-        {/* Pagination */}
-        {filteredTransactions.length > itemsPerPage && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-base-content/70">
-            <div>
-              Showing {(currentPage - 1) * itemsPerPage + 1} to{' '}
-              {Math.min(currentPage * itemsPerPage, filteredTransactions.length)} of{' '}
-              {filteredTransactions.length} entries
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="btn btn-xs btn-outline rounded-lg"
-              >
-                Previous
-              </button>
-              <span className="px-2 font-medium">
-                Page {currentPage} of {totalPages}
-              </span>
-              <button
-                type="button"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="btn btn-xs btn-outline rounded-lg"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+        <PaginationBar
+          currentPage={table.page}
+          totalPages={Math.max(1, Math.ceil(table.total / table.pageSize))}
+          totalItems={table.total}
+          pageSize={table.pageSize}
+          onPageChange={table.onPage}
+          onPageSizeChange={table.onPageSize}
+          pageSizeOptions={RECORD_PAGE_SIZES}
+        />
       </div>
     </div>
   );

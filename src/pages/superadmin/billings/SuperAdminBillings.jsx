@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BaseRoleLayout from '@/layouts/common/BaseRoleLayout';
 import { Sidebar } from '@/components/superadmin/dashboard';
@@ -20,21 +20,31 @@ import {
 } from 'react-icons/fa';
 import KolakLoader from '@/components/common/KolakLoader';
 import AdjustDiscountModal from '@/components/modals/AdjustDiscountModal';
-import { getAllBillings } from '@/services/api/billingAPI';
-import { getDependantById } from '@/services/api/dependantAPI';
+import { getBillingRecords } from '@/services/api/billingAPI';
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import { getDiscountDisplay } from '@/utils/discountUtils';
-import { isDateInPeriod } from '@/pages/superadmin/reports/reportUtils';
+import { PaginationBar } from '@/pages/accountant/accountantUtils';
+import PeriodEmptyNote from '@/components/common/PeriodEmptyNote';
+import { RECORD_PAGE_SIZES, useRecordPage } from '@/hooks/useRecordPage';
+import { fullNameOf, personName } from '@/utils/person';
+import { PERIOD_NAMES } from '@/utils/recordPeriod';
 import toast from 'react-hot-toast';
+
+const withSubject = (bill) => ({
+  ...bill,
+  _isDependant: !!bill.dependantId,
+  _dependantObj: bill.dependant || null,
+  _subjectName: personName(bill, 'Patient'),
+  _guardianName: bill.dependantId ? fullNameOf(bill.patient) || null : null,
+  _patientId: bill.patientId,
+  _hospitalId: bill.patient?.hospitalId || '—',
+});
 
 const SuperAdminBillings = () => {
   const navigate = useNavigate();
-  const [billings, setBillings] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('all'); // all, patient, dependant
   const [statusFilter, setStatusFilter] = useState('all'); // all, outstanding, cleared, discounted
-  const [period, setPeriod] = useState('all'); // all, today, week, month, 1_month, 3_months, custom
+  const [period, setPeriod] = useState('month'); // all, today, week, month, 1_month, 3_months, custom
   const [customStartDate, setCustomStartDate] = useState('');
   const [customEndDate, setCustomEndDate] = useState('');
   const [openRowId, setOpenRowId] = useState(null);
@@ -43,168 +53,37 @@ const SuperAdminBillings = () => {
   const [isDiscountModalOpen, setIsDiscountModalOpen] = useState(false);
   const [selectedBilling, setSelectedBilling] = useState(null);
 
-  const fetchBillings = useCallback(async (showToast = false) => {
-    try {
-      setIsLoading(true);
-      const res = await getAllBillings();
-      const raw = res?.data?.data ?? res?.data ?? [];
-      const list = Array.isArray(raw) ? raw : [];
+  const {
+    records,
+    totals,
+    loading: isLoading,
+    failed,
+    search: searchTerm,
+    setSearch: setSearchTerm,
+    refresh,
+    table,
+  } = useRecordPage(getBillingRecords, {
+    period,
+    customStart: customStartDate,
+    customEnd: customEndDate,
+    subject: subjectFilter,
+    status: statusFilter,
+  });
+  const billings = useMemo(() => records.map(withSubject), [records]);
 
-      // Fetch missing dependants if needed
-      const missingDependantIds = [
-        ...new Set(
-          list
-            .filter((b) => b.dependantId && !b.dependant)
-            .map((b) => b.dependantId)
-        ),
-      ];
-
-      let extraDependantMap = {};
-      if (missingDependantIds.length > 0) {
-        try {
-          const entries = await Promise.all(
-            missingDependantIds.map((id) =>
-              getDependantById(id)
-                .then((r) => [id, r?.data?.data?.dependant || r?.data?.dependant || r?.data])
-                .catch(() => [id, null])
-            )
-          );
-          extraDependantMap = Object.fromEntries(entries);
-        } catch (e) {
-          console.warn('Could not populate some dependants:', e);
-        }
-      }
-
-      const enriched = list.map((bill) => {
-        const isDependant = !!bill.dependantId;
-        const depObj = isDependant ? bill.dependant || extraDependantMap[bill.dependantId] : null;
-        const patientObj = bill.patient || bill.opdPatient || null;
-
-        let subjectName = 'Patient';
-        if (isDependant) {
-          subjectName = depObj
-            ? `${depObj.firstName || ''} ${depObj.lastName || ''}`.trim() || 'Dependant'
-            : 'Dependant';
-        } else if (patientObj) {
-          subjectName = `${patientObj.firstName || ''} ${patientObj.lastName || ''}`.trim() || 'Patient';
-        }
-
-        const guardianName = isDependant && bill.patient
-          ? `${bill.patient.firstName || ''} ${bill.patient.lastName || ''}`.trim()
-          : null;
-
-        return {
-          ...bill,
-          _isDependant: isDependant,
-          _dependantObj: depObj,
-          _subjectName: subjectName,
-          _guardianName: guardianName,
-          _patientId: bill.patientId || bill.patient?.id || bill.patient?._id,
-          _hospitalId: bill.patient?.hospitalId || bill.opdPatient?.hospitalId || '—',
-        };
-      });
-
-      // Sort newest first
-      enriched.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-      setBillings(enriched);
-
-      if (showToast) {
-        toast.success('Billing records refreshed');
-      }
-    } catch (err) {
-      console.error('Failed to load billings for Super Admin:', err);
-      toast.error('Could not load billing records');
-      setBillings([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchBillings();
-  }, [fetchBillings]);
+  const refreshBillings = async () => {
+    if (await refresh()) toast.success('Billing records refreshed');
+  };
 
   const toggleRow = (id) => {
     setOpenRowId((prev) => (prev === id ? null : id));
   };
 
-  // Metrics
-  const metrics = useMemo(() => {
-    let totalBilled = 0;
-    let totalOutstanding = 0;
-    let totalDiscounts = 0;
-    let clearedCount = 0;
-
-    billings.forEach((b) => {
-      const gross = Number(b.subtotalAmount || b.totalAmount || 0);
-      const disc = Number(b.discountAmount || 0);
-      const out = b.isCleared ? 0 : Number(b.outstandingBill !== undefined ? b.outstandingBill : b.totalAmount || 0);
-
-      totalBilled += gross;
-      totalDiscounts += disc;
-      totalOutstanding += out;
-      if (b.isCleared || out === 0) clearedCount += 1;
-    });
-
-    return {
-      count: billings.length,
-      totalBilled,
-      totalOutstanding,
-      totalDiscounts,
-      clearedCount,
-    };
-  }, [billings]);
-
-  // Filtered billings
-  const filteredBillings = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-
-    return billings.filter((bill) => {
-      // Subject filter
-      if (subjectFilter === 'patient' && bill._isDependant) return false;
-      if (subjectFilter === 'dependant' && !bill._isDependant) return false;
-
-      // Status filter
-      const out = bill.isCleared ? 0 : Number(bill.outstandingBill !== undefined ? bill.outstandingBill : bill.totalAmount || 0);
-      const hasDiscount = Number(bill.discountAmount || 0) > 0;
-      if (statusFilter === 'outstanding' && (bill.isCleared || out === 0)) return false;
-      if (statusFilter === 'cleared' && (!bill.isCleared && out > 0)) return false;
-      if (statusFilter === 'discounted' && !hasDiscount) return false;
-
-      // Period Date filter
-      if (period !== 'all') {
-        const billDate = bill.createdAt || bill.date || bill.updatedAt;
-        if (!isDateInPeriod(billDate, period, customStartDate, customEndDate)) {
-          return false;
-        }
-      }
-
-      // Text search
-      if (q) {
-        const name = (bill._subjectName || '').toLowerCase();
-        const guardian = (bill._guardianName || '').toLowerCase();
-        const hospId = (bill._hospitalId || '').toLowerCase();
-        const raisedBy = `${bill.raisedBy?.firstName || ''} ${bill.raisedBy?.lastName || ''}`.toLowerCase();
-        const billId = String(bill.id || bill._id || '').toLowerCase();
-
-        return (
-          name.includes(q) ||
-          guardian.includes(q) ||
-          hospId.includes(q) ||
-          raisedBy.includes(q) ||
-          billId.includes(q)
-        );
-      }
-
-      return true;
-    });
-  }, [billings, searchTerm, subjectFilter, statusFilter, period, customStartDate, customEndDate]);
-
   const handleResetFilters = () => {
     setSearchTerm('');
     setSubjectFilter('all');
     setStatusFilter('all');
-    setPeriod('all');
+    setPeriod('month');
     setCustomStartDate('');
     setCustomEndDate('');
   };
@@ -213,7 +92,7 @@ const SuperAdminBillings = () => {
     searchTerm.trim() !== '' ||
     subjectFilter !== 'all' ||
     statusFilter !== 'all' ||
-    period !== 'all' ||
+    period !== 'month' ||
     customStartDate !== '' ||
     customEndDate !== '';
 
@@ -253,7 +132,7 @@ const SuperAdminBillings = () => {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => fetchBillings(true)}
+              onClick={refreshBillings}
               className="btn btn-outline btn-primary btn-sm gap-2"
               title="Refresh billing records"
             >
@@ -264,15 +143,15 @@ const SuperAdminBillings = () => {
         </div>
 
         {/* Financial Metrics Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="stat bg-base-100 rounded-2xl shadow-sm border border-base-200 p-5">
             <div className="stat-figure text-primary">
               <FaFileInvoiceDollar className="w-8 h-8 opacity-70" />
             </div>
             <div className="stat-title text-xs font-semibold text-base-content/70">Total Bills Raised</div>
-            <div className="stat-value text-2xl font-bold text-primary mt-1">{metrics.count}</div>
+            <div className="stat-value text-2xl font-bold text-primary mt-1">{(totals?.count || 0).toLocaleString()}</div>
             <div className="stat-desc text-xs mt-1 text-success font-medium">
-              {metrics.clearedCount} Paid / Cleared
+              {(totals?.cleared || 0).toLocaleString()} Paid / Cleared
             </div>
           </div>
 
@@ -282,7 +161,7 @@ const SuperAdminBillings = () => {
             </div>
             <div className="stat-title text-xs font-semibold text-base-content/70">Total Gross Billed</div>
             <div className="stat-value text-2xl font-bold text-base-content mt-1">
-              ₦{metrics.totalBilled.toLocaleString()}
+              ₦{(totals?.gross || 0).toLocaleString()}
             </div>
             <div className="stat-desc text-xs mt-1 text-base-content/60">Before waivers & discounts</div>
           </div>
@@ -293,7 +172,7 @@ const SuperAdminBillings = () => {
             </div>
             <div className="stat-title text-xs font-semibold text-base-content/70">Outstanding Due</div>
             <div className="stat-value text-2xl font-bold text-warning mt-1">
-              ₦{metrics.totalOutstanding.toLocaleString()}
+              ₦{(totals?.outstanding || 0).toLocaleString()}
             </div>
             <div className="stat-desc text-xs mt-1 text-warning font-medium">Awaiting Cashier clearance</div>
           </div>
@@ -304,7 +183,7 @@ const SuperAdminBillings = () => {
             </div>
             <div className="stat-title text-xs font-semibold text-base-content/70">Discounts Approved</div>
             <div className="stat-value text-2xl font-bold text-secondary mt-1">
-              ₦{metrics.totalDiscounts.toLocaleString()}
+              ₦{(totals?.discounts || 0).toLocaleString()}
             </div>
             <div className="stat-desc text-xs mt-1 text-secondary font-medium">Granted by Medical Director</div>
           </div>
@@ -414,24 +293,33 @@ const SuperAdminBillings = () => {
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-bold text-base-content flex items-center gap-2">
               <span>Billed Invoices & Services</span>
-              <span className="badge badge-sm badge-neutral">{filteredBillings.length} records</span>
+              <span className="badge badge-sm badge-neutral">{(totals?.count || 0).toLocaleString()} records</span>
+              <span className="text-xs font-medium text-base-content/60">{PERIOD_NAMES[period]}</span>
             </h2>
           </div>
 
-          {isLoading ? (
+          {isLoading && !totals ? (
             <div className="py-16">
               <KolakLoader />
             </div>
-          ) : filteredBillings.length === 0 ? (
+          ) : failed ? (
+            <div className="text-center py-16 text-base-content/70">
+              <p className="font-semibold text-base">Billing records could not be loaded.</p>
+              <button type="button" onClick={refresh} className="btn btn-primary btn-sm mt-3">
+                Try again
+              </button>
+            </div>
+          ) : billings.length === 0 ? (
             <div className="text-center py-16 text-base-content/60">
               <FaFileInvoiceDollar className="w-12 h-12 mx-auto text-base-content/20 mb-3" />
               <p className="font-semibold text-base">No billing records matched your filters.</p>
+              {period !== 'all' && <PeriodEmptyNote period={period} onAllTime={() => setPeriod('all')} />}
               <p className="text-xs text-base-content/50 mt-1">
                 Try searching with another keyword or resetting the filters.
               </p>
             </div>
           ) : (
-            <div className="overflow-x-auto w-full">
+            <div className={`overflow-x-auto w-full transition-opacity ${isLoading ? 'opacity-50' : ''}`} aria-busy={isLoading}>
               <table className="table w-full">
                 <thead>
                   <tr className="border-b border-base-200 text-xs font-semibold text-base-content/70">
@@ -448,7 +336,7 @@ const SuperAdminBillings = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredBillings.map((bill) => {
+                  {billings.map((bill) => {
                     const gross = Number(bill.subtotalAmount || bill.totalAmount || 0);
                     const disc = Number(bill.discountAmount || 0);
                     const out = bill.isCleared
@@ -672,6 +560,16 @@ const SuperAdminBillings = () => {
               </table>
             </div>
           )}
+
+          <PaginationBar
+            currentPage={table.page}
+            totalPages={Math.max(1, Math.ceil(table.total / table.pageSize))}
+            totalItems={table.total}
+            pageSize={table.pageSize}
+            onPageChange={table.onPage}
+            onPageSizeChange={table.onPageSize}
+            pageSizeOptions={RECORD_PAGE_SIZES}
+          />
         </div>
       </div>
 
@@ -685,9 +583,7 @@ const SuperAdminBillings = () => {
         billing={selectedBilling}
         patientName={selectedBilling?._subjectName || 'Patient'}
         approverRole="Super Admin"
-        onSuccess={() => {
-          fetchBillings(true);
-        }}
+        onSuccess={refreshBillings}
       />
     </BaseRoleLayout>
   );

@@ -3,6 +3,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FaSearch, FaSort, FaSortUp, FaSortDown, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import { IoClose } from 'react-icons/io5';
+import { RECORD_PAGE_SIZES } from '@/hooks/useRecordPage';
 
 const DataTable = ({
   data = [],
@@ -17,24 +18,38 @@ const DataTable = ({
   showEntries = true,
   maxHeight = "max-h-[62vh]", // Responsive default
   onRowClick = null,
-  initialSearchTerm = ""
+  initialSearchTerm = "",
+  // From useRecordPage: the server already searched, sorted and cut the page in `data`
+  server = null,
+  emptyNote = null
 }) => {
   const [searchParams] = useSearchParams();
   const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
 
   // State for search, sorting, and pagination
-  const [searchTerm, setSearchTerm] = useState(() => initialSearchTerm || urlSearch || '');
-  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
-  const [currentPage, setCurrentPage] = useState(1);
-  const [entriesPerPage, setEntriesPerPage] = useState(initialEntriesPerPage);
+  const [localSearch, setLocalSearch] = useState(() => initialSearchTerm || urlSearch || '');
+  const [localSort, setLocalSort] = useState({ key: null, direction: 'asc' });
+  const [localPage, setLocalPage] = useState(1);
+  const [localPageSize, setLocalPageSize] = useState(initialEntriesPerPage);
+  const searchTerm = server ? server.search : localSearch;
+  const setSearchTerm = server ? server.onSearch : setLocalSearch;
+  const sortConfig = server ? server.sort : localSort;
+  const setSortConfig = server ? server.onSort : setLocalSort;
+  const currentPage = server ? server.page : localPage;
+  const entriesPerPage = server ? server.pageSize : localPageSize;
+  const setEntriesPerPage = server ? server.onPageSize : setLocalPageSize;
+  // A new search on the server starts from page 1 by itself
+  const setCurrentPage = server ? server.onPage : setLocalPage;
+  const backToStart = () => !server && setLocalPage(1);
   const searchInputRef = useRef(null);
 
   // Sync searchTerm when URL search param changes
   useEffect(() => {
     if (urlSearch) {
       setSearchTerm(urlSearch);
-      setCurrentPage(1);
+      backToStart();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlSearch]);
 
   // Listen to programmatically applied search (e.g. from Header search bar)
@@ -42,10 +57,11 @@ const DataTable = ({
     const handleApplyTableSearch = (e) => {
       const q = e?.detail?.query ?? '';
       setSearchTerm(q);
-      setCurrentPage(1);
+      backToStart();
     };
     window.addEventListener('apply-table-search', handleApplyTableSearch);
     return () => window.removeEventListener('apply-table-search', handleApplyTableSearch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Listen for focus-table-search shortcut trigger (Ctrl+K)
@@ -63,7 +79,7 @@ const DataTable = ({
   // Real-time synchronization when typing directly in DataTable
   const handleTableSearchChange = (val) => {
     setSearchTerm(val);
-    setCurrentPage(1);
+    backToStart();
 
     // Two-way sync: update Header search bar live
     window.dispatchEvent(new CustomEvent('sync-header-search', { detail: { query: val } }));
@@ -84,6 +100,7 @@ const DataTable = ({
   // Filtering and sorting logic
   const filteredAndSortedData = useMemo(() => {
     let filtered = memoizedData;
+    if (server) return filtered;
 
     // Apply search filter if searchable (token-based, multi-field, order-independent, case-insensitive)
     if (searchable && searchTerm) {
@@ -175,15 +192,16 @@ const DataTable = ({
     }
 
     return filtered;
-  }, [memoizedData, searchTerm, sortConfig, columns, searchable, sortable, searchFilter]);
+  }, [memoizedData, searchTerm, sortConfig, columns, searchable, sortable, searchFilter, server]);
 
   // Pagination logic
-  const totalPages = Math.ceil(filteredAndSortedData.length / entriesPerPage);
+  const totalEntries = server ? server.total : filteredAndSortedData.length;
+  const totalPages = Math.ceil(totalEntries / entriesPerPage);
   // Rows can disappear while someone is on a later page (live queues, filters)
   const page = Math.min(currentPage, Math.max(totalPages, 1));
   const startIndex = (page - 1) * entriesPerPage;
   const endIndex = startIndex + entriesPerPage;
-  const currentData = paginated ? filteredAndSortedData.slice(startIndex, endIndex) : filteredAndSortedData;
+  const currentData = paginated && !server ? filteredAndSortedData.slice(startIndex, endIndex) : filteredAndSortedData;
 
   // Sorting handler
   const handleSort = (key) => {
@@ -201,7 +219,7 @@ const DataTable = ({
 
   const handleEntriesChange = (entries) => {
     setEntriesPerPage(entries);
-    setCurrentPage(1);
+    backToStart();
   };
 
   // Sort icon renderer
@@ -238,15 +256,23 @@ const DataTable = ({
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   };
 
-  const emptyMessage = searchable && searchTerm ? (
+  const emptyMessage = server?.failed ? (
     <>
+      <p className="text-base-content/70">These records could not be loaded.</p>
+      <button type="button" onClick={() => server.onRetry()} className="mt-2 font-medium text-primary hover:underline">
+        Try again
+      </button>
+    </>
+  ) : searchable && searchTerm ? (
+    <>
+      {emptyNote}
       <p className="text-base-content/70">Nothing matches “{searchTerm}”.</p>
       <button type="button" onClick={() => handleTableSearchChange('')} className="mt-2 font-medium text-primary hover:underline">
         Clear search
       </button>
     </>
   ) : (
-    <p className="text-base-content/60">No records yet.</p>
+    emptyNote || <p className="text-base-content/60">No records yet.</p>
   );
 
   return (
@@ -281,7 +307,10 @@ const DataTable = ({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-xl border border-base-300 bg-base-100 w-full min-w-0">
+      <div
+        className={`overflow-hidden rounded-xl border border-base-300 bg-base-100 w-full min-w-0 transition-opacity ${server?.loading ? 'opacity-50' : ''}`}
+        aria-busy={server ? server.loading : undefined}
+      >
 
         {/* ---------- Mobile: stacked label/value cards (below sm) ---------- */}
         <div className={`sm:hidden overflow-auto ${maxHeight}`}>
@@ -381,9 +410,9 @@ const DataTable = ({
       {paginated && (
         <div className="flex flex-col gap-3 justify-between items-center px-2 mt-4 lg:flex-row">
           <div className="py-1 text-xs sm:text-sm text-base-content/70 text-center lg:text-left">
-            {filteredAndSortedData.length === 0
+            {totalEntries === 0
               ? 'No entries'
-              : `Showing ${startIndex + 1} to ${Math.min(endIndex, filteredAndSortedData.length)} of ${filteredAndSortedData.length} entries`}
+              : `Showing ${startIndex + 1} to ${Math.min(endIndex, totalEntries)} of ${totalEntries.toLocaleString()} entries`}
           </div>
 
           <div className="flex flex-col gap-3 items-center w-full sm:w-auto sm:flex-row sm:gap-4">
@@ -396,11 +425,9 @@ const DataTable = ({
                   onChange={(e) => handleEntriesChange(Number(e.target.value))}
                   className="w-16 sm:w-20 select select-bordered select-xs sm:select-sm"
                 >
-                  <option value={5}>5</option>
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
+                  {(server ? RECORD_PAGE_SIZES : [5, 10, 15, 25, 50]).map((size) => (
+                    <option key={size} value={size}>{size}</option>
+                  ))}
                 </select>
                 <span className="text-xs sm:text-sm text-base-content/70">entries</span>
               </div>

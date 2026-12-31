@@ -112,41 +112,7 @@ export const getBillingbypatientId = async (patientId) => {
     // try fallback
   }
 
-  // Fallback: Fetch all billings and filter
-  try {
-    const allBillings = await getAllBillings({ skipErrorToast: true });
-
-    let billingsList = [];
-
-    if (Array.isArray(allBillings?.data)) {
-      billingsList = allBillings.data;
-    } else if (Array.isArray(allBillings?.data?.data)) {
-      billingsList = allBillings.data.data;
-    } else if (allBillings?.data && typeof allBillings.data === 'object') {
-      billingsList = [allBillings.data];
-    } else if (Array.isArray(allBillings)) {
-      billingsList = allBillings;
-    }
-
-    const patientBillings = billingsList.filter((b) => {
-      const bPatientId = b?.patientId || b?.patient?.id || b?.patient?._id;
-      return String(bPatientId) === String(patientId);
-    });
-
-    if (patientBillings.length > 0) {
-      const sorted = patientBillings.sort((a, b) => {
-        const dateA = new Date(a?.createdAt || a?.created_at || 0).getTime();
-        const dateB = new Date(b?.createdAt || b?.created_at || 0).getTime();
-        return dateB - dateA;
-      });
-
-      return { data: sorted[0] };
-    } else {
-      return { data: null };
-    }
-  } catch (fallbackError) {
-    throw new Error(`Failed to fetch billing for patient ${patientId}: ${fallbackError?.message}`);
-  }
+  throw new Error(`Failed to fetch billing for patient ${patientId}`);
 };
 
 export const getPatientBillHistory = async (patientId) => {
@@ -240,6 +206,21 @@ export const createBilling = async (patientId, billData) => {
   const response = await apiClient.post(url, payload);
   return response;
 };
+
+/** One page of bills, with the totals of every bill that matches. */
+export const getBillingRecords = (params) => apiClient.get(`${API_ENDPOINTS.GET_BILLINGS}/records`, { params });
+
+/** One page of receipts, with the totals of every receipt that matches. */
+export const getReceiptRecords = (params) => apiClient.get(`${API_ENDPOINTS.GET_RECEIPTS}/records`, { params });
+
+/** Totals only: how much was billed, what is owed and what each department billed. */
+export const getBillingSummary = (params) => apiClient.get(`${API_ENDPOINTS.GET_BILLINGS}/summary`, { params });
+
+/** Totals only: what came in, by payment method. */
+export const getReceiptSummary = (params) => apiClient.get(`${API_ENDPOINTS.GET_RECEIPTS}/summary`, { params });
+
+/** The bills of everyone still admitted, each with its paidTotal. */
+export const getAdmittedBillings = (options) => apiClient.get(`${API_ENDPOINTS.GET_BILLINGS}/admitted`, options);
 
 export const getAllReceipts = async (params = {}) => {
   const url = API_ENDPOINTS.GET_RECEIPTS;
