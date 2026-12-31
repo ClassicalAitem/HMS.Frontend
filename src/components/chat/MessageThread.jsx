@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { MESSAGES_PER_LOAD } from "@/utils/chatMessages";
 import {
   FaBan,
   FaBullhorn,
@@ -71,6 +72,7 @@ const MessageBubble = ({
   showName,
   isFollowUp,
   canChange,
+  canDelete,
   viewOnly,
   highlight,
   currentUserId,
@@ -127,7 +129,7 @@ const MessageBubble = ({
               {!viewOnly && <ActionButton label="Reply" icon={FaReply} onClick={act(onReply)} />}
               {isMe && canChange && <ActionButton label="Edit" icon={FaPencilAlt} onClick={act(onEdit)} />}
               <ActionButton label="Seen by" icon={FaInfoCircle} onClick={act(onInfo)} />
-              {canChange && !viewOnly && <ActionButton label="Delete" icon={FaTrashAlt} onClick={act(onDelete)} danger />}
+              {canDelete && <ActionButton label="Delete" icon={FaTrashAlt} onClick={act(onDelete)} danger />}
             </div>
           </div>
         )}
@@ -263,6 +265,8 @@ const MessageThread = ({
   loading,
   currentUserId,
   isPrivileged,
+  canDeleteAny = false,
+  onLoadEarlier,
   highlight = "",
   typingUser,
   endRef,
@@ -276,9 +280,34 @@ const MessageThread = ({
   onRetry,
 }) => {
   const [openActionsId, setOpenActionsId] = useState(null);
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [firstEverId, setFirstEverId] = useState(null); // known once the start of the chat is reached
+  const [openedFull, setOpenedFull] = useState(false); // stays true when messages are deleted
+  const threadRef = useRef(null);
+  const fromBottomRef = useRef(null);
+  const firstId = messages[0]?.id;
+
+  // Stay on the message that was being read when earlier ones are added above it
+  useLayoutEffect(() => {
+    const thread = threadRef.current;
+    if (fromBottomRef.current !== null) thread.scrollTop = thread.scrollHeight - fromBottomRef.current;
+    fromBottomRef.current = null;
+  }, [firstId]);
+
+  useEffect(() => {
+    if (messages.length >= MESSAGES_PER_LOAD) setOpenedFull(true);
+  }, [messages.length]);
+
+  const showEarlier = async () => {
+    const thread = threadRef.current;
+    fromBottomRef.current = thread.scrollHeight - thread.scrollTop;
+    setLoadingEarlier(true);
+    setFirstEverId(await onLoadEarlier());
+    setLoadingEarlier(false);
+  };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-base-200/60 px-3 pb-4 sm:px-5">
+    <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-base-200/60 px-3 pb-4 sm:px-5">
       {loading ? (
         <div className="space-y-4 pt-8" aria-label="Loading messages">
           <div className="skeleton h-14 w-3/5 rounded-2xl" />
@@ -288,42 +317,53 @@ const MessageThread = ({
       ) : messages.length === 0 ? (
         <p className="py-16 text-center text-sm text-base-content/60">No messages yet.</p>
       ) : (
-        messages.map((msg, index) => {
-          const previous = messages[index - 1];
-          const isMe = msg.senderId === currentUserId;
-          const newDay = isDifferentDay(previous?.createdAt, msg.createdAt);
-          const isFollowUp = !newDay && continuesPrevious(previous, msg);
-          const age = (Date.now() - new Date(msg.createdAt).getTime()) / 60000;
-          return (
-            <React.Fragment key={msg.clientId || msg.id}>
-              {newDay && (
-                <p className="pb-2 pt-5 text-center text-xs font-medium text-base-content/60">
-                  {formatDay(msg.createdAt)}
-                </p>
-              )}
-              <MessageBubble
-                msg={msg}
-                isMe={isMe}
-                showName={!isMe && !isFollowUp && (conversation.type !== "direct" || conversation.isObserving)}
-                viewOnly={conversation.isObserving}
-                isFollowUp={isFollowUp}
-                canChange={age <= EDIT_LIMIT_MINUTES && (isMe || isPrivileged)}
-                highlight={highlight}
-                currentUserId={currentUserId}
-                actionsOpen={openActionsId === msg.id}
-                onToggleActions={(open) => setOpenActionsId(open ? msg.id : null)}
-                pickerOpen={pickerMessageId === msg.id}
-                onPickerChange={(open) => onPickerChange(open ? msg.id : null)}
-                onReact={(emoji) => onReact(msg.id, emoji)}
-                onReply={() => onReply(msg)}
-                onEdit={() => onEdit(msg)}
-                onDelete={() => onDelete(msg.id)}
-                onInfo={() => onInfo(msg)}
-                onRetry={() => onRetry(msg)}
-              />
-            </React.Fragment>
-          );
-        })
+        <>
+          {openedFull && firstId !== firstEverId && (
+            <div className="pt-4 text-center">
+              <button type="button" className="btn btn-outline btn-xs" onClick={showEarlier} disabled={loadingEarlier}>
+                {loadingEarlier ? "Loading..." : "Show earlier messages"}
+              </button>
+            </div>
+          )}
+          {messages.map((msg, index) => {
+            const previous = messages[index - 1];
+            const isMe = msg.senderId === currentUserId;
+            const newDay = isDifferentDay(previous?.createdAt, msg.createdAt);
+            const isFollowUp = !newDay && continuesPrevious(previous, msg);
+            const age = (Date.now() - new Date(msg.createdAt).getTime()) / 60000;
+            const canChange = age <= EDIT_LIMIT_MINUTES && (isMe || isPrivileged);
+            return (
+              <React.Fragment key={msg.clientId || msg.id}>
+                {newDay && (
+                  <p className="pb-2 pt-5 text-center text-xs font-medium text-base-content/60">
+                    {formatDay(msg.createdAt)}
+                  </p>
+                )}
+                <MessageBubble
+                  msg={msg}
+                  isMe={isMe}
+                  showName={!isMe && !isFollowUp && (conversation.type !== "direct" || conversation.isObserving)}
+                  viewOnly={conversation.isObserving}
+                  isFollowUp={isFollowUp}
+                  canChange={canChange}
+                  canDelete={canDeleteAny || (canChange && !conversation.isObserving)}
+                  highlight={highlight}
+                  currentUserId={currentUserId}
+                  actionsOpen={openActionsId === msg.id}
+                  onToggleActions={(open) => setOpenActionsId(open ? msg.id : null)}
+                  pickerOpen={pickerMessageId === msg.id}
+                  onPickerChange={(open) => onPickerChange(open ? msg.id : null)}
+                  onReact={(emoji) => onReact(msg.id, emoji)}
+                  onReply={() => onReply(msg)}
+                  onEdit={() => onEdit(msg)}
+                  onDelete={() => onDelete(msg.id)}
+                  onInfo={() => onInfo(msg)}
+                  onRetry={() => onRetry(msg)}
+                />
+              </React.Fragment>
+            );
+          })}
+        </>
       )}
       {typingUser && <p className="mt-3 px-1 text-sm text-base-content/60">{typingUser} is typing...</p>}
       <div ref={endRef} />

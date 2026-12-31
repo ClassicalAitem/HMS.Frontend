@@ -9,6 +9,7 @@ import {
   matchesChatSearch,
   readableRole,
 } from "./chatView.js";
+import { addEarlierMessages, removeMessage } from "./chatMessages.js";
 
 const now = new Date(2026, 11, 23, 12, 0);
 
@@ -48,4 +49,15 @@ test("chat search skips deleted messages and empty searches", () => {
   assert.equal(matchesChatSearch({ content: "Blood pressure" }, "blood "), true);
   assert.equal(matchesChatSearch({ content: "Blood", isDeleted: true }, "blood"), false);
   assert.equal(matchesChatSearch({ content: "Blood" }, "  "), false);
+});
+
+test('earlier messages go in front, and none is shown twice', () => {
+  const shown = [{ id: 'c' }, { id: 'd' }];
+  assert.deepEqual(addEarlierMessages(shown, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]).map((m) => m.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(addEarlierMessages(shown, []), shown);
+});
+
+test('a removed message is gone, also from a reply that quoted it', () => {
+  const left = removeMessage([{ id: 'a' }, { id: 'b', content: 'ok', replyToMessageId: 'a', replyToSenderName: 'Ada', replyToContent: 'x' }], 'a');
+  assert.deepEqual(left, [{ id: 'b', content: 'ok', replyToMessageId: null, replyToSenderName: null, replyToContent: null }]);
 });

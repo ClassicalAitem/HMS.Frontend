@@ -10,6 +10,9 @@ import {
   getCachedConversations,
   getCachedMessages,
   mergeLoadedMessages,
+  addEarlierMessages,
+  MESSAGES_PER_LOAD,
+  removeMessage,
   mergeMessage,
 } from "@/utils/chatMessages";
 import { getSocket, joinChat } from "@/services/socket";
@@ -61,6 +64,8 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
   const rawUserRole = String(user?.role || user?.accountType || "").toLowerCase().trim();
   const userRole = rawUserRole.replace(/[\s_]+/g, "-");
   const isPrivileged = PRIVILEGED_ROLES.has(userRole) || PRIVILEGED_ROLES.has(rawUserRole);
+  // Only the developer may delete any message at any time, whoever sent it
+  const canDeleteAny = userRole === "developer";
   const isManagementRole = MANAGEMENT_ROLES.has(userRole) || MANAGEMENT_ROLES.has(rawUserRole);
 
   const [activeTab, setActiveTab] = useState("all"); // 'all' | 'roles' | 'direct' | 'broadcast'
@@ -186,10 +191,12 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
     }
   }, [selectedConv?.id]);
 
-  // Auto-scroll messages
+  // Go to the bottom for a new message only, so deleting an older one does not move the page
+  const lastMessage = messages[messages.length - 1];
+  const lastMessageKey = lastMessage?.clientId || lastMessage?.id;
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [isOpen, selectedConv?.id, loadingMessages, lastMessageKey]);
 
   // Listen to incoming messages in real-time
   useEffect(() => {
@@ -246,8 +253,13 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
     };
 
     const handleRemoteDelete = (e) => {
-      const { messageId } = e.detail || {};
+      const { messageId, isRemoved } = e.detail || {};
       if (!messageId) return;
+      if (isRemoved) {
+        setMessages((prev) => removeMessage(prev, messageId));
+        loadConversations();
+        return;
+      }
       setMessages((prev) =>
         prev.map((m) =>
           m.id === messageId
@@ -375,9 +387,25 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
     setInputText("");
   };
 
+  // A chat opens with its latest messages only. Each press adds one more batch of older ones.
+  // Returns the first message of the chat once there is nothing before it.
+  const handleLoadEarlier = async () => {
+    const convId = selectedConv.id;
+    try {
+      const res = await chatAPI.getMessages(convId, messages[0].createdAt, MESSAGES_PER_LOAD);
+      const earlier = res?.data?.messages || [];
+      if (openConversationRef.current === convId) setMessages((prev) => addEarlierMessages(prev, earlier));
+      return earlier.length < MESSAGES_PER_LOAD ? (earlier[0] || messages[0]).id : null;
+    } catch (err) {
+      console.error("Failed to load earlier messages:", err);
+      setAlertMessage("The earlier messages could not be loaded. Try again.");
+      return null;
+    }
+  };
+
   const handleDeleteMessage = async (msgId) => {
     const targetMsg = messages.find((m) => m.id === msgId);
-    if (targetMsg) {
+    if (targetMsg && !canDeleteAny) {
       const diffMins = (Date.now() - new Date(targetMsg.createdAt).getTime()) / (1000 * 60);
       if (diffMins > 10) {
         setAlertMessage("Messages can only be deleted within the first 10 minutes of sending.");
@@ -391,7 +419,12 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
     const msgId = deletingMessageId;
     setDeletingMessageId(null);
     try {
-      await chatAPI.deleteMessage(msgId);
+      const res = await chatAPI.deleteMessage(msgId);
+      if (res?.data?.isRemoved) {
+        setMessages((prev) => removeMessage(prev, msgId));
+        loadConversations();
+        return;
+      }
       setMessages((prev) =>
         prev.map((m) =>
           m.id === msgId
@@ -705,6 +738,8 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
                 loading={loadingMessages}
                 currentUserId={currentUserId}
                 isPrivileged={isPrivileged}
+                canDeleteAny={canDeleteAny}
+                onLoadEarlier={handleLoadEarlier}
                 highlight={chatSearchQuery}
                 typingUser={typingUser}
                 endRef={messagesEndRef}
@@ -795,7 +830,11 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
             </>
           }
         >
-          <p className="text-sm text-base-content/70">Everyone in this chat will see that it was deleted.</p>
+          <p className="text-sm text-base-content/70">
+            {canDeleteAny
+              ? "It will be gone for everyone in this chat, and cannot be brought back."
+              : "Everyone in this chat will see that it was deleted."}
+          </p>
         </Dialog>
       )}
       <AlertModal

@@ -24,6 +24,25 @@ export const cacheConversations = (userId, conversations) => {
   conversationCache.set(userId, conversations);
 };
 
+/** How many messages a chat opens with, and how many each "Show earlier messages" adds. */
+export const MESSAGES_PER_LOAD = 30;
+
+/** Put earlier messages in front, without repeating any already shown. */
+export const addEarlierMessages = (messages, earlier) => {
+  const shown = new Set(messages.map((message) => message.id));
+  return [...earlier.filter((message) => !shown.has(message.id)), ...messages];
+};
+
+/** Take a message out completely, also where a reply quotes it. */
+export const removeMessage = (messages, id) =>
+  messages
+    .filter((message) => message.id !== id)
+    .map((message) =>
+      message.replyToMessageId === id
+        ? { ...message, replyToMessageId: null, replyToSenderName: null, replyToContent: null }
+        : message
+    );
+
 /** Add a message once, replacing the "sending" copy shown while it was on its way. */
 export const mergeMessage = (messages, incoming) => {
   const isSame = (message) =>
