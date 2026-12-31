@@ -99,7 +99,7 @@ const SettingsCard = ({ settings, onSaved }) => {
       <label className="flex items-start justify-between gap-4">
         <span>
           <span className="block font-semibold">Lock accounts when a shift ends</span>
-          <span className="block text-sm text-base-content/65">Staff who have never been given a shift stay open. Turn this off in an emergency and every account opens within half a minute.</span>
+          <span className="block text-sm text-base-content/65">This only applies on days with a shift or an off day set. On any other day the account stays open. Turn this off in an emergency and every account opens within half a minute.</span>
         </span>
         <input
           type="checkbox"

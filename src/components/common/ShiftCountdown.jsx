@@ -10,7 +10,7 @@ const ShiftCountdown = () => {
   const { pathname } = useLocation();
   if (!shift || shift.timeLeft === null || !isDashboardPath(pathname)) return null;
 
-  const { timeLeft, endsAt, isOffDay, waiting, askForTime } = shift;
+  const { timeLeft, endsAt, closing, waiting, askForTime } = shift;
   return (
     <section
       aria-label="Time left in your shift"
@@ -20,7 +20,7 @@ const ShiftCountdown = () => {
         <FaClock className="h-6 w-6 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-base-content">
-            {isOffDay ? 'Your off day starts' : 'Your shift ends'} at {lagosClock(endsAt)}
+            {closing} at {lagosClock(endsAt)}
           </p>
           <p className="text-sm text-base-content/70">Your account closes then. Save your work before that.</p>
         </div>

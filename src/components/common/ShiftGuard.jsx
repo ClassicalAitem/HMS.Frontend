@@ -171,11 +171,12 @@ const ShiftGuard = ({ children }) => {
   const endsAt = status?.autoLogoutTime;
   const isOffDay = Boolean(status?.isOffDay);
   // Only for someone on a shift that was set for them, not an off day or extra time by itself.
-  const shiftEndsAt = applies && !locked && status?.shiftStartedAt && !isOffDay ? endsAt : null;
+  const shiftEndsAt = applies && !locked && status?.shiftStartedAt && !isOffDay ? status.shiftEndsAt ?? endsAt : null;
+  const closing = isOffDay ? 'Your off day starts' : shiftEndsAt && shiftEndsAt === endsAt ? 'Your shift ends' : 'Your account closes';
   const askForTime = useCallback(() => setAsking(true), []);
   const shift = useMemo(
-    () => ({ timeLeft: locked ? null : timeLeft, endsAt, shiftEndsAt, isOffDay, waiting, askForTime }),
-    [locked, timeLeft, endsAt, shiftEndsAt, isOffDay, waiting, askForTime]
+    () => ({ timeLeft: locked ? null : timeLeft, endsAt, shiftEndsAt, closing, waiting, askForTime }),
+    [locked, timeLeft, endsAt, shiftEndsAt, closing, waiting, askForTime]
   );
   // Shown once for each shift end, so extra time brings a new reminder.
   const showWarning = applies && timeLeft > 0 && !asking && warnedFor !== endsAt && !wasWarned(endsAt);
@@ -200,7 +201,7 @@ const ShiftGuard = ({ children }) => {
             <p className="text-sm text-base-content/75">
               {status.nextAllowedLoginTime
                 ? `Your account opens again on ${lagosDayAndTime(status.nextAllowedLoginTime)}.`
-                : 'No new shift has been set for you yet. Please contact HR or an administrator.'}
+                : 'Please contact HR or an administrator.'}
             </p>
           </div>
           {waiting ? (
@@ -229,7 +230,7 @@ const ShiftGuard = ({ children }) => {
               <FaClock />
             </span>
             <h2 id="shift-ending-title" className="text-xl font-semibold">
-              {isOffDay ? 'Your off day starts soon' : 'Your shift is almost over'}
+              {closing} soon
             </h2>
             <p role="timer" className="text-4xl font-bold tabular-nums">{formatCountdown(timeLeft)}</p>
             <p id="shift-ending-text" className="text-sm text-base-content/75">
@@ -249,7 +250,7 @@ const ShiftGuard = ({ children }) => {
         <div role="status" className="fixed inset-x-3 bottom-4 z-[80] mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border border-warning bg-base-100 p-4 shadow-xl sm:flex-row sm:items-center">
           <FaClock className="hidden h-5 w-5 shrink-0 text-warning sm:block" />
           <p className="flex-1 text-sm text-base-content">
-            <strong>{isOffDay ? 'Your off day starts' : 'Your shift ends'} at {lagosClock(endsAt)}</strong>
+            <strong>{closing} at {lagosClock(endsAt)}</strong>
             <span className="tabular-nums">{` (${formatCountdown(timeLeft)} left)`}</span>. Save your work before then.
           </p>
           {waiting ? (
