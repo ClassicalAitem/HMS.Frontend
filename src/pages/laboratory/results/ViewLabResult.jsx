@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { activeCardOf } from '@/constants/cardTypes';
+import { belongsToSubject } from '@/utils/patientBills';
 import CriticalAlertStatus from "@/components/critical/CriticalAlertStatus";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import LaboratoryLayout from "@/layouts/laboratory";
@@ -145,7 +147,7 @@ const loadDependantDetails = async (dependantId) => {
         phone: guardian.phone,
         phoneNumber: guardian.phoneNumber,
         hospitalId: guardian.hospitalId,
-        cardType: guardian.cardType,
+        cardType: activeCardOf(dep, guardian),
         familyName: guardian.familyName,
         companyName: guardian.companyName,
   
@@ -291,7 +293,8 @@ const fetchData = useCallback(async () => {
     if (!foundInvestigation && labData?.patientId) {
       try {
         const res = await getInvestigationByPatientId(labData.patientId);
-        const list = Array.isArray(res) ? res : (res?.data ?? []);
+        const list = (Array.isArray(res) ? res : (res?.data ?? []))
+          .filter(inv => belongsToSubject(inv, labData.dependantId));
         foundInvestigation = list
           .filter(inv => inv.status !== 'completed')
           .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0]

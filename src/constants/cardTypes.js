@@ -56,9 +56,27 @@ export const getDependantCardTypes = (dependant, guardianCardTypes = []) => {
   return cardTypes;
 };
 
-/** The card a dependant was registered on. Others can be added, but this one stays. The server enforces it too. */
+/** The main card: family or company. Emergency and antenatal can be added, but this one stays. The server enforces it too. */
 export const getDependantFirstCard = (cardTypes = []) =>
   cardTypes.find((type) => type === CARD_TYPE.FAMILY || type === CARD_TYPE.COMPANY);
+
+/**
+ * Whether this person may add this card. On a family or company card, the only extras are
+ * emergency (everyone) and antenatal (females). The server enforces it too.
+ */
+export const canAddCard = (type, heldCards, gender, sharedCard) => {
+  if (type === CARD_TYPE.EMERGENCY) return true;
+  if (type === CARD_TYPE.ANTENATAL) return String(gender || '').toLowerCase() === 'female';
+  if (getDependantFirstCard(heldCards)) return false;
+  return sharedCard === undefined || type === sharedCard;
+};
+
+/** The card a dependant is using now. It is their own choice, never the card the principal is using. */
+export const activeCardOf = (dependant, guardian) => {
+  const own = dependant?.cardType;
+  if (own && own !== CARD_TYPE.PERSONAL) return own;
+  return getDependantFirstCard(normalizeCardTypes(guardian?.cardTypes, guardian?.cardType)) || own || CARD_TYPE.PERSONAL;
+};
 
 export const SERVICE_CHARGE_CATEGORY = {
   LABORATORY:  "laboratory",

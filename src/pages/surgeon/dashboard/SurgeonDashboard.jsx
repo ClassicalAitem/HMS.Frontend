@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { personName } from '@/utils/person';
 import { useNavigate } from "react-router-dom";
 import { Header, EmptyState } from "@/components/common";
 import { Sidebar } from "@/components/surgeon";
@@ -352,11 +353,7 @@ const SurgeonDashboard = () => {
                       {filteredAppointments.map((appt) => {
                         const isDep = !!appt.dependantId;
                         const patientName =
-                          appt.patientName ||
-                          (isDep
-                            ? `${appt.dependant?.firstName || ""} ${appt.dependant?.lastName || ""}`.trim()
-                            : `${appt.patient?.firstName || ""} ${appt.patient?.lastName || ""}`.trim()) ||
-                          "Patient";
+                          personName(appt, "Patient");
                         const hospitalId =
                           appt.patient?.hospitalId || appt.patientId || "—";
 
@@ -456,10 +453,7 @@ const SurgeonDashboard = () => {
                       >
                         <div className="flex flex-col">
                           <span className="text-sm font-semibold text-base-content">
-                            {inv.patient?.fullName ||
-                              `${inv.patient?.firstName || ""} ${inv.patient?.lastName || ""}`.trim() ||
-                              inv.patientName ||
-                              "Patient"}
+                            {personName(inv, "Patient")}
                           </span>
                           <span className="text-xs text-primary font-medium">
                             {inv.type || inv.title || "Surgical Request"}

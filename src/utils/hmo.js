@@ -16,6 +16,10 @@ export const hmosForSubject = (patient, dependantId = null) => {
   return hmos.filter((hmo) => !hmo?.dependantId)
 }
 
+/** The names of the HMOs that cover the person being viewed, or the fallback when there is none. */
+export const hmoProvidersFor = (patient, dependantId = null, fallback = '') =>
+  [...new Set(hmosForSubject(patient, dependantId).map((hmo) => hmo?.provider).filter(Boolean))].join(', ') || fallback
+
 /** True when HMO details were recorded for the person being viewed. */
 export const isHmoRecorded = (patient, dependantId = null) =>
   hmosForSubject(patient, dependantId).length > 0

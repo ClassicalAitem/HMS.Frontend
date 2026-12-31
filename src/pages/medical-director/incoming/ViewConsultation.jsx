@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
+import { activeCardOf } from '@/constants/cardTypes';
 import { useAutosave } from '@/hooks/useAutosave';
 import DraftNotice from '@/components/common/DraftNotice';
 import { markOf } from '@/utils/draftKeeper';
@@ -83,7 +84,7 @@ import { getReviewOfSystemsByConsultationId } from '@/services/api/reviewOfSyste
 import AddExaminationModal from './modals/AddExaminationModal';
 import AddReviewOfSystemsModal from './modals/AddReviewOfSystemsModal';
 import useHmoBackground from '@/hooks/useHmoBackground';
-import { isHmoRecorded } from '@/utils/hmo';
+import { hmosForSubject, isHmoRecorded } from '@/utils/hmo';
 
 const ViewConsultation = () => {
   const { patientId, consultationId } = useParams();
@@ -96,8 +97,9 @@ const ViewConsultation = () => {
   const [consultation, setConsultation] = useState(null);
   const [consultationDoctorName, setConsultationDoctorName] = useState('');
   const [patient, setPatient] = useState(null);
-  const dependantId = location?.state?.dependantId || null;
-  const dependantSnapshot = location?.state?.dependantSnapshot || null;
+  // Once loaded, the consultation itself says who it is for. The page we came from may not have said.
+  const dependantId = (consultation ? consultation.dependantId : location?.state?.dependantId) || null;
+  const dependantSnapshot = (consultation ? consultation.dependant : null) || location?.state?.dependantSnapshot || null;
   const isViewingDependant = !!dependantId;
   useHmoBackground(isHmoRecorded(patient, dependantId || consultation?.dependantId));
   const [subject, setSubject] = useState(null);
@@ -173,7 +175,7 @@ const ViewConsultation = () => {
   const { refreshQueueCount } = useNotifications();
 
   const summarySubject = useMemo(() => {
-    if (!isViewingDependant) return patient;
+    if (!isViewingDependant) return patient && { ...patient, hmos: hmosForSubject(patient) };
 
     const dep = subject || dependantSnapshot || {};
     const guardian = dep.patient || patient || {};
@@ -186,7 +188,7 @@ const ViewConsultation = () => {
       phone: guardian.phone,
       phoneNumber: guardian.phoneNumber,
       hospitalId: guardian.hospitalId,
-      cardType: guardian.cardType,
+      cardType: activeCardOf(dep, guardian),
       familyName: guardian.familyName,
       companyName: guardian.companyName,
 
@@ -1318,6 +1320,7 @@ const ViewConsultation = () => {
       <SendToNurseModal
         isOpen={isSendToNurseModalOpen}
         onClose={() => setIsSendToNurseModalOpen(false)}
+        dependantId={consultation?.dependantId || dependantId}
         consultation={consultation}
         patient={patient}
         prescriptions={prescriptions}

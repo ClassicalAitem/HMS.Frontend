@@ -1,4 +1,5 @@
 import { antenatalIdOf } from "@/utils/antenatalRecord";
+import { activeCardOf } from '@/constants/cardTypes';
 import { pregnancyOf } from "@/utils/presentPregnancy";
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import WhatChanged from '@/components/patient-details/WhatChanged';
@@ -200,16 +201,15 @@ const PatientVitalsDetails = () => {
           : list.filter(v => !v.dependantId);
         if (mounted) setVitals(scoped);
 
-        // Try to infer patient info from vitals; fallback to patient API
-        let primaryPatient = list?.[0]?.patient;
-        if (!primaryPatient) {
-          try {
-            const pRes = await getPatientById(patientId);
-            primaryPatient = pRes?.data ?? pRes;
-          } catch (e) {
-            console.warn("PatientVitalsDetails: fallback patient fetch failed", e);
-          }
+        // The full record has the HMO plans; the short copy on the vitals does not
+        let primaryPatient = null;
+        try {
+          const pRes = await getPatientById(patientId);
+          primaryPatient = pRes?.data?.data ?? pRes?.data ?? pRes;
+        } catch (e) {
+          console.warn("PatientVitalsDetails: patient fetch failed", e);
         }
+        if (!primaryPatient) primaryPatient = list?.[0]?.patient;
         if (mounted && primaryPatient) setPatient(primaryPatient);
       } catch (e) {
         console.error("PatientVitalsDetails: fetch error", e);
@@ -270,7 +270,7 @@ const summarySubject = useMemo(() => {
     phone: guardian.phone,
     phoneNumber: guardian.phoneNumber,
     hospitalId: guardian.hospitalId,
-    cardType: guardian.cardType,
+    cardType: activeCardOf(dep, guardian),
     familyName: guardian.familyName,
     companyName: guardian.companyName,
     id: dep.id || dep._id || dependantId,

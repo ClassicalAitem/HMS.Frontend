@@ -6,6 +6,7 @@ import { GiFirstAidKit } from "react-icons/gi";
 import { FaUserMd, FaCalendarAlt, FaMapMarkerAlt, FaClipboardList } from 'react-icons/fa';
 import { formatNigeriaDateShort, formatNigeriaTime } from '@/utils/formatDateTimeUtils';
 import { getErrorMessage, showErrorToast } from '@/utils/errorHandler';
+import { personName } from '@/utils/person';
 import KolakLoader from '@/components/common/KolakLoader';
 
 const Surgeries = () => {
@@ -28,9 +29,8 @@ const Surgeries = () => {
 
       // Resolve patient names for all surgeries from backend populated data
       const surgeriesWithPatientNames = surgeryData.map((surgery) => {
-        const patientData = surgery.patient || {};
-        const patientName = `${patientData.firstName || ''} ${patientData.lastName || ''}`.trim() || 'Unknown Patient';
-        
+        const patientName = personName(surgery);
+
         return {
           ...surgery,
           patientName,

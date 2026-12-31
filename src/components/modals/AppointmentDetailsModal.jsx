@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { activeCardOf } from '@/constants/cardTypes';
 import { useNavigate } from 'react-router-dom';
 import { FaTimes, FaUser, FaCalendarAlt, FaClock, FaStethoscope, FaNotesMedical, FaIdBadge, FaBarcode } from 'react-icons/fa';
 import { getAppointmentById, updateAppointment } from '@/services/api/appointmentsAPI';
@@ -296,7 +297,7 @@ const AppointmentDetailsModal = ({ isOpen, onClose, appointmentId, procedureData
                 {(patient?.isDependant ? patient.patient : patient) && (
                   <div className="mt-4">
                     <PatientCardTypeInfo
-                      cardType={patient?.isDependant ? patient.patient?.cardType : patient?.cardType}
+                      cardType={patient?.isDependant ? activeCardOf(patient, patient.patient) : patient?.cardType}
                       familyName={patient?.isDependant ? patient.patient?.familyName : patient?.familyName}
                       companyName={patient?.isDependant ? patient.patient?.companyName : patient?.companyName}
                     />

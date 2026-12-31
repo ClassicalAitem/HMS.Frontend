@@ -304,7 +304,9 @@ const EditConsultation = () => {
           // after update go back to medical history
           navigate(`/dashboard/medical-director/medical-history/${patientId}`, {
             replace: true,
-            state: { from: fromIncoming ? "incoming" : "patients", patientSnapshot: patient }
+            state: { from: fromIncoming ? "incoming" : "patients", patientSnapshot: patient,
+              dependantId: consultationData?.dependantId || location?.state?.dependantId || null,
+              dependantSnapshot: consultationData?.dependant || location?.state?.dependantSnapshot || null }
           });
           return 'Updated';
         },

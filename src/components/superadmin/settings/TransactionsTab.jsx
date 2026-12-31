@@ -1,4 +1,5 @@
 import { formatPaymentDestinations } from '@/utils/paymentDestination';
+import { personName } from '@/utils/person';
 import React, { useEffect, useState, useMemo } from 'react';
 import {
   FaDownload,
@@ -47,11 +48,7 @@ const TransactionsTab = () => {
 
         const mapped = rcptList.map((a, idx) => {
           const rawDate = a.paidAt || a.createdAt || a.updatedAt;
-          const patientName = a.billing?.patient
-            ? `${a.billing.patient.firstName || ''} ${a.billing.patient.lastName || ''}`.trim()
-            : a.dependant
-            ? `${a.dependant.firstName || ''} ${a.dependant.lastName || ''}`.trim()
-            : a.senderName || a.patientName || 'Medical Patient';
+          const patientName = personName(a.billing, a.senderName || a.patientName || 'Medical Patient');
 
           const serviceName =
             formatPaymentDestinations(a, '') ||

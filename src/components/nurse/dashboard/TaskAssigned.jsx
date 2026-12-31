@@ -184,7 +184,11 @@ const TaskAssigned = ({ tasksCount = 0, incoming = [], loading = false, onRefres
                           onClick={() => {
                             if (patient.patientId) {
                               navigate(`/dashboard/nurse/patient/${patient.patientId}`, {
-                                state: { from: 'dashboard' }
+                                state: {
+                                  from: 'dashboard',
+                                  dependantId: patient.dependantId || null,
+                                  dependantSnapshot: patient.dependantSnapshot || null,
+                                }
                               });
                             } else {
                               navigate('/dashboard/nurse/incoming');

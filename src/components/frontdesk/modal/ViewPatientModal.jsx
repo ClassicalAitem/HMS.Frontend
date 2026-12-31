@@ -86,7 +86,7 @@ const ViewPatientModal = ({
                     Choose a profile
                   </h2>
                   <p className="mt-1 text-sm text-base-content/60">
-                    Open a profile or start a transfer for that person.
+                    Open a profile, or change who the principal is. Everyone stays on the same card.
                   </p>
                 </div>
                 <button
@@ -139,7 +139,7 @@ const ViewPatientModal = ({
                             setSwitchSubject(subject);
                           }}
                         >
-                          Transfer
+                          Switch principal
                         </button>
                       )}
                     </div>

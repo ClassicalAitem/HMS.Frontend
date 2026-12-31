@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { hmoProvidersFor } from '@/utils/hmo';
 import { CashierLayout } from "@/layouts/cashier";
 import { useNavigate } from "react-router-dom";
 import { getPatients, getPatientById, updatePatientStatus } from "@/services/api/patientsAPI";
@@ -74,9 +75,7 @@ const Incoming = () => {
           displayId: p?.hospitalId || p?.id || "—",
           gender: p?.gender || "—",
           phone: p?.phone || p?.phoneNumber || "—",
-          insurance: Array.isArray(p?.hmos) && p.hmos.length > 0
-            ? p.hmos.map((h) => h.provider).filter(Boolean).join(", ")
-            : "Self-pay",
+          insurance: hmoProvidersFor(p, null, "Self-pay"),
           updatedAt: p?.updatedAt || p?.createdAt,
           status: p?.status,
           statusUser: p?.statusUser,
@@ -122,9 +121,7 @@ const Incoming = () => {
             displayId: parentHospitalId || "—",
             gender: d?.gender || "—",
             phone: parentPatient?.phone || parentPatient?.phoneNumber || "—",
-            insurance: Array.isArray(parentPatient?.hmos) && parentPatient.hmos.length > 0
-              ? parentPatient.hmos.map((h) => h.provider).filter(Boolean).join(", ")
-              : "Self-pay",
+            insurance: hmoProvidersFor(parentPatient, d?.id || d?._id, "Self-pay"),
             updatedAt: d?.updatedAt || d?.createdAt,
             status: d?.status,
             statusUser: d?.statusUser,

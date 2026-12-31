@@ -90,7 +90,6 @@ const MDAllPatients = lazy(() => import("@/pages/medical-director/allPatients/Al
 const MDAttendedToday = lazy(() => import("@/pages/medical-director/attended-today/AttendedToday"));
 const MDPatients = lazy(() => import("@/pages/medical-director/patients/Patients"));
 const MDAppointment = lazy(() => import("@/pages/medical-director/appiontments/Appointment"));
-const MDPaymentRecords = lazy(() => import("@/pages/medical-director/payment-records/ReceiptRecord"));
 const MDTask = lazy(() => import("@/pages/medical-director/assignTask/Task"));
 const MDAdmittedList = lazy(() => import("@/pages/medical-director/admitted/AdmittedList"));
 const MDApprovals = lazy(() => import("@/pages/medical-director/approvals/MDApprovals"));
@@ -868,11 +867,6 @@ const AppRoutes = () => {
       <Route path="/dashboard/medical-director/assign-task" element={
         <ProtectedRoute allowedRoles={['medical-director']}>
           <MDTask />
-        </ProtectedRoute>
-      } />
-      <Route path="/dashboard/medical-director/payment-records" element={
-        <ProtectedRoute allowedRoles={['medical-director']}>
-          <MDPaymentRecords />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/medical-director/admitted" element={

@@ -148,8 +148,10 @@ const NurseDashboard = () => {
           .filter((d) => hasNurseStatus(d?.status))
           .filter((d) => !isAwaitingAdmission(d?.status))
           .map((d) => ({
-            patientId: d?.patientId || d?.id,
-            hospitalId: d?.hospitalId || null,
+            patientId: d?.patientId || d?.patient?.id,
+            dependantId: d?.id,
+            dependantSnapshot: d,
+            hospitalId: d?.hospitalId || d?.patient?.hospitalId || null,
             patientName: `${d?.firstName || ""} ${d?.lastName || ""}`.trim() || "Unknown",
             administeredBy: "Front Desk",
             status: Array.isArray(d?.status) ? d.status[d.status.length - 1] : d?.status,
@@ -205,10 +207,11 @@ const NurseDashboard = () => {
             v?.hospitalId ||
             v?.patientId ||
             v?.patient?.id;
-          const nameFromMap = pid ? map[pid] : undefined;
+          const nameFromMap = pid && !v?.dependantId ? map[pid] : undefined;
+          const person = v?.dependantId ? v?.dependant : v?.patient;
           const nameResolved =
-            v?.patient?.fullName ||
-            `${v?.patient?.firstName || ""} ${v?.patient?.lastName || ""}`.trim() ||
+            person?.fullName ||
+            `${person?.firstName || ""} ${person?.lastName || ""}`.trim() ||
             v?.patientName ||
             nameFromMap ||
             "Unknown Patient";

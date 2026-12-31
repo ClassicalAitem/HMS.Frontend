@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
+import { activeCardOf } from '@/constants/cardTypes';
 import { useNavigate } from "react-router-dom";
 import { SonographerLayout } from "@/layouts/sonographer";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -100,7 +101,7 @@ const SonographerIncoming = () => {
           patientType: "dependant",
           displayName: nameVal,
           displayId: parentHospitalId || "—",
-          cardType: parent.cardType || d.cardType || "personal",
+          cardType: activeCardOf(d, parent),
           dependantInfo: {
             id: idVal,
             name: nameVal,

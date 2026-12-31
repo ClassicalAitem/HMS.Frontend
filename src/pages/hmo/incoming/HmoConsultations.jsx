@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { isHmoRecorded } from '@/utils/hmo';
 import { useNavigate } from "react-router-dom";
 import { HmoLayout } from "@/layouts/hmo";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -35,10 +36,9 @@ const HmoConsultations = () => {
           ? (Array.isArray(patientsRes.value?.data) ? patientsRes.value.data : [])
           : [];
 
+        const patientMap = new Map(patients.map(p => [p.id || p._id, p]));
         const coveredIds = new Set(
-          patients
-            .filter(p => Array.isArray(p.hmos) && p.hmos.length > 0)
-            .map(p => p.id || p._id)
+          patients.filter(p => isHmoRecorded(p)).map(p => p.id || p._id)
         );
 
         if (mounted) setHmoPatientIds(coveredIds);
@@ -51,13 +51,9 @@ const HmoConsultations = () => {
             })()
           : [];
 
-        // Filter to only HMO-covered patients
-        // A consultation is HMO-covered if:
-        // 1. It has a dependantId (dependant consultation — always include since dependants use patient's HMO)
-        // 2. The patientId is in the covered set (patient has HMO records)
-        const filtered = raw.filter(c =>
-          c.dependantId || coveredIds.has(c.patientId)
-        );
+        // Only people with an HMO plan of their own: a dependant's plan never covers the main
+        // patient, and the other way round
+        const filtered = raw.filter(c => isHmoRecorded(patientMap.get(c.patientId), c.dependantId));
 
         if (mounted) setConsultations(filtered);
       } catch (err) {

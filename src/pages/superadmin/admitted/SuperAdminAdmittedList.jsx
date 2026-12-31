@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { activeCardOf } from '@/constants/cardTypes';
 import { useNavigate } from 'react-router-dom'
 import { SuperAdminLayout } from '@/layouts/superadmin'
 import { cancelAdmission, getAdmissions } from '@/services/api/admissionApi'
@@ -129,7 +130,7 @@ const SuperAdminAdmittedList = () => {
                 hospitalId: person.hospitalId || primaryPatient?.hospitalId || '—',
                 relationshipType: person.relationshipType || person.relationship,
                 isFamilyCard: primaryPatient?.isFamilyCard,
-                cardType: primaryPatient?.cardType,
+                cardType: activeCardOf(person, primaryPatient),
               }
             : person,
         }

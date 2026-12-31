@@ -298,7 +298,6 @@ const ConsultationDetailModal = ({
   const subjectHmos = isDependant && dependantId
     ? hmosData.filter((h) => h.dependantId === dependantId)
     : hmosData.filter((h) => !h.dependantId);
-  const activeHmos = subjectHmos.length > 0 ? subjectHmos : hmosData;
 
   const hasBillingHmoActivity = billingsData.some(
     (b) =>
@@ -308,12 +307,11 @@ const ConsultationDetailModal = ({
   );
 
   const hasHmoCoverage = Boolean(
-    activeHmos.length > 0 ||
+    subjectHmos.length > 0 ||
     c.hmo ||
     c.hmoStatus ||
     c.hmoApprovalStatus ||
-    c.patient?.hmo ||
-    patientDetails?.hmos?.length > 0 ||
+    (!isDependant && c.patient?.hmo) ||
     c.paidBy === 'hmo' ||
     hasBillingHmoActivity ||
     (typeof window !== 'undefined' && window.location.pathname.includes('/hmo'))

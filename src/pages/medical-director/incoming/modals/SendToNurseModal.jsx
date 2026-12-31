@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { updateDependantStatus } from '@/services/api/dependantAPI';
 import { FaUserMd } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { updatePatientStatus } from '@/services/api/patientsAPI';
@@ -9,6 +10,7 @@ const SendToNurseModal = ({
   onClose,
   patientName,
   patientId,
+  dependantId = null,
   onSentSuccessfully
 }) => {
   const [isSending, setIsSending] = useState(false);
@@ -18,7 +20,10 @@ const SendToNurseModal = ({
   const handleSend = async () => {
     try {
       setIsSending(true);
-      const statusPromise = updatePatientStatus(patientId, { status: PATIENT_STATUS.AWAITING_ADMISSION });
+      const status = { status: PATIENT_STATUS.AWAITING_ADMISSION };
+      const statusPromise = dependantId
+        ? updateDependantStatus(dependantId, status)
+        : updatePatientStatus(patientId, status);
       
       toast.promise(statusPromise, {
         loading: 'Sending patient for admission review...',

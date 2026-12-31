@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { createBill } from '@/services/api/billingAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import KolakLoader from '@/components/common/KolakLoader';
+import { hmoProvidersFor } from '@/utils/hmo';
 
 const GenerateBill = () => {
   const navigate = useNavigate();
@@ -43,9 +44,7 @@ const GenerateBill = () => {
     name: `${patientData.firstName || ''} ${patientData.lastName || ''}`.trim() || 'Unknown',
     gender: patientData.gender || '—',
     phone: patientData.phone || patientData.phoneNumber || '—',
-    insurance: Array.isArray(patientData.hmos) && patientData.hmos.length > 0
-      ? patientData.hmos.map(h => h.provider).filter(Boolean).join(', ')
-      : 'Self-pay',
+    insurance: hmoProvidersFor(patientData, null, 'Self-pay'),
     status: patientData.status || 'Active'
   } : {
     id: patientId || "—",

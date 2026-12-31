@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import React, { useState, useEffect, useMemo } from 'react';
+import { activeCardOf } from '@/constants/cardTypes';
 import { getDependants } from '@/services/api/dependantAPI';
 import { useNavigate } from 'react-router-dom';
 import { Header } from '@/components/common';
@@ -216,7 +217,7 @@ const { mappedPatients, mappedDependants } = useMemo(() => {
       phone: parent?.phone || 'N/A',
       email: parent?.email || 'N/A',
       status: dep.status,
-      cardType: parent?.cardType || 'N/A',
+      cardType: activeCardOf(dep, parent),
     };
   }).map((row, index) => ({ ...row, serialNumber: index + 1 }));
 

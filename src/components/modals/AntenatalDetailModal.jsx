@@ -212,11 +212,9 @@ const AntenatalDetailModal = ({
   const subjectHmos = isDependant && initialDependantId
     ? hmosData.filter((h) => h.dependantId === initialDependantId)
     : hmosData.filter((h) => !h.dependantId);
-  const activeHmos = subjectHmos.length > 0 ? subjectHmos : hmosData;
 
   const hasHmoCoverage = Boolean(
-    activeHmos.length > 0 ||
-    patientDetails?.hmos?.length > 0 ||
+    subjectHmos.length > 0 ||
     (typeof window !== 'undefined' && window.location.pathname.includes('/hmo'))
   );
 

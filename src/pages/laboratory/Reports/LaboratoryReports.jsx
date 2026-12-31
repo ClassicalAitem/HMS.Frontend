@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { personName } from '@/utils/person';
 import LaboratoryLayout from '@/layouts/laboratory';
 import KolakLoader from '@/components/common/KolakLoader';
 import { getInvestigations } from '@/services/api/investigationRequestAPI';
@@ -65,11 +66,7 @@ const LaboratoryReports = () => {
           r.form?.clinicalDiagnosis ||
           'Laboratory Test';
 
-        const patName =
-          (r.patient && `${r.patient.firstName || ''} ${r.patient.lastName || ''}`.trim()) ||
-          (r.dependant && `${r.dependant.firstName || ''} ${r.dependant.lastName || ''}`.trim()) ||
-          (r.opdPatient && r.opdPatient.fullName) ||
-          'Patient';
+        const patName = personName(r, 'Patient');
 
         return {
           id: r._id || r.id,

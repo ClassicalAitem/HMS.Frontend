@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { hmosForSubject } from '@/utils/hmo';
 import {
   FaPills,
   FaCheckCircle,
@@ -366,7 +367,7 @@ const TreatmentPlanTab = ({ admissionId, isPharmacy = false, isNurse = true, isD
 
       const admData = admissionRes?.data?.data ?? admissionRes?.data ?? admissionRes;
       const patientData = admData?.patient;
-      const hmos = Array.isArray(patientData?.hmos) ? patientData.hmos : [];
+      const hmos = hmosForSubject(patientData, admData?.dependantId);
       setPatientHmo(hmos.length > 0 ? hmos[0] : null);
     } catch (error) {
       console.error('Failed to load treatment plans:', error);

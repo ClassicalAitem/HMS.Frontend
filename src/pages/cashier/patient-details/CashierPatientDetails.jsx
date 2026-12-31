@@ -1,4 +1,6 @@
 import { pregnancyOf } from '@/utils/presentPregnancy';
+import { activeCardOf } from '@/constants/cardTypes';
+import { fullNameOf } from '@/utils/person';
 import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -153,6 +155,7 @@ const CashierPatientDetails = () => {
       phone: dep.phone || guardian.phone || guardian.phoneNumber,
       // Hospital ID always belongs to the parent/guardian patient record
       hospitalId: guardian.hospitalId,
+      cardType: activeCardOf(dep, guardian),
       status: dep.status || dependantSnapshot?.status || 'Unknown',
       statusSenderName: dep.statusSenderName || dependantSnapshot?.statusSenderName,
       statusUser: dep.statusUser || dependantSnapshot?.statusUser,
@@ -1181,7 +1184,7 @@ const CashierPatientDetails = () => {
           isOpen={isDiscountModalOpen}
           onClose={() => setIsDiscountModalOpen(false)}
           billing={selectedBilling}
-          patientName={patient ? `${patient.firstName} ${patient.lastName}` : 'Patient'}
+          patientName={fullNameOf(isViewingDependant ? subject || dependantSnapshot : patient) || (isViewingDependant ? 'Dependant' : 'Patient')}
           approverRole={discountApproverLabel}
           onSuccess={async () => {
             try {

@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
+import { hmoProvidersFor } from '@/utils/hmo';
 import { Link } from "react-router-dom";
 import AdminLayout from "@/layouts/admin/AdminLayout";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -139,9 +140,7 @@ const AdminHmoAttendance = () => {
         );
 
         const hmoProvider =
-          Array.isArray(patient?.hmos) && patient.hmos.length > 0
-            ? [...new Set(patient.hmos.map((h) => h.provider).filter(Boolean))].join(", ")
-            : (patient?.hmo?.provider || patient?.hmoProvider || bill.hmoProvider || "Standard HMO");
+          hmoProvidersFor(patient, bill.dependantId, bill.hmoProvider || "Standard HMO");
 
         return {
           id: bill.id || bill._id,

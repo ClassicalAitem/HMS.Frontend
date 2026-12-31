@@ -704,6 +704,7 @@ const displayAttachments = () => {
         labResultId={labResultId}
         investigationRequestId={effectiveInvestigationId}
         patientId={labResult?.patientId}
+        dependantId={labResult?.dependantId}
         patientName={displayName}
         onSuccess={() => navigate("/dashboard/laboratory")}
       />

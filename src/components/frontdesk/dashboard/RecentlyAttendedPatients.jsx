@@ -200,7 +200,9 @@ const RecentlyAttendedPatients = () => {
       className: 'text-center',
       render: (_, row) => (
         <button
-          onClick={() => navigate(`/frontdesk/patients/${row.patientId}`)}
+          onClick={() => navigate(`/frontdesk/patients/${row.patientId}`, {
+            state: row.isDependant ? { dependantId: row.id, dependantSnapshot: row.raw } : undefined
+          })}
           className="btn btn-ghost btn-xs text-primary"
         >
           <FaEye className="mr-1" /> View Details

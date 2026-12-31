@@ -129,7 +129,7 @@ const LabAdmittedPatientDetails = () => {
           }),
           getAllBillings({ patientId }).catch(() => []),
           getBloodDispenseByPatient(patientId).catch(() => ({ data: [] })),
-          bloodTransfusionApi.getBloodTransfusionsByPatient(patientId).catch(() => ({ data: [] })),
+          bloodTransfusionApi.getBloodTransfusionsByPatient(patientId, { dependantId: dependantId || undefined }).catch(() => ({ data: [] })),
         ]);
         const patientRecord = unwrapRecord(patientResponse);
         const patientData = Array.isArray(patientRecord) ? patientRecord[0] : patientRecord;

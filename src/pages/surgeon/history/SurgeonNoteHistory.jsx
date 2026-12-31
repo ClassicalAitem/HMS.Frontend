@@ -4,7 +4,8 @@ import { EmptyState } from "@/components/common";
 import { SurgeonLayout } from "@/layouts/surgeon";
 import { getAllSurgeries, getSurgeryById } from "@/services/api/surgeryAPI";
 import TheatreLog from "@/components/surgeon/theatre/TheatreLog";
-import { getPatientById } from "@/services/api/patientsAPI";
+import { personName, personOf } from "@/utils/person";
+import { hmosForSubject } from "@/utils/hmo";
 import { formatNigeriaDate, formatNigeriaTime } from "@/utils/formatDateTimeUtils";
 import { parseMedicationString } from "@/utils/prescriptionsCalculator";
 import { FaFileMedical, FaSearch, FaUserInjured, FaEdit } from "react-icons/fa";
@@ -14,13 +15,9 @@ const responseList = (response) => {
   return Array.isArray(data) ? data : [];
 };
 
-const patientName = (patient) =>
-  patient?.fullName || `${patient?.firstName || ""} ${patient?.lastName || ""}`.trim() || "Unknown Patient";
-
 const SurgeonNoteHistory = () => {
   const navigate = useNavigate();
   const [notes, setNotes] = useState([]);
-  const [patients, setPatients] = useState({});
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -38,7 +35,7 @@ const SurgeonNoteHistory = () => {
         const res = await getSurgeryById(surgeryId);
         const freshNote = res?.data?.data ?? res?.data ?? res;
         if (freshNote && (freshNote._id || freshNote.id)) {
-          setSelectedNote({ note: freshNote, patient: patient || freshNote.patient || freshNote.opdPatient || freshNote.dependant });
+          setSelectedNote({ note: freshNote, patient: personOf(freshNote) || patient });
           setNotes((prevNotes) =>
             prevNotes.map((n) => ((n._id || n.id) === surgeryId ? freshNote : n))
           );
@@ -56,19 +53,6 @@ const SurgeonNoteHistory = () => {
     setError("");
     try {
       const records = responseList(await getAllSurgeries());
-      
-      const patientsMap = {};
-      records.forEach(note => {
-        if (note.patientId && note.patient) {
-          patientsMap[note.patientId] = note.patient;
-        } else if (note.dependantId && note.dependant) {
-          patientsMap[note.dependantId] = note.dependant;
-        } else if (note.opdPatientId && note.opdPatient) {
-          patientsMap[note.opdPatientId] = note.opdPatient;
-        }
-      });
-      
-      setPatients(patientsMap);
       setNotes(records);
     } catch (err) {
       setError(err?.response?.data?.message || "Unable to load surgical note history.");
@@ -82,12 +66,10 @@ const SurgeonNoteHistory = () => {
   const filteredNotes = useMemo(() => {
     const value = query.trim().toLowerCase();
     return notes.filter((note) => {
-      const pId = note.dependantId || note.opdPatientId || note.patientId;
-      const patient = patients[pId];
-      return !value || [patientName(patient), pId, note.procedureName, note.status]
+      return !value || [personName(note), note.patient?.hospitalId, note.dependantId || note.opdPatientId || note.patientId, note.procedureName, note.status]
         .filter(Boolean).join(" ").toLowerCase().includes(value);
     });
-  }, [notes, patients, query]);
+  }, [notes, query]);
 
   return (
     <SurgeonLayout>
@@ -119,10 +101,10 @@ const SurgeonNoteHistory = () => {
                 <thead><tr><th>Patient</th><th>Procedure</th><th>Date & Time</th><th>Status</th><th className="text-right">Action</th></tr></thead>
                 <tbody>
                   {filteredNotes.map((note) => {
-                    const pId = note.dependantId || note.opdPatientId || note.patientId;
-                    const patient = patients[pId];
+                    const patient = personOf(note);
+                    const accountId = note.patientId || note.opdPatientId;
                     return <tr key={note._id || note.id} className="hover:bg-base-200/40">
-                      <td><div className="flex items-center gap-2"><FaUserInjured className="text-primary" /><div><div className="font-semibold">{patientName(patient)}</div><div className="text-xs text-base-content/50 font-mono">ID: {patient?.hospitalId || pId || "—"}</div></div></div></td>
+                      <td><div className="flex items-center gap-2"><FaUserInjured className="text-primary" /><div><div className="font-semibold">{personName(note)}</div><div className="text-xs text-base-content/50 font-mono">ID: {patient?.hospitalId || note.patient?.hospitalId || accountId || "—"}</div></div></div></td>
                       <td><div className="font-medium">{note.procedureName || "Surgical Procedure"}</div><div className="text-xs text-base-content/50 font-mono">{note.procedureCode || "No procedure code"}</div></td>
                       <td>
                         <div className="text-xs font-semibold">{note.scheduledDate ? formatNigeriaDate(note.scheduledDate) : "—"}</div>
@@ -146,9 +128,9 @@ const SurgeonNoteHistory = () => {
                               onClick={() =>
                                 navigate(
                                   note.investigationRequestId
-                                    ? `/dashboard/surgeon/write-surgical-note/${note.investigationRequestId}?surgeryId=${note._id || note.id}&patientId=${pId}`
-                                    : `/dashboard/surgeon/write-surgical-note?surgeryId=${note._id || note.id}&patientId=${pId}`,
-                                  { state: { from: "history", editSurgery: note } }
+                                    ? `/dashboard/surgeon/write-surgical-note/${note.investigationRequestId}?surgeryId=${note._id || note.id}&patientId=${accountId || ""}`
+                                    : `/dashboard/surgeon/write-surgical-note?surgeryId=${note._id || note.id}&patientId=${accountId || ""}`,
+                                  { state: { from: "history", editSurgery: note, dependantId: note.dependantId || null, dependantSnapshot: note.dependant || null } }
                                 )
                               }
                             >
@@ -174,8 +156,8 @@ const SurgeonNoteHistory = () => {
                 <div className="overflow-y-auto max-h-[70vh] p-1">
                   {(() => {
                     const { note, patient: pt } = selectedNote;
-                    const fullName = patientName(pt);
-                    const hospitalId = pt?.hospitalId || note.patientId || "—";
+                    const fullName = personName(note);
+                    const hospitalId = pt?.hospitalId || note.patient?.hospitalId || note.patientId || "—";
                     const gender = pt?.gender || "—";
                     
                     let age = pt?.age || "—";
@@ -191,7 +173,7 @@ const SurgeonNoteHistory = () => {
                     const procedureName = note.procedureName || "Surgical Procedure";
                     const status = note.status || "completed";
                     const createdAt = note.createdAt ? formatNigeriaDate(note.createdAt) : "—";
-                    const hmos = pt?.hmos || [];
+                    const hmos = [pt, note.patient, pt?.patient].map((holder) => hmosForSubject(holder, note.dependantId)).find((plans) => plans.length > 0) || [];
 
                     return (
                       <div className="flex flex-col gap-4">

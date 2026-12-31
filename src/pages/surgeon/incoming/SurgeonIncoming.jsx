@@ -19,6 +19,8 @@ import { getAllAppointments } from "@/services/api/appointmentsAPI";
 import { formatNigeriaDateTime, formatNigeriaDate } from "@/utils/formatDateTimeUtils";
 import { getAllSurgeries } from "@/services/api/surgeryAPI";
 import { updatePatientStatus } from "@/services/api/patientsAPI";
+import { updateDependantStatus } from "@/services/api/dependantAPI";
+import { personName } from "@/utils/person";
 import { updateAppointment } from "@/services/api/appointmentsAPI";
 import ClearItemButton from "@/components/common/ClearIncomingButton";
 import ClearAllButton from "@/components/common/ClearAllButton";
@@ -71,9 +73,9 @@ const SurgeonIncoming = () => {
         const mappedFromAppointments = surgicalAppointments.map((appt) => {
           let patientName = "Unknown Patient";
           let patientHospitalId = "—";
-          if (appt?.patient) {
-            patientName = appt.patient.fullName || `${appt.patient.firstName || ""} ${appt.patient.lastName || ""}`.trim() || "Unknown Patient";
-            patientHospitalId = appt.patient.hospitalId || appt.patient.id || "—";
+          if (appt?.dependantId || appt?.patient) {
+            patientName = personName(appt);
+            patientHospitalId = appt.patient?.hospitalId || appt.patientId || "—";
           } else if (appt?.patientName) {
             patientName = appt.patientName;
             patientHospitalId = appt.patientId || "—";
@@ -91,8 +93,9 @@ const SurgeonIncoming = () => {
               return false;
             }
             const ptMatch = s.patientId && String(s.patientId) === String(appt.patientId || appt?.patient?.id);
+            const samePerson = (s.dependantId || null) === (appt.dependantId || null);
             const procMatch = s.procedureName && s.procedureName.toLowerCase() === procedureName.toLowerCase();
-            return ptMatch && procMatch;
+            return ptMatch && samePerson && procMatch;
           }) || null;
 
           if (matchedSurgery) {
@@ -104,6 +107,7 @@ const SurgeonIncoming = () => {
             patientName,
             patientId: patientHospitalId,
             rawPatientId: appt.patientId || (appt.patient && (appt.patient._id || appt.patient.id)),
+            dependantId: appt.dependantId || null,
             procedureName,
             type: "surgical",
             status: matchedSurgery?.status || appt?.status || "scheduled",
@@ -125,16 +129,14 @@ const SurgeonIncoming = () => {
         const standaloneSurgeries = surgeries
           .filter((s) => !matchedSurgeryIds.has(String(s._id || s.id)))
           .map((s) => {
-            const p = s.dependant || s.patient;
-            const patientName = p
-              ? (p.fullName || `${p.firstName || ""} ${p.lastName || ""}`.trim() || "Unknown Patient")
-              : (s.patientId ? `Patient (${s.patientId})` : "Unknown Patient");
+            const patientName = personName(s, s.patientId ? `Patient (${s.patientId})` : "Unknown Patient");
             const patientHospitalId = s.patient?.hospitalId || s.patientId || "—";
             return {
               id: s._id || s.id,
               patientName,
               patientId: patientHospitalId,
               rawPatientId: s.patientId || (s.patient && (s.patient._id || s.patient.id)),
+              dependantId: s.dependantId || null,
               procedureName: s.procedureName || "Surgical Procedure",
               type: "surgical",
               status: s.status || "scheduled",
@@ -170,7 +172,9 @@ const SurgeonIncoming = () => {
 
   const handleClear = async (data) => {
     try {
-      if (data.rawPatientId) {
+      if (data.dependantId) {
+        await updateDependantStatus(data.dependantId, { status: PATIENT_STATUS.COMPLETED });
+      } else if (data.rawPatientId) {
         await updatePatientStatus(data.rawPatientId, { status: PATIENT_STATUS.COMPLETED });
       }
       if (data.id) {
@@ -392,6 +396,8 @@ const SurgeonIncoming = () => {
                                   editSurgery: data.surgery,
                                   patientId: data.rawPatientId || (data.patientId !== "—" ? data.patientId : undefined),
                                   patientSnapshot: data.snapshot?.patient || null,
+                                  dependantId: data.dependantId,
+                                  dependantSnapshot: data.snapshot?.dependant || null,
                                 },
                               }
                             );

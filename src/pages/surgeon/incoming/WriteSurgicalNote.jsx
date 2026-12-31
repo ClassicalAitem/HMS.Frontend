@@ -37,7 +37,9 @@ import {
 import { useAppSelector } from "@/store/hooks";
 import { getErrorMessage } from "@/utils/errorHandler";
 import { getPatientById, updatePatientStatus } from "@/services/api/patientsAPI";
-import { updateDependantStatus } from "@/services/api/dependantAPI";
+import { getDependantById, updateDependantStatus } from "@/services/api/dependantAPI";
+import { hmosForSubject } from "@/utils/hmo";
+import { fullNameOf } from "@/utils/person";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { getVitalsByPatient, normalizeVitalsResponse, getLatestVital, sortVitalsByTime } from "@/services/api/vitalsAPI";
 import { getAllAppointments } from "@/services/api/appointmentsAPI";
@@ -218,6 +220,7 @@ const CreateSurgicalNote = () => {
   const fromIncoming = location?.state?.from === "incoming";
   const snapshot = location?.state?.patientSnapshot;
   const appointmentSnapshot = location?.state?.appointmentSnapshot;
+  const requestSnapshot = location?.state?.investigationRequest;
   const [loadedSurgery, setLoadedSurgery] = useState(null);
   const user = useAppSelector((state) => state.auth.user);
 
@@ -236,9 +239,9 @@ const CreateSurgicalNote = () => {
     appointmentSnapshot?.patientId ||
     (appointmentSnapshot?.patient && (appointmentSnapshot.patient.id || appointmentSnapshot.patient._id)) ||
     location?.state?.editSurgery?.patientId ||
+    requestSnapshot?.patientId ||
     snapshot?.id ||
-    snapshot?._id ||
-    paramInvestigationRequestId;
+    snapshot?._id;
 
   const [patientId, setPatientId] = useState(initialPatientId);
   const [patient, setPatient] = useState(snapshot || appointmentSnapshot?.patient || null);
@@ -249,9 +252,29 @@ const CreateSurgicalNote = () => {
   const [vitals, setVitals] = useState([]);
   const [sortedVitals, setSortedVitals] = useState([]);
 
-  const dependantId = location?.state?.dependantId || appointmentSnapshot?.dependantId || null;
-  const dependantSnapshot = location?.state?.dependantSnapshot || appointmentSnapshot?.dependant || null;
+  // A saved note says whose it is; a new one is for whoever the page was opened for
+  const savedNote = loadedSurgery || location?.state?.editSurgery;
+  const dependantId = (savedNote
+    ? savedNote.dependantId
+    : location?.state?.dependantId || appointmentSnapshot?.dependantId || requestSnapshot?.dependantId) || null;
   const isViewingDependant = Boolean(dependantId);
+  const [fetchedDependant, setFetchedDependant] = useState(null);
+  const dependantSnapshot = [
+    fetchedDependant,
+    location?.state?.dependantSnapshot,
+    appointmentSnapshot?.dependant,
+    savedNote?.dependant,
+    requestSnapshot?.dependant,
+  ].find((person) => dependantId && String(person?.id || person?._id) === String(dependantId)) || null;
+
+  useEffect(() => {
+    if (!dependantId) return;
+    let mounted = true;
+    getDependantById(dependantId)
+      .then((res) => mounted && setFetchedDependant(res?.data?.data?.dependant || res?.data?.dependant || null))
+      .catch((err) => console.error('[SurgicalNote] Error fetching dependant:', err));
+    return () => { mounted = false; };
+  }, [dependantId]);
 
   useEffect(() => {
     if (!patientId) return;
@@ -399,7 +422,7 @@ const CreateSurgicalNote = () => {
         setLoadedSurgery(s);
         setForm(formFromSurgery(s));
         setProcedureSearch(s.procedureName || "");
-        setPatientId((current) => current || s.patientId || s.opdPatientId || s.dependantId);
+        setPatientId((current) => s.patientId || s.opdPatientId || current);
         setPatient((current) => current || s.patient || null);
       })
       .catch((err) => mounted && setError(getErrorMessage(err, "The surgical note could not be loaded. Reload the page.")));
@@ -430,9 +453,10 @@ const CreateSurgicalNote = () => {
   };
 
 
-  const patientName = useMemo(() => (
-    patient?.fullName || `${patient?.firstName || ""} ${patient?.lastName || ""}`.trim()
-  ), [patient]);
+  const patientName = useMemo(
+    () => fullNameOf(isViewingDependant ? dependantSnapshot : patient) || (isViewingDependant ? "Dependant" : ""),
+    [dependantSnapshot, isViewingDependant, patient]
+  );
 
   // Patient ID logic: prefer hospitalId, fallback to id, then param patientId
   const displayPatientId = useMemo(() => (
@@ -443,7 +467,7 @@ const CreateSurgicalNote = () => {
     const subject = isViewingDependant ? dependantSnapshot || {} : patient || {};
     const guardian = isViewingDependant ? subject.patient || patient || {} : subject;
     return {
-      id: subject.id || subject._id || patientId,
+      id: subject.id || subject._id || dependantId || patientId,
       fullName: patientName || "Unknown Patient",
       gender: subject.gender || "—",
       phone: subject.phone || subject.phoneNumber || guardian.phone || guardian.phoneNumber || "—",
@@ -456,9 +480,7 @@ const CreateSurgicalNote = () => {
       cardType: subject.cardType || guardian.cardType || "personal",
       familyName: subject.familyName || guardian.familyName || guardian.lastName,
       companyName: subject.companyName || guardian.companyName,
-      hmos: Array.isArray(guardian.hmos)
-        ? guardian.hmos.filter((hmo) => !isViewingDependant || hmo.dependantId === dependantId)
-        : [],
+      hmos: hmosForSubject(guardian.hmos ? guardian : patient, dependantId),
       relationshipType: subject.relationshipType,
     };
   }, [dependantId, dependantSnapshot, isViewingDependant, patient, patientId, patientName]);
@@ -469,8 +491,8 @@ const CreateSurgicalNote = () => {
     patient?._id ||
     appointmentSnapshot?.patientId ||
     (appointmentSnapshot?.patient && (appointmentSnapshot.patient.id || appointmentSnapshot.patient._id)) ||
-    summarySubject?.id
-  ), [patientId, patient, appointmentSnapshot, summarySubject]);
+    (isViewingDependant ? undefined : summarySubject?.id)
+  ), [patientId, patient, appointmentSnapshot, isViewingDependant, summarySubject]);
 
   const [form, setForm] = useState(() => formFromSurgery(null));
 

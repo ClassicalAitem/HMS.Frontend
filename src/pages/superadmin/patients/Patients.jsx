@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { activeCardOf } from '@/constants/cardTypes';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
 import { useNavigate } from 'react-router-dom';
 import { Header } from '@/components/common';
@@ -190,7 +191,7 @@ const StatusBadge = ({ status }) => {
           gender: dep.gender || '—',
           phone: dep.phone || patient.phone || '—',
           email: dep.email || patient.email || '—',
-          cardType: patient.cardType || 'personal',
+          cardType: activeCardOf(dep, patient),
           familyName: patient.familyName || '',
           companyName: patient.companyName || '',
           status: dep.status || patient.status || 'Active',

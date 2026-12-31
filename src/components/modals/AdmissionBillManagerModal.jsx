@@ -5,6 +5,7 @@ import { getAllReceipts, getBillingsByAdmissionId } from '@/services/api/billing
 import { getInvestigationByPatientId } from '@/services/api/investigationRequestAPI'
 import { getServiceCharges } from '@/services/api/serviceChargesAPI'
 import { getAdmissionById } from '@/services/api/admissionApi'
+import { belongsToSubject } from '@/utils/patientBills'
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils'
 
 const unwrap = (response) => response?.data?.data ?? response?.data ?? response
@@ -36,10 +37,10 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
         getBillingsByAdmissionId(admissionId),
         getInvestigationByPatientId(patientId),
         getServiceCharges(),
-        apiClient.get(`/iv-fluid/patient/${patientId}`),
+        apiClient.get(`/iv-fluid/patient/${patientId}`, { params: { dependantId: dependantId || undefined } }),
         apiClient.get(`/dispense/treatment-bill/preview/${admissionId}`),
         getAdmissionById(admissionId),
-        apiClient.get(`/blood-transfusion/patient/${patientId}`),
+        apiClient.get(`/blood-transfusion/patient/${patientId}`, { params: { dependantId: dependantId || undefined } }),
       ])
 
       if (!active) return
@@ -127,7 +128,7 @@ const AdmissionBillManagerModal = ({ isOpen, onClose, admissionId, patientId, de
 
       const rawBlood = bloodResult.status === 'fulfilled' ? toList(bloodResult.value) : []
       const blood = rawBlood
-        .filter((order) => !order.isBilled && (!order.admissionId || String(order.admissionId) === String(admissionId)))
+        .filter((order) => belongsToSubject(order, dependantId) && !order.isBilled && (!order.admissionId || String(order.admissionId) === String(admissionId)))
         .map((order) => {
           const units = Number(order.units) || 1
           const price = Number(order.amount) ? Number(order.amount) / units : 0

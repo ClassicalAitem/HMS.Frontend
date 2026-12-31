@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { hmoProvidersFor } from '@/utils/hmo';
 import { useNavigate } from "react-router-dom";
 import { HmoLayout } from "@/layouts/hmo";
 import { EmptyState } from "@/components/common";
@@ -76,7 +77,7 @@ const IncomingHmo = () => {
             name: `${p?.firstName || ""} ${p?.lastName || ""}`.trim() || "Unknown",
             displayId: p?.hospitalId || p?.id || "—",
             status: normalizeStatus(p?.status),
-            insurance: p?.hmos?.provider || "—",
+            insurance: hmoProvidersFor(p, null, "—"),
             updatedAt: p?.updatedAt ? formatNigeriaDateTime(p.updatedAt) : "—",
             snapshot: p,
             statusUser: p?.statusUser,
@@ -121,7 +122,7 @@ const IncomingHmo = () => {
               displayId: parentHospitalId || "—",
               badge: d?.relationshipType || 'Dependant',
               status: normalizeStatus(d?.status),
-              insurance: d?.hmos?.provider || "—",
+              insurance: hmoProvidersFor(parentPatient, d?.id, "—"),
               updatedAt: d?.updatedAt ? formatNigeriaDateTime(d.updatedAt) : "—",
               snapshot: d,
               statusUser: d?.statusUser,

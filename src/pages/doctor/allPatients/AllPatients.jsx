@@ -193,7 +193,7 @@ const AllPatients = () => {
     { key: 'registered', title: 'Registered', className: 'text-base-content/70' },
     { key: 'status', title: 'Status', className: 'text-base-content/70' },
     { key: '__action', title: '', className: 'text-right', render: (_, row) => (
-      <button className="btn btn-ghost btn-xs text-primary" onClick={() => row.id && navigate(`/dashboard/medical-director/medical-history/${row.id}`, {
+      <button className="btn btn-ghost btn-xs text-primary" onClick={() => row.id && navigate(`/dashboard/doctor/medical-history/${row.id}`, {
         state: {
           from: 'patients',
           patientSnapshot: row.type === 'dependant' ? null : row.snapshot,

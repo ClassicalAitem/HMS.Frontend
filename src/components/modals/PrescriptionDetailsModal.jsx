@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { personName } from '@/utils/person';
 import { useNavigate } from 'react-router-dom'
 import { getPrescriptionById } from '@/services/api/prescriptionsAPI'
 import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils'
@@ -61,7 +62,7 @@ const PrescriptionDetailsModal = ({ isOpen, onClose, prescriptionId }) => {
                   <div className="text-xs text-base-content/60">Patient</div>
                   <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                     <span className="font-bold text-primary text-base">
-                      {prescription?.patient ? `${prescription.patient.firstName || ''} ${prescription.patient.lastName || ''}`.trim() : (prescription?.dependant ? `${prescription.dependant.firstName || ''} ${prescription.dependant.lastName || ''}`.trim() : prescription?.patientName || '—')}
+                      {personName(prescription, '—')}
                     </span>
                     {(prescription?.patient?.hospitalId || prescription?.dependant?.hospitalId) && (
                       <span className="text-xs font-mono text-base-content/70 font-semibold bg-base-300/60 px-1.5 py-0.5 rounded">

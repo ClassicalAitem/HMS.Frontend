@@ -10,6 +10,7 @@ import {
   CARD_TYPE,
   CARD_TYPE_LABELS,
   MAX_CARD_LIMIT,
+  canAddCard,
   getDependantFirstCard,
   normalizeCardTypes,
 } from '@/constants/cardTypes';
@@ -21,7 +22,7 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
   const canEditCardType = ['frontdesk', 'front-desk', 'super-admin', 'admin', 'developer'].includes(userRole) || !userRole;
   const existingCardTypes = normalizeCardTypes(patient?.cardTypes, patient?.cardType || 'personal');
   // Only a dependant has a relationship type
-  const firstCard = patient?.relationshipType ? getDependantFirstCard(existingCardTypes) : undefined;
+  const firstCard = getDependantFirstCard(existingCardTypes);
   const [isLoading, setIsLoading] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
   const [hmoExpanded, setHmoExpanded] = useState(false);
@@ -60,6 +61,10 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
     hmo: []
   });
   const addedCardTypes = formData.cardTypes.filter((type) => !existingCardTypes.includes(type));
+  // Cards they hold already, plus the ones they are allowed to add
+  const offeredCards = Object.entries(CARD_TYPE_LABELS).filter(([type]) =>
+    formData.cardTypes.includes(type) || existingCardTypes.includes(type) || canAddCard(type, existingCardTypes, formData.gender)
+  );
   const cardTypesChanged =
     formData.cardTypes.length !== existingCardTypes.length ||
     formData.cardTypes.some((type) => !existingCardTypes.includes(type));
@@ -109,7 +114,7 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
           address: patient.nextOfKin?.address || ''
         },
         
-        hmo: patient.hmos || []
+        hmo: (patient.hmos || []).filter((plan) => !plan.dependantId)
       });
       setPaymentConfirmed(false);
     }
@@ -349,7 +354,9 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between mb-3 gap-1">
                   <h4 className="text-base font-semibold text-base-content">Patient Cards</h4>
                   <span className="text-xs text-base-content/60">
-                    Up to {MAX_CARD_LIMIT} cards can belong to this patient. Choose which card is active.
+                    {firstCard
+                      ? `The ${CARD_TYPE_LABELS[firstCard]} card always stays. Choose which card is active.`
+                      : 'Choose which card is active.'}
                   </span>
                 </div>
 
@@ -357,10 +364,10 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
                   <div>
                     <div className="mb-2 flex items-center justify-between">
                       <label className="text-sm font-medium text-base-content">Registered card types</label>
-                      <span className="text-xs text-base-content/60">{formData.cardTypes.length}/{MAX_CARD_LIMIT}</span>
+                      <span className="text-xs text-base-content/60">{formData.cardTypes.length}/{Math.min(offeredCards.length, MAX_CARD_LIMIT)}</span>
                     </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {Object.entries(CARD_TYPE_LABELS).map(([type, label]) => {
+                      {offeredCards.map(([type, label]) => {
                         const registered = formData.cardTypes.includes(type);
                         const limitReached = !registered && formData.cardTypes.length >= MAX_CARD_LIMIT;
                         const lastCard = registered && formData.cardTypes.length === 1;
@@ -374,10 +381,7 @@ const EditPatientModal = ({ isOpen, onClose, patient, onSave }) => {
                                 !canEditCardType ||
                                 limitReached ||
                                 lastCard ||
-                                (registered && type === firstCard) ||
-                                (!registered &&
-                                  type === CARD_TYPE.ANTENATAL &&
-                                  String(formData.gender).toLowerCase() !== "female")
+                                (registered && type === firstCard)
                               }
                               onChange={(e) => {
                                 const nextCardTypes = e.target.checked

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { fullNameOf, personName, personOf } from '@/utils/person';
 import { IoMdMore, IoMdAlarm } from 'react-icons/io';
 import { BsInbox } from "react-icons/bs";
 import { GiFirstAidKit } from "react-icons/gi";
@@ -45,12 +46,10 @@ const UpcomingSurgeries = () => {
       const surgeriesWithPatientNames = await Promise.all(
         top10Surgeries.map(async (surgery) => {
           // If surgery.patient is already populated, avoid calling getPatientById!
-          const populatedPatient = surgery.patient;
-          if (populatedPatient && (populatedPatient.firstName || populatedPatient.lastName)) {
-            const patientName = `${populatedPatient.firstName || ''} ${populatedPatient.lastName || ''}`.trim();
+          if (surgery.dependantId || fullNameOf(personOf(surgery))) {
             return {
               ...surgery,
-              patientName: patientName || 'Unknown Patient',
+              patientName: personName(surgery),
               formattedDate: formatDate(surgery.scheduledDate)
             };
           }

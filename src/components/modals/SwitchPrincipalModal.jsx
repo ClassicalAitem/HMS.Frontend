@@ -104,7 +104,7 @@ const SwitchPrincipalModal = ({
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Transfer
+                Same card
               </p>
               <h2 id="switch-principal-title" className="mt-1 text-xl font-bold text-base-content">
                 Switch principal patient

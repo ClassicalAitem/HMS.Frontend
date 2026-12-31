@@ -159,7 +159,7 @@ const UpcomingAppointments = () => {
                   : `${String(dateObj.getDate()).padStart(2, "0")}/${String(
                       dateObj.getMonth() + 1
                     ).padStart(2, "0")}/${dateObj.getFullYear()}`;
-                const patientName = patientsById[a.patientId] || "Patient";
+                const patientName = patientsById[a.dependantId || a.patientId] || (a.dependantId ? "Dependant" : "Patient");
                 const type = a.appointmentType || a.department || "Consultation";
 
                 return (

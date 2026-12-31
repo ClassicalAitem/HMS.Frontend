@@ -1,5 +1,6 @@
 // src/pages/hmo/history/HMOPatients.jsx
 import React, { useState, useEffect, useMemo } from 'react';
+import { hmoProvidersFor } from '@/utils/hmo';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { RiFilterLine, RiCloseLine } from 'react-icons/ri';
 import { HmoLayout } from '@/layouts/hmo';
@@ -146,9 +147,7 @@ const HMOPatients = () => {
           totalAmount: Number(bill.totalAmount || 0),
           hmoCovered: hmoCoveredTotal,
           patientOwes: patientOwesTotal,
-          hmoProvider: Array.isArray(patient?.hmos) && patient.hmos.length > 0 
-            ? [...new Set(patient.hmos.map(h => h.provider).filter(Boolean))].join(', ') 
-            : 'Self-pay',
+          hmoProvider: hmoProvidersFor(patient, bill.dependantId, 'Self-pay'),
           approvedAt: bill.hmoReviewedAt || bill.updatedAt || null,
         };
       });
@@ -175,9 +174,7 @@ const HMOPatients = () => {
         phoneNumber: p?.phoneNumber || p?.phone || '',
         email: p?.email || '',
         gender: p?.gender || '',
-        insurance: Array.isArray(p?.hmos) && p.hmos.length > 0
-          ? [...new Set(p.hmos.map(h => h.provider).filter(Boolean))].join(', ')
-          : 'Self-pay',
+        insurance: hmoProvidersFor(p, null, 'Self-pay'),
         createdAt: p?.createdAt || null,
       }));
 
@@ -199,9 +196,7 @@ const HMOPatients = () => {
           phoneNumber: d?.phoneNumber || d?.phone || parentPatient?.phoneNumber || parentPatient?.phone || '',
           email: d?.email || parentPatient?.email || '',
           gender: d?.gender || '',
-          insurance: Array.isArray(parentPatient?.hmos) && parentPatient.hmos.length > 0
-            ? [...new Set(parentPatient.hmos.map(h => h.provider).filter(Boolean))].join(', ')
-            : 'Self-pay',
+          insurance: hmoProvidersFor(parentPatient, d.id, 'Self-pay'),
           createdAt: d?.createdAt || null,
         };
       });

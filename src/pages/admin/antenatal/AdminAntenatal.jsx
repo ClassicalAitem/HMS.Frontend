@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import React, { useEffect, useState, useMemo } from "react";
+import { personName } from '@/utils/person';
 import { Link } from "react-router-dom";
 import AdminLayout from "@/layouts/admin/AdminLayout";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -36,7 +37,13 @@ const AdminAntenatal = () => {
           : Array.isArray(res)
           ? res
           : [];
-        if (mounted) setRecords(list);
+        // A family shares one antenatal card, with a separate record for each person on it
+        const perPerson = list.flatMap((card) =>
+          card.anteNatalRecords?.length
+            ? card.anteNatalRecords.map((record) => ({ ...record, patient: card.patient, patientId: card.patientId }))
+            : [card]
+        );
+        if (mounted) setRecords(perPerson);
       } catch (err) {
         console.error("Error fetching antenatal records:", err);
       } finally {
@@ -66,10 +73,7 @@ const AdminAntenatal = () => {
           patientId: rec.patientId || patient.id || patient._id,
           dependantId: rec.dependantId || null,
           patientName:
-            [patient.firstName, patient.lastName].filter(Boolean).join(" ").trim() ||
-            patient.fullName ||
-            rec.patientName ||
-            "—",
+            personName(rec, "—"),
           hospitalId: patient.hospitalId || rec.patientHospitalId || "—",
           bookingDate: present.dateOfBooking || rec.createdAt || "",
           lmp: present.LMP || "—",

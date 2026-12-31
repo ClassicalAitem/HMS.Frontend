@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { updateDependantStatus } from '@/services/api/dependantAPI';
 import { useNavigate } from "react-router-dom";
 import LaboratoryLayout from "@/layouts/laboratory";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -190,6 +191,8 @@ const OrderedLab = () => {
       setSendingToDoctor(invId);
       if (inv.opdPatientId) {
         await updateOpdPatient(inv.opdPatientId, { status: "lab_completed" });
+      } else if (inv.dependantId) {
+        await updateDependantStatus(inv.dependantId, "lab_completed");
       } else if (inv.patientId) {
         await updatePatientStatus(inv.patientId, "lab_completed");
       }

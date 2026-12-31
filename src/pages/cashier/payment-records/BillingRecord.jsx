@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { personName } from '@/utils/person';
 import { DataTable } from '@/components/common';
 import { CashierLayout } from '@/layouts/cashier';
 import {
@@ -920,11 +921,7 @@ const BillingRecord = () => {
         onClose={() => setIsDiscountModalOpen(false)}
         billing={discountBilling}
         patientName={
-          discountBilling?.patient
-            ? `${discountBilling.patient.firstName} ${discountBilling.patient.lastName}`
-            : discountBilling?.opdPatient
-            ? `${discountBilling.opdPatient.firstName} ${discountBilling.opdPatient.lastName}`
-            : 'Patient'
+          personName(discountBilling, 'Patient')
         }
         approverRole={discountApproverLabel}
         onSuccess={fetchBilling}

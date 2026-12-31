@@ -9,6 +9,7 @@ import {
   CARD_TYPE_LABELS,
   MAX_CARD_LIMIT,
   getDependantCardTypes,
+  canAddCard,
   getDependantFirstCard,
   normalizeCardTypes,
 } from '@/constants/cardTypes';
@@ -41,6 +42,13 @@ const EditDependantModal = ({ isOpen, onClose, patient, initialDependantId, onSu
   const addedCardTypes = form.cardTypes.filter((type) =>
     !existingCardTypes.includes(type) &&
     !(type === CARD_TYPE.FAMILY && guardianCardTypes.includes(CARD_TYPE.FAMILY))
+  );
+  // Cards they hold already, plus the ones they are allowed to add
+  const heldCards = getDependantCardTypes(selectedDependant, guardianCardTypes);
+  const offeredCards = Object.entries(CARD_TYPE_LABELS).filter(([type]) =>
+    form.cardTypes.includes(type) ||
+    heldCards.includes(type) ||
+    canAddCard(type, heldCards, form.gender, getDependantFirstCard(guardianCardTypes) || null)
   );
   const cardTypesChanged =
     form.cardTypes.length !== existingCardTypes.length ||
@@ -303,10 +311,10 @@ const handleChange = (field, value) =>
                 <div>
                   <div className="mb-2 flex items-center justify-between">
                     <label className="text-sm font-medium text-base-content">Registered card types</label>
-                    <span className="text-xs text-base-content/60">{form.cardTypes.length}/{MAX_CARD_LIMIT}</span>
+                    <span className="text-xs text-base-content/60">{form.cardTypes.length}/{Math.min(offeredCards.length, MAX_CARD_LIMIT)}</span>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    {Object.entries(CARD_TYPE_LABELS).map(([type, label]) => {
+                    {offeredCards.map(([type, label]) => {
                       const registered = form.cardTypes.includes(type);
                       const limitReached = !registered && form.cardTypes.length >= MAX_CARD_LIMIT;
                       const lastCard = registered && form.cardTypes.length === 1;
@@ -319,10 +327,7 @@ const handleChange = (field, value) =>
                             disabled={
                               limitReached ||
                               lastCard ||
-                              (registered && type === firstCard) ||
-                              (!registered &&
-                                type === CARD_TYPE.ANTENATAL &&
-                                String(form.gender).toLowerCase() !== "female")
+                              (registered && type === firstCard)
                             }
                             onChange={(e) => {
                               const nextCardTypes = e.target.checked
@@ -339,14 +344,14 @@ const handleChange = (field, value) =>
                             }}
                           />
                           <span className={registered ? 'font-semibold text-primary' : ''}>{label} Card</span>
-                          {type === firstCard && <span className="badge badge-ghost badge-sm">First card</span>}
+                          {type === firstCard && <span className="badge badge-ghost badge-sm">Main card</span>}
                         </label>
                       );
                     })}
                   </div>
                   {firstCard && (
                     <p className="mt-2 text-xs text-base-content/60">
-                      The {CARD_TYPE_LABELS[firstCard]} card is their first card, so it cannot be removed.
+                      The {CARD_TYPE_LABELS[firstCard]} card always stays. Choose which card is active below.
                     </p>
                   )}
                 </div>

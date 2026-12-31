@@ -228,7 +228,7 @@ const CashierAdmissionDetails = () => {
             });
           });
 
-        const ivRes = await apiClient.get(`/iv-fluid/patient/${admData.patientId}`);
+        const ivRes = await apiClient.get(`/iv-fluid/patient/${admData.patientId}`, { params: { dependantId: admissionDependantId || undefined } });
         const ivs = Array.isArray(ivRes.data?.data || ivRes.data) ? (ivRes.data?.data || ivRes.data) : [];
         ivs.filter(i =>
           !i.isBilled &&
@@ -255,7 +255,7 @@ const CashierAdmissionDetails = () => {
         });
 
         let unbilledBlood = [];
-        const bRes = await apiClient.get(`/blood-transfusion/patient/${admData.patientId}`);
+        const bRes = await apiClient.get(`/blood-transfusion/patient/${admData.patientId}`, { params: { dependantId: admissionDependantId || undefined } });
         const bloodOrders = Array.isArray(bRes.data?.data || bRes.data) ? (bRes.data?.data || bRes.data) : [];
         bloodOrders.filter(b =>
           !b.isBilled &&
@@ -1069,7 +1069,7 @@ const CashierAdmissionDetails = () => {
           isOpen={isDiscountModalOpen}
           onClose={() => setIsDiscountModalOpen(false)}
           billing={selectedBilling}
-          patientName={currentPatient ? `${currentPatient.firstName} ${currentPatient.lastName}` : 'Admission Patient'}
+          patientName={summarySubject.fullName !== 'Unknown' ? summarySubject.fullName : isViewingDependant ? 'Dependant' : 'Admission Patient'}
           approverRole={discountApproverLabel}
           onSuccess={fetchData}
         />

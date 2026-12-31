@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { fullNameOf } from '@/utils/person';
 import { FrontdeskLayout } from '@/layouts/frontdesk';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getSurgeryById } from '@/services/api/surgeryAPI';
@@ -31,8 +32,11 @@ const SurgeryDetails = () => {
       const surgeryResponse = await getSurgeryById(surgeryId);
       const surgeryData = surgeryResponse?.data || {};
 
+      // A dependant's surgery shows the dependant; the patient on it is only their family link
+      if (surgeryData.dependantId) {
+        setPatient(surgeryData.dependant || null);
       // Fetch patient details (reuse populated patient if present)
-      if (surgeryData.patient && typeof surgeryData.patient === 'object' && surgeryData.patient.firstName) {
+      } else if (surgeryData.patient && typeof surgeryData.patient === 'object' && surgeryData.patient.firstName) {
         setPatient(surgeryData.patient);
       } else if (surgeryData.patientId) {
         try {
@@ -267,9 +271,21 @@ const SurgeryDetails = () => {
                     <label className="label">
                       <span className="label-text text-base-content/70">Patient ID</span>
                     </label>
-                    <p className="font-mono text-sm">{patient._id}</p>
+                    <p className="font-mono text-sm">{surgery.patient?.hospitalId || patient.hospitalId || patient.id || '—'}</p>
                   </div>
                   
+                  {surgery.dependantId && surgery.patient && (
+                    <div>
+                      <label className="label">
+                        <span className="label-text text-base-content/70">Dependant of</span>
+                      </label>
+                      <p className="font-medium">
+                        {fullNameOf(surgery.patient)}
+                        {patient.relationshipType ? ` (${patient.relationshipType})` : ''}
+                      </p>
+                    </div>
+                  )}
+
                   {patient.phone && (
                     <div>
                       <label className="label">
@@ -315,7 +331,11 @@ const SurgeryDetails = () => {
               Back to Surgeries
             </button>
             <button 
-              onClick={() => navigate(`/frontdesk/patients/${surgery.patientId}`)}
+              onClick={() => navigate(`/frontdesk/patients/${surgery.patientId}`, {
+                state: surgery.dependantId
+                  ? { dependantId: surgery.dependantId, dependantSnapshot: surgery.dependant || null }
+                  : undefined
+              })}
               className="btn btn-primary w-full sm:w-auto"
               disabled={!surgery.patientId}
             >

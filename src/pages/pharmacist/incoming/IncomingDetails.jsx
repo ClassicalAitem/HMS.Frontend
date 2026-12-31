@@ -1,4 +1,5 @@
 import { pregnancyOf } from '@/utils/presentPregnancy';
+import { activeCardOf } from '@/constants/cardTypes';
 import React, { useEffect, useMemo, useState } from 'react'
 import WhatChanged from '@/components/patient-details/WhatChanged';
 import { useAppSelector } from '@/store/hooks'
@@ -1040,6 +1041,7 @@ const getDispenseInfo = (med) => {
       dob: dep.dob || dep.dateOfBirth || dep.birthDate,
       phone: dep.phone || guardian.phone || guardian.phoneNumber,
       hospitalId: guardian.hospitalId,
+      cardType: activeCardOf(dep, guardian),
       status: dep.status || incomingDependantSnapshot?.status || 'Unknown',
       statusSenderName: dep.statusSenderName || incomingDependantSnapshot?.statusSenderName,
       statusUser: dep.statusUser || incomingDependantSnapshot?.statusUser,

@@ -45,7 +45,7 @@ import PatientDetailsCard from "@/components/common/PatientDetailsCard";
 import KolakLoader from "@/components/common/KolakLoader";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { calculateDispenseQuantity, calculatePrescriptionLine } from "@/utils/prescriptionsCalculator";
-import { CARD_TYPE } from "@/constants/cardTypes";
+import { activeCardOf, CARD_TYPE } from "@/constants/cardTypes";
 
 const PatientMedicalHistory = () => {
     const { patientId } = useParams();
@@ -232,7 +232,7 @@ const summarySubject = useMemo(() => {
     statusUser: dep.statusUser || dependantSnapshot?.statusUser,
     updatedAt: dep.updatedAt || dependantSnapshot?.updatedAt,
     dob: dep.dob || dep.dateOfBirth || dep.birthDate,
-    cardType: dep.cardType || guardian.cardType || 'personal',
+    cardType: activeCardOf(dep, guardian),
     familyName: dep.familyName || guardian.familyName || dep.lastName || guardian.lastName,
     companyName: dep.companyName || guardian.companyName,
     hmos: ownHmos,

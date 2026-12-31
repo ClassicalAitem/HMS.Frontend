@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { activeCardOf } from '@/constants/cardTypes';
 import { useAutosave } from "@/hooks/useAutosave";
 import DraftNotice from "@/components/common/DraftNotice";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
@@ -257,7 +258,7 @@ const AddDiagnosis = () => {
     phone: guardian.phone,
     phoneNumber: guardian.phoneNumber,
     hospitalId: guardian.hospitalId,
-    cardType: guardian.cardType,
+    cardType: activeCardOf(dep, guardian),
     familyName: guardian.familyName,
     companyName: guardian.companyName,
     id: dep.id || incomingDependantId,

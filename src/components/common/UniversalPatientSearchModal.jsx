@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { hmoProvidersFor } from '@/utils/hmo';
 import { useNavigate } from 'react-router-dom';
 import { useAppSelector } from '@/store/hooks';
 import { getPatients } from '@/services/api/patientsAPI';
@@ -178,7 +179,7 @@ const UniversalPatientSearchModal = ({ isOpen, onClose }) => {
           {results.map((patient, idx) => {
             const isSelected = idx === selectedIndex;
             const fullName = [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ');
-            const hmoName = patient.hmos?.[0]?.hmo?.name || patient.insurance || null;
+            const hmoName = hmoProvidersFor(patient) || patient.insurance || null;
             const initials = `${patient.firstName?.[0] || ''}${patient.lastName?.[0] || ''}`.toUpperCase() || 'P';
 
             return (

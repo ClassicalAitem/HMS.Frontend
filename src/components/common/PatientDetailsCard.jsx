@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { activeCardOf } from '@/constants/cardTypes';
 import { PatientCardTypeInfo, PatientStatusBadge } from '@/components/common';
 import { formatPatientAge } from '@/utils/formatDateTimeUtils';
 import useHmoBackground from '@/hooks/useHmoBackground';
+import { hmosForSubject } from '@/utils/hmo';
 
 const PatientDetailsCard = ({
   patient,
@@ -48,7 +50,14 @@ const PatientDetailsCard = ({
     'Unknown';
   const prettyStatus = String(statusDisplay).replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 
-  const hmoList = activeSubject?.hmos || parentPatient?.hmos || [];
+  // Only this person's own plans: a dependant's plan never shows on the principal, or the other way round
+  const dependantId = isViewingDependant ? activeSubject?.id || activeSubject?._id || subject?.id || subject?._id : null;
+  const plansOf = (holder) =>
+    isViewingDependant && !dependantId
+      ? (holder === activeSubject && Array.isArray(holder?.hmos) ? holder.hmos.filter((hmo) => hmo?.dependantId) : [])
+      : hmosForSubject(holder, dependantId);
+  const hmoList =
+    [activeSubject, parentPatient, activeSubject?.patient].map(plansOf).find((plans) => plans.length > 0) || [];
 
   // This card headlines every patient-context page; when the person on it is on
   // an HMO plan, tint the whole page canvas (see useHmoBackground).
@@ -56,7 +65,7 @@ const PatientDetailsCard = ({
 
   // Card type props extraction
   const cardType = isViewingDependant
-    ? activeSubject?.cardType || parentPatient?.cardType || 'personal'
+    ? activeCardOf(activeSubject, parentPatient)
     : parentPatient?.cardType || activeSubject?.cardType || 'personal';
   const familyName = isViewingDependant
     ? activeSubject?.familyName || parentPatient?.familyName || activeSubject?.lastName || ''

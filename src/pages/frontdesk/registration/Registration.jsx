@@ -38,7 +38,7 @@ const Registration = () => {
     LGA: '',
     dob: '',
     gender: '',
-    cardType: 'personal',
+    cardType: '',
     familyName: '',
     companyName: '',
     isOldPatient: false,
@@ -230,7 +230,15 @@ const Registration = () => {
       }
     }
 
-    // Card type name requirements
+    // Front desk picks the card; nothing is chosen for them
+    if (!formData.cardType) {
+      toast.error('Please select a card type.');
+      return false;
+    }
+    if (formData.cardType === 'antenatal' && formData.gender !== 'female') {
+      toast.error('Antenatal cards are only for female patients.');
+      return false;
+    }
     if (formData.cardType === 'family' && !formData.familyName.trim()) {
       toast.error("Family name is required for a family card.");
       return false;
@@ -356,7 +364,7 @@ const Registration = () => {
         dob: formData.dob,
         gender: formData.gender,
         ...(nextOfKinTouched && { nextOfKin: formData.nextOfKin }),
-        cardType: formData.cardType || 'personal',
+        cardType: formData.cardType,
         ...(formData.cardType === 'family' && formData.familyName && { familyName: formatCardName(formData.familyName) }),
         ...(formData.cardType === 'company' && formData.companyName && { companyName: formatCardName(formData.companyName) }),
         isOldPatient: formData.isOldPatient,
@@ -410,7 +418,7 @@ const Registration = () => {
           LGA: '',
           dob: '',
           gender: '',
-          cardType: 'personal',
+          cardType: '',
           familyName: '',
           companyName: '',
           isOldPatient: false,
@@ -538,15 +546,16 @@ const Registration = () => {
                         className="w-full select select-bordered"
                         required
                       >
+                        <option value="" disabled>Select card type</option>
                         <option value="personal">Personal Card</option>
                         <option value="family">Family Card</option>
                         <option value="company">Company Card</option>
                         <option value="emergency">Emergency Card</option>
-                        <option value="antenatal">Antenatal Card</option>
+                        <option value="antenatal" disabled={formData.gender === 'male'}>Antenatal Card</option>
                       </select>
                       {formData.cardType === 'antenatal' && (
                         <p className="mt-2 text-xs text-base-content/60">
-                          Antenatal is a separate patient profile. Register a second profile if this patient also needs a personal or family card.
+                          If this patient also has a family or company card, register that one. The antenatal card can then be added from Edit details.
                         </p>
                       )}
                     </div>

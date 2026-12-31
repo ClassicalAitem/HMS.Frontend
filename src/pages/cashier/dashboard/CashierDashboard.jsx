@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { personName } from '@/utils/person';
 import { Link, useNavigate } from "react-router-dom";
 import { CashierLayout } from "@/layouts/cashier";
 import {
@@ -197,11 +198,7 @@ const CashierDashboard = () => {
     const list = recentReceipts.map((r) => {
       const patient = r.billing?.patient;
       const opd = r.billing?.opdPatient;
-      const patientName = patient
-        ? `${patient.firstName || ""} ${patient.lastName || ""}`.trim()
-        : opd
-          ? opd.fullName || `${opd.firstName || ""} ${opd.lastName || ""}`.trim()
-          : r.paidBy || "Patient";
+      const patientName = personName(r.billing, r.paidBy || "Patient");
 
       const hospitalId = patient?.hospitalId || opd?.opdId || "—";
 

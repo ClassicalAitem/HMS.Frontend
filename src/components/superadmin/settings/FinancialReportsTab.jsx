@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
+import { personName } from '@/utils/person';
 import {
   FaFileAlt,
   FaChartBar,
@@ -169,9 +170,7 @@ const FinancialReportsTab = () => {
 
     const rows = filteredReceipts.map((r, i) => ({
       receiptNumber: r.receiptNumber || r.id || `RCPT-${i + 1}`,
-      patientName: r.billing?.patient
-        ? `${r.billing.patient.firstName || ''} ${r.billing.patient.lastName || ''}`.trim()
-        : r.patientName || 'Medical Patient',
+      patientName: personName(r.billing, r.patientName || 'Medical Patient'),
       amountPaid: r.amountPaid,
       paymentMethod: r.paymentMethod || 'Cash',
       paidAt: (r.paidAt || r.createdAt) ? formatNigeriaDate(r.paidAt || r.createdAt) : '—',

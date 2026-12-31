@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import { personName } from '@/utils/person';
+import { hmoProvidersFor } from '@/utils/hmo';
 import { SuperAdminLayout } from '@/layouts/superadmin';
 import KolakLoader from '@/components/common/KolakLoader';
 import {
@@ -291,7 +293,7 @@ const GenerateReports = () => {
             phone: patient?.phone || patient?.phoneNumber || '—',
             dateRegistered: patient?.createdAt || patient?.dateRegistered || '',
             cardType: patient?.cardType || patient?.cardTypes?.[0] || 'Individual',
-            hmoProvider: patient?.hmos?.[0]?.provider || patient?.hmoProvider || 'Self Pay (Private)',
+            hmoProvider: hmoProvidersFor(patient, null, 'Self Pay (Private)'),
             raw: patient,
           }));
         } else if (reportType === 'Appointments Report') {
@@ -301,7 +303,7 @@ const GenerateReports = () => {
             const patient = a?.patient || a?.patientId || {};
             return {
               id: a?._id || a?.id || `${reportType}-${index}`,
-              name: formatName(patient) || a?.patientName || 'Medical Patient',
+              name: personName(a, 'Medical Patient'),
               patientId: patient?.hospitalId || a?.hospitalId || resolveIdString(a?.patientId) || '—',
               appointmentDate: a?.appointmentDate
                 ? `${a.appointmentDate} ${a?.appointmentTime || ''}`

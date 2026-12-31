@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from "react";
+import { fullNameOf } from '@/utils/person';
+import { hmoProvidersFor, hmosForSubject } from '@/utils/hmo';
 import { Link, useNavigate } from "react-router-dom";
 import { HmoLayout } from "@/layouts/hmo";
 import { getAllHmos } from "@/services/api/hmoAPI";
@@ -39,6 +41,7 @@ const HmoDashboard = () => {
 
   const [hmos, setHmos] = useState([]);
   const [patientsList, setPatientsList] = useState([]);
+  const [dependantsList, setDependantsList] = useState([]);
   const [awaitingQueue, setAwaitingQueue] = useState([]);
   const [claimsList, setClaimsList] = useState([]);
   const [activeTab, setActiveTab] = useState("queue"); // "queue" | "recent_claims"
@@ -77,6 +80,7 @@ const HmoDashboard = () => {
             return Array.isArray(raw) ? raw : raw?.dependants ?? [];
           })()
         : [];
+      setDependantsList(allDependants);
       const dependantMap = new Map(allDependants.map((d) => [d.id || d._id, d]));
 
       // 4. Construct Live Awaiting HMO Queue
@@ -91,8 +95,8 @@ const HmoDashboard = () => {
           displayId: p.hospitalId || p.id || "—",
           gender: p.gender || "",
           age: p.age || null,
-          hmoProvider: p?.hmos?.provider || (Array.isArray(p?.hmos) && p.hmos[0]?.provider) || "HMO Insurance",
-          hmoPolicy: p?.hmos?.memberId || (Array.isArray(p?.hmos) && p.hmos[0]?.memberId) || "—",
+          hmoProvider: hmoProvidersFor(p, null, "HMO Insurance"),
+          hmoPolicy: hmosForSubject(p)[0]?.memberId || "—",
           updatedAt: p.updatedAt || p.createdAt,
           snapshot: p,
         }));
@@ -111,8 +115,8 @@ const HmoDashboard = () => {
             displayId: parent?.hospitalId || d.patient?.hospitalId || "—",
             gender: d.gender || "",
             age: d.age || null,
-            hmoProvider: parent?.hmos?.provider || (Array.isArray(parent?.hmos) && parent.hmos[0]?.provider) || "HMO Insurance",
-            hmoPolicy: d.hmoMemberId || parent?.hmos?.memberId || "—",
+            hmoProvider: hmoProvidersFor(parent, d.id || d._id, "HMO Insurance"),
+            hmoPolicy: d.hmoMemberId || hmosForSubject(parent, d.id || d._id)[0]?.memberId || "—",
             updatedAt: d.updatedAt || d.createdAt,
             snapshot: d,
           };
@@ -159,9 +163,7 @@ const HmoDashboard = () => {
             0
           );
 
-          const hmoProvider = Array.isArray(patient?.hmos) && patient.hmos.length > 0
-            ? [...new Set(patient.hmos.map((h) => h.provider).filter(Boolean))].join(", ")
-            : "HMO Insurance";
+          const hmoProvider = hmoProvidersFor(patient, bill.dependantId, "HMO Insurance");
 
           return {
             id: bill.id || bill._id,
@@ -198,6 +200,12 @@ const HmoDashboard = () => {
     const list = [];
     const seen = new Set();
     const patientMap = new Map(patientsList.map((p) => [p.id || p._id, p]));
+    const dependantMap = new Map(dependantsList.map((d) => [d.id || d._id, d]));
+    // A dependant's plan is listed under the dependant's own name
+    const holderName = (plan, patient, fallback) =>
+      plan.dependantId
+        ? fullNameOf(plan.dependant || dependantMap.get(plan.dependantId)) || "Dependant"
+        : fullNameOf(patient) || fallback;
 
     // 1. From real patients list
     patientsList.forEach((p) => {
@@ -210,14 +218,15 @@ const HmoDashboard = () => {
           return;
         }
 
-        const key = `${p.id || p._id}-${h.memberId || h.id || providerName}`;
+        const key = `${h.dependantId || p.id || p._id}-${h.memberId || h.id || providerName}`;
         if (seen.has(key)) return;
         seen.add(key);
 
         list.push({
           id: h.id || h._id || key,
           patientId: p.id || p._id,
-          patientName: `${p.firstName || ""} ${p.lastName || ""}`.trim() || "Patient",
+          dependantId: h.dependantId || null,
+          patientName: holderName(h, p, "Patient"),
           hospitalId: p.hospitalId || "—",
           provider: providerName,
           memberId: h.memberId || h.policyNumber || "—",
@@ -237,17 +246,17 @@ const HmoDashboard = () => {
       const p = patientMap.get(h.patientId);
       if (!p && !h.patientId) return;
 
-      const pName = p ? `${p.firstName || ""} ${p.lastName || ""}`.trim() : null;
       const hId = p?.hospitalId || null;
 
-      const key = `${h.patientId || "h"}-${h.memberId || h.id || providerName}`;
+      const key = `${h.dependantId || h.patientId || "h"}-${h.memberId || h.id || providerName}`;
       if (seen.has(key)) return;
       seen.add(key);
 
       list.push({
         id: h.id || h._id || key,
         patientId: h.patientId || p?.id,
-        patientName: pName || "Hospital Patient",
+        dependantId: h.dependantId || null,
+        patientName: holderName(h, p, "Hospital Patient"),
         hospitalId: hId || "KOLAK-Patient",
         provider: providerName,
         memberId: h.memberId || "—",
@@ -257,7 +266,7 @@ const HmoDashboard = () => {
     });
 
     return list;
-  }, [patientsList, hmos]);
+  }, [patientsList, dependantsList, hmos]);
 
   // Real Policy Expirations: urgent, real expired or soon-expiring patient policies
   const policyExpirations = useMemo(() => {

@@ -1,5 +1,6 @@
 /* eslint-disable no-unused-vars */
 import React, { useEffect, useState, useMemo } from "react";
+import { personName } from '@/utils/person';
 import { Link } from "react-router-dom";
 import AdminLayout from "@/layouts/admin/AdminLayout";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -78,10 +79,7 @@ const AdminDiagnostics = () => {
         category: isSono ? "Sonography / Scan" : "Laboratory Pathology",
         testName: testName,
         patientName:
-          [patient.firstName, patient.lastName].filter(Boolean).join(" ").trim() ||
-          patient.fullName ||
-          item.patientName ||
-          "—",
+          personName(item, "—"),
         hospitalId: patient.hospitalId || "—",
         clinician:
           item.sonographerName ||

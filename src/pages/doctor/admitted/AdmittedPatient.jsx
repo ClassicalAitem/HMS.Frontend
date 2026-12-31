@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { activeCardOf } from '@/constants/cardTypes';
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useResumedState } from '@/hooks/useResumedState'
 import { DoctorLayout } from '@/layouts/doctor'
@@ -137,7 +138,7 @@ const DRAdmittedPatient = () => {
         `${dep.firstName || ''} ${dep.lastName || ''}`.trim() ||
         'Dependant',
       hospitalId: dep.hospitalId || patient?.hospitalId,
-      cardType: patient?.cardType,
+      cardType: activeCardOf(dep, patient),
       familyName: patient?.familyName,
       companyName: patient?.companyName,
     }

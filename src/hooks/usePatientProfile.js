@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { activeCardOf } from '@/constants/cardTypes';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -180,7 +181,7 @@ const usePatientProfile = ({ listPath, withRecords = true, withAdmissions = fals
       createdAt: dependant.createdAt,
       updatedAt: dependant.updatedAt,
       relationshipType: dependant.relationshipType,
-      cardType: dependant.cardType || guardian.cardType,
+      cardType: activeCardOf(dependant, guardian),
       cardTypes: dependant.cardTypes || (dependant.cardType ? [dependant.cardType] : guardian.cardTypes),
       individualCardType: dependant.cardType || null,
       familyName: dependant.familyName || guardian.familyName,

@@ -1,10 +1,11 @@
 import React, { useState } from "react";
+import { updateDependantStatus } from '@/services/api/dependantAPI';
 import { updateInvestigation } from "@/services/api/investigationRequestAPI";
 import { updatePatientStatus } from "@/services/api/patientsAPI";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import ConfirmationModal from "./ConfirmationModal";
 
-const SendLabResultsModal = ({ isOpen, onClose, labResultId, investigationRequestId, patientId, patientName, currentStatus = [], onSuccess }) => {
+const SendLabResultsModal = ({ isOpen, onClose, labResultId, investigationRequestId, patientId, dependantId, patientName, currentStatus = [], onSuccess }) => {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -26,7 +27,9 @@ const SendLabResultsModal = ({ isOpen, onClose, labResultId, investigationReques
       });
 
       try {
-        if (patientId) {
+        if (dependantId) {
+          await updateDependantStatus(dependantId, PATIENT_STATUS.AWAITING_DOCTOR);
+        } else if (patientId) {
           await updatePatientStatus(patientId, PATIENT_STATUS.AWAITING_DOCTOR);
         } else {
           console.warn("SendLabResultsModal: patientId not provided, skipping patient status update");

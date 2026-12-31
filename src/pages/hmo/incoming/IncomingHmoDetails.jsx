@@ -1,4 +1,5 @@
 import { pregnancyOf } from '@/utils/presentPregnancy';
+import { activeCardOf } from '@/constants/cardTypes';
 import WhatChanged from '@/components/patient-details/WhatChanged';
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { getDependantById } from "@/services/api/dependantAPI";
@@ -379,6 +380,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
       phone: dep.phone || guardian.phone || guardian.phoneNumber,
       // Hospital ID always belongs to the parent/guardian patient record
       hospitalId: guardian.hospitalId,
+      cardType: activeCardOf(dep, guardian),
       status: dep.status || dependantSnapshot?.status || 'Unknown',
       statusSenderName: dep.statusSenderName || dependantSnapshot?.statusSenderName,
       statusUser: dep.statusUser || dependantSnapshot?.statusUser,

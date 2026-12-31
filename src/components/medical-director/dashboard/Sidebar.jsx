@@ -3,7 +3,6 @@ import { useLocation } from "react-router-dom";
 import { FaThLarge, FaUsers, FaUserCheck, FaBed, FaClipboardCheck, FaExclamationTriangle } from "react-icons/fa";
 import { FaVials } from "react-icons/fa6";
 import { RiArrowLeftRightFill } from "react-icons/ri";
-import { IoReceiptOutline } from "react-icons/io5";
 import { TbCalendarPlus } from "react-icons/tb";
 import { useNotifications } from "@/contexts/NotificationContext";
 import SidebarShell from "@/components/common/shell/SidebarShell";
@@ -78,12 +77,6 @@ const Sidebar = ({ onCloseSidebar }) => {
       label: "Critical results",
       path: "/critical-results",
       active: location.pathname === "/critical-results",
-    },
-    {
-      icon: IoReceiptOutline,
-      label: "Payment Records",
-      path: "/dashboard/medical-director/payment-records",
-      active: location.pathname.startsWith("/dashboard/medical-director/payment-records"),
     },
   ];
 
