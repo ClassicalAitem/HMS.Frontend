@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Header, EmptyState } from "@/components/common";
 import Sidebar from "@/components/doctor/dashboard/Sidebar";
 import { FaUserCheck } from "react-icons/fa";
@@ -11,26 +11,16 @@ import { getDependantById } from "@/services/api/dependantAPI";
 import { usersAPI } from "@/services/api/usersAPI";
 import { useAppSelector } from "@/store/hooks";
 import { formatNigeriaTime } from "@/utils/formatDateTimeUtils";
+import { isInRange, periodRange, personKey, visitsByPersonAndDay } from "@/utils/attendedPeriod";
 import { DoctorLayout } from "@/components/doctor/doctor";
 
-const isToday = (dateValue) => {
-  if (!dateValue) return false;
-  const d = new Date(dateValue);
-  const now = new Date();
-  return (
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate()
-  );
-};
+const PERIODS = [
+  { id: "today", label: "Today", title: "Attended Today", when: "today" },
+  { id: "week", label: "This Week", title: "Attended This Week", when: "this week" },
+];
 
-const getTodayRange = () => {
-  const now = new Date();
-  return {
-    startAt: new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString(),
-    endAt: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString(),
-  };
-};
+// Name, type, doctor, visit, diagnosis, day or time, action
+const COLUMNS = "grid-cols-[minmax(0,2fr)_5.5rem_minmax(0,1.5fr)_5.5rem_minmax(0,2fr)_5.5rem_4rem]";
 
 // Works for both consultation and antenatal record shapes
 const getRecordDoctorId = (r) => {
@@ -110,12 +100,16 @@ const getRecordDoctorName = (r) => {
 
 const AttendedToday = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAppSelector((state) => state.auth);
   const doctorId = user?.id || user?._id;
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState([]); // normalized, deduped
+  // Today shows first. Coming back from a record opened in the week list returns to the week.
+  const [period, setPeriod] = useState(location.state?.period === "week" ? "week" : "today");
+  const { title, when } = PERIODS.find((p) => p.id === period);
   const [refreshKey, setRefreshKey] = useState(0);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -133,7 +127,9 @@ const AttendedToday = () => {
       try {
         setLoading(true);
 
-        const { startAt, endAt } = getTodayRange();
+        const range = periodRange(period);
+        const startAt = range.startAt.toISOString();
+        const endAt = range.endAt.toISOString();
         const [consultRes, antenatalRes] = await Promise.allSettled([
           getConsultations({ createdAtFrom: startAt, createdAtTo: endAt }),
           getAllAnteNatalRecords({
@@ -146,7 +142,7 @@ const AttendedToday = () => {
           ? (() => {
               const raw = consultRes.value?.data ?? consultRes.value ?? [];
               const records = Array.isArray(raw) ? raw : raw?.data ?? [];
-              return records.filter((record) => isToday(record?.createdAt));
+              return records.filter((record) => isInRange(record?.createdAt, range));
             })()
           : [];
 
@@ -170,7 +166,7 @@ const AttendedToday = () => {
                       }))
                     : [wrapper]
                 )
-                .filter((record) => isToday(record?.createdAt));
+                .filter((record) => isInRange(record?.createdAt, range));
             })()
           : [];
 
@@ -223,20 +219,9 @@ const AttendedToday = () => {
 
         const allEvents = [...consultEvents, ...antenatalEvents];
 
-        const byKey = new Map();
-        allEvents.forEach((e) => {
-          const key = e.dependantId ? `dep-${e.dependantId}` : `pat-${e.patientId}`;
-          const existing = byKey.get(key);
-          if (!existing || new Date(e.createdAt) > new Date(existing.createdAt)) {
-            byKey.set(key, { ...e, sources: existing ? [...existing.sources, e.source] : [e.source] });
-          } else {
-            existing.sources = [...new Set([...existing.sources, e.source])];
-          }
-        });
-        
         const finalResolved = {};
         allEvents.forEach((e) => {
-          const key = e.dependantId ? `dep-${e.dependantId}` : `pat-${e.patientId}`;
+          const key = personKey(e);
           if (!finalResolved[key]) {
             if (e.dependantId && e.dependant) {
               const dep = e.dependant;
@@ -248,7 +233,7 @@ const AttendedToday = () => {
                 guardianName: `${guardian.firstName || ""} ${guardian.lastName || ""}`.trim() || null,
                 guardianHospitalId: guardian.hospitalId || null,
               };
-            } else if (e.patient) {
+            } else if (e.patient && !e.dependantId) {
               const pat = e.patient;
               finalResolved[key] = {
                 name: `${pat.firstName || ""} ${pat.lastName || ""}`.trim() || pat.fullName || "Unknown",
@@ -256,17 +241,13 @@ const AttendedToday = () => {
                 displayId: pat.hospitalId || e.patientId,
               };
             } else {
-              finalResolved[key] = { name: "Unknown", type: e.dependantId ? "Dependant" : "Patient", displayId: e.patientId };
+              finalResolved[key] = { name: e.dependantId ? "Dependant" : "Unknown", type: e.dependantId ? "Dependant" : "Patient", displayId: e.patientId };
             }
           }
         });
         if (mounted) setResolved((prev) => ({ ...prev, ...finalResolved }));
 
-        const merged = Array.from(byKey.values()).sort(
-          (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-        );
-
-        if (mounted) setEvents(merged);
+        if (mounted) setEvents(visitsByPersonAndDay(allEvents));
       } catch (err) {
         console.error("AttendedToday: fetch error", err);
       } finally {
@@ -276,16 +257,15 @@ const AttendedToday = () => {
 
     load();
     return () => { mounted = false; };
-  }, [refreshKey, doctorId]);
+  }, [refreshKey, doctorId, period]);
 
   const onRefresh = () => setRefreshKey((k) => k + 1);
 const enriched = useMemo(
   () =>
     events.map((e) => {
-      const key = e.dependantId ? `dep-${e.dependantId}` : `pat-${e.patientId}`;
-      const info = resolved[key] || {};
+      const info = resolved[personKey(e)] || {};
       return {
-        id: key,
+        id: e.id,
         patientId: e.patientId,
         dependantId: e.dependantId,
         name: info.name || "Loading…",
@@ -296,13 +276,14 @@ const enriched = useMemo(
         diagnosis: e.diagnosis,
         sources: e.sources,
         doctorName: e.doctorName,
+        day: period === "week" ? new Date(e.createdAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) : "",
         time: e.createdAt ? formatNigeriaTime(e.createdAt) : "—",
       };
     }),
-  [events, resolved]
+  [events, resolved, period]
 );
 
-  useEffect(() => { setPage(0); }, [query, enriched.length]);
+  useEffect(() => { setPage(0); }, [query, period, enriched.length]);
 
   const q = query.trim().toLowerCase();
   const filteredItems = q
@@ -316,7 +297,7 @@ const enriched = useMemo(
 
   const handleView = (row) => {
     navigate(`/dashboard/doctor/medical-history/${row.patientId}`, {
-      state: { from: "attended-today", dependantId: row.dependantId },
+      state: { from: "attended-today", period, dependantId: row.dependantId },
     });
   };
 
@@ -328,11 +309,25 @@ const enriched = useMemo(
           <div className="mb-6">
             <div className="flex items-center gap-3">
               <FaUserCheck size={22} className="text-primary flex-shrink-0" />
-              <h1 className="text-xl sm:text-2xl font-bold text-primary">Attended Today</h1>
+              <h1 className="text-xl sm:text-2xl font-bold text-primary">{title}</h1>
             </div>
             <p className="text-xs sm:text-sm text-base-content/60 mt-1">
-              Patients and dependants attended to by doctors today (consultations & antenatal).
+              Patients and dependants attended to by doctors {when} (consultations & antenatal).
             </p>
+          </div>
+
+          <div className="join mb-4" role="group" aria-label="Choose the period">
+            {PERIODS.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={period === id}
+                onClick={() => setPeriod(id)}
+                className={`join-item btn btn-sm ${period === id ? "btn-primary" : "btn-outline"}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           {/* Search and Action Bar */}
@@ -352,12 +347,12 @@ const enriched = useMemo(
                   Clear
                 </button>
               )}
-              {/* Attended Today Count Badge */}
+              {/* Count Badge */}
               <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary/10 border border-primary/20 text-primary font-semibold text-xs sm:text-sm">
                 <FaUserCheck className="w-3.5 h-3.5" />
-                <span>Attended Today:</span>
+                <span>{title}:</span>
                 <span className="badge badge-primary badge-sm font-bold text-primary-content">
-                  {events.length}
+                  {loading ? "…" : events.length}
                 </span>
                 {query && filteredItems.length !== events.length && (
                   <span className="text-[11px] opacity-75">
@@ -375,14 +370,14 @@ const enriched = useMemo(
           <div className="card bg-base-100 border border-base-200 shadow-sm overflow-hidden">
             {/* Desktop Table Header */}
             {!loading && filteredItems.length > 0 && (
-              <div className="hidden md:grid grid-cols-12 gap-2 px-5 py-3 bg-base-200/60 border-b border-base-200 text-xs font-semibold text-base-content/50 uppercase tracking-wider">
-                <div className="col-span-2">Name</div>
-                <div className="col-span-1">Type</div>
-                <div className="col-span-2">Doctor</div>
-                <div className="col-span-2">Visit</div>
-                <div className="col-span-2">Diagnosis</div>
-                <div className="col-span-1">Time</div>
-                <div className="col-span-2 text-right">Action</div>
+              <div className={`hidden md:grid ${COLUMNS} gap-3 px-5 py-3 bg-base-200/60 border-b border-base-200 text-xs font-semibold text-base-content/50 uppercase tracking-wider`}>
+                <div>Name</div>
+                <div>Type</div>
+                <div>Doctor</div>
+                <div>Visit</div>
+                <div>Diagnosis</div>
+                <div>{period === "week" ? "Day" : "Time"}</div>
+                <div className="text-right">Action</div>
               </div>
             )}
 
@@ -401,14 +396,14 @@ const enriched = useMemo(
                     </div>
 
                     {/* Desktop Skeleton */}
-                    <div className="hidden md:grid grid-cols-12 gap-2 items-center">
-                      <div className="col-span-2"><div className="skeleton h-4 w-28 rounded" /></div>
-                      <div className="col-span-1"><div className="skeleton h-4 w-16 rounded" /></div>
-                      <div className="col-span-2"><div className="skeleton h-4 w-24 rounded" /></div>
-                      <div className="col-span-2"><div className="skeleton h-4 w-20 rounded" /></div>
-                      <div className="col-span-2"><div className="skeleton h-4 w-28 rounded" /></div>
-                      <div className="col-span-1"><div className="skeleton h-4 w-16 rounded" /></div>
-                      <div className="col-span-2 flex justify-end"><div className="skeleton h-8 w-16 rounded" /></div>
+                    <div className={`hidden md:grid ${COLUMNS} gap-3 items-center`}>
+                      <div><div className="skeleton h-4 w-28 rounded" /></div>
+                      <div><div className="skeleton h-4 w-16 rounded" /></div>
+                      <div><div className="skeleton h-4 w-24 rounded" /></div>
+                      <div><div className="skeleton h-4 w-20 rounded" /></div>
+                      <div><div className="skeleton h-4 w-28 rounded" /></div>
+                      <div><div className="skeleton h-4 w-16 rounded" /></div>
+                      <div className="flex justify-end"><div className="skeleton h-8 w-16 rounded" /></div>
                     </div>
                   </div>
                 ))
@@ -416,7 +411,7 @@ const enriched = useMemo(
                 <div className="py-16">
                   <EmptyState
                     title="No patients attended yet"
-                    description={query ? "No matches for your search." : "You haven't seen any patients today."}
+                    description={query ? "No matches for your search." : `No patients have been attended to ${when}.`}
                     actionLabel={query ? "Clear search" : "Refresh"}
                     onAction={query ? () => setQuery("") : onRefresh}
                   />
@@ -427,7 +422,7 @@ const enriched = useMemo(
                     {/* Mobile View Card Layout */}
                     <div className="block md:hidden space-y-3">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="col-span-3 min-w-0">
+                        <div className="min-w-0">
                           <p className="font-bold text-base-content truncate">{row.name}</p>
                           <span className="text-xs text-base-content/40 font-mono">{row.displayId}</span>
                           <span className="text-xs text-base-content/50 block mt-0.5">Dr. {row.doctorName}</span>
@@ -438,7 +433,7 @@ const enriched = useMemo(
                           )}
                         </div>
                         <span className="text-xs text-base-content/60 whitespace-nowrap bg-base-200 px-2 py-0.5 rounded">
-                          {row.time}
+                          {row.day && `${row.day}, `}{row.time}
                         </span>
                       </div>
 
@@ -447,7 +442,7 @@ const enriched = useMemo(
                           {row.type}
                         </span>
                         {row.sources.map((s) => (
-                          <span key={s} className={`badge badge-xs ${s === "Antenatal" ? "badge-accent" : "badge-info"}`}>
+                          <span key={s} className={`badge badge-xs ${s === "Antenatal" ? "badge-accent text-white" : "badge-info"}`}>
                             {s}
                           </span>
                         ))}
@@ -463,33 +458,34 @@ const enriched = useMemo(
                     </div>
 
                     {/* Desktop View Table Grid Layout */}
-                    <div className="hidden md:grid grid-cols-12 gap-2 items-center">
-                      <div className="col-span-2 min-w-0">
+                    <div className={`hidden md:grid ${COLUMNS} gap-3 items-center`}>
+                      <div className="min-w-0">
                         <p className="font-bold text-base-content truncate">{row.name}</p>
                         <span className="text-xs text-base-content/40 font-mono">{row.displayId}</span>
                       </div>
-                      <div className="col-span-1">
+                      <div>
                         <span className={`badge badge-sm ${row.type === "Dependant" ? "badge-secondary" : "badge-primary"}`}>
                           {row.type}
                         </span>
                       </div>
-                      <div className="col-span-2 min-w-0">
-                        <span className="text-sm text-base-content/70 truncate" title={row.doctorName}>Dr. {row.doctorName}</span>
+                      <div className="min-w-0">
+                        <span className="block text-sm text-base-content/70 truncate" title={row.doctorName}>Dr. {row.doctorName}</span>
                       </div>
-                      <div className="col-span-2 flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1">
                         {row.sources.map((s) => (
-                          <span key={s} className={`badge badge-xs ${s === "Antenatal" ? "badge-accent" : "badge-info"}`}>
+                          <span key={s} className={`badge badge-xs ${s === "Antenatal" ? "badge-accent text-white" : "badge-info"}`}>
                             {s}
                           </span>
                         ))}
                       </div>
-                      <div className="col-span-2">
-                        <span className="text-sm text-base-content/70 truncate">{row.diagnosis}</span>
+                      <div className="min-w-0">
+                        <span className="block text-sm text-base-content/70 truncate" title={row.diagnosis}>{row.diagnosis}</span>
                       </div>
-                      <div className="col-span-1">
-                        <span className="text-sm text-base-content/60">{row.time}</span>
+                      <div>
+                        {row.day && <span className="block whitespace-nowrap text-sm text-base-content/70">{row.day}</span>}
+                        <span className={`whitespace-nowrap ${row.day ? "text-xs text-base-content/50" : "text-sm text-base-content/60"}`}>{row.time}</span>
                       </div>
-                      <div className="col-span-2 flex justify-end">
+                      <div className="flex justify-end">
                         <button className="btn btn-sm btn-primary" onClick={() => handleView(row)}>
                           View
                         </button>

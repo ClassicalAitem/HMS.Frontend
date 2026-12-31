@@ -128,7 +128,7 @@ const AttendedToday = () => {
                 guardianName: `${guardian.firstName || ""} ${guardian.lastName || ""}`.trim() || null,
                 guardianHospitalId: guardian.hospitalId || null,
               };
-            } else if (e.patient) {
+            } else if (e.patient && !e.dependantId) {
               const pat = e.patient;
               finalResolved[key] = {
                 name: `${pat.firstName || ""} ${pat.lastName || ""}`.trim() || pat.fullName || "Unknown",
@@ -136,7 +136,7 @@ const AttendedToday = () => {
                 displayId: pat.hospitalId || e.patientId,
               };
             } else {
-              finalResolved[key] = { name: "Unknown", type: e.dependantId ? "Dependant" : "Patient", displayId: e.patientId };
+              finalResolved[key] = { name: e.dependantId ? "Dependant" : "Unknown", type: e.dependantId ? "Dependant" : "Patient", displayId: e.patientId };
             }
           }
         });

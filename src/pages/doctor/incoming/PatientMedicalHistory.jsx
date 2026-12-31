@@ -58,7 +58,7 @@ const PatientMedicalHistory = () => {
   const handleBack = () => {
     const fromNorm = (from || "").toLowerCase().replace(/[-_]/g, "");
     if (fromNorm === "attendedtoday") {
-      navigate('/dashboard/doctor/attended-today');
+      navigate('/dashboard/doctor/attended-today', { state: { period: location.state?.period } });
     } else if (fromNorm === "labresults") {
       navigate('/dashboard/doctor/lab-results');
     } else if (
