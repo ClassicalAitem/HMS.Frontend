@@ -3,12 +3,45 @@ import React, { useState } from 'react';
 import { IoIosColorPalette, IoMdClose } from 'react-icons/io';
 import { FaCheck } from 'react-icons/fa';
 import { useTheme } from '@/contexts/ThemeContext';
+import { deriveCustomTheme, hexToRgb } from '@/utils/themeColor';
 import { motion, AnimatePresence } from 'framer-motion';
 
+const ColorInput = ({ label, value, onChange }) => (
+  <div className="flex items-center gap-2">
+    <input
+      type="color"
+      value={hexToRgb(value) && value.length === 7 ? value : '#000000'}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label={`Pick ${label}`}
+      className="h-9 w-11 shrink-0 cursor-pointer rounded border border-base-300 bg-base-100 p-1"
+    />
+    <input
+      type="text"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label={`Code for ${label}`}
+      className={`flex-1 min-w-0 input input-sm input-bordered ${hexToRgb(value) ? '' : 'input-error'}`}
+      placeholder="#00943c"
+    />
+  </div>
+);
+
 const ThemeSwitcher = () => {
-  const { currentTheme, changeTheme, availableThemes, themeDisplayNames, customColor, setCustomColor, isCustomTheme } = useTheme();
+  const { currentTheme, changeTheme, availableThemes, themeDisplayNames, customColor, customText, setCustomColor, isCustomTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
-  const [picker, setPicker] = useState(customColor || '#00943c');
+  const [picker, setPicker] = useState('#00943c');
+  const [textPicker, setTextPicker] = useState(null); // null = automatic
+
+  const preview = deriveCustomTheme(picker, textPicker);
+  const canApply = Boolean(preview) && (textPicker === null || Boolean(hexToRgb(textPicker)));
+
+  const toggleOpen = () => {
+    if (!isOpen && customColor) {
+      setPicker(customColor);
+      setTextPicker(customText);
+    }
+    setIsOpen(!isOpen);
+  };
 
   const handleThemeChange = (theme) => {
     changeTheme(theme);
@@ -16,7 +49,7 @@ const ThemeSwitcher = () => {
   };
 
   const handleApplyCustom = () => {
-    setCustomColor(picker);
+    setCustomColor(picker, textPicker);
   };
 
   // Group themes by category for better organization
@@ -112,7 +145,7 @@ const ThemeSwitcher = () => {
     <div className="relative">
       {/* Theme Button */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={toggleOpen}
         aria-label="Change theme"
         className="header-icon"
         title="Change Theme"
@@ -138,7 +171,7 @@ const ThemeSwitcher = () => {
               initial={{ opacity: 0, scale: 0.9, y: -20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: -20 }}
-              className="overflow-y-auto absolute right-0 top-12 z-50 p-6 w-96 max-h-96 rounded-lg border shadow-xl bg-base-100 border-base-300"
+              className="overflow-y-auto absolute right-0 top-12 z-50 p-6 w-96 max-h-[80vh] rounded-lg border shadow-xl bg-base-100 border-base-300"
             >
               {/* Header */}
               <div className="flex justify-between items-center mb-4">
@@ -155,39 +188,54 @@ const ThemeSwitcher = () => {
               <div className="p-3 mb-4 rounded-lg bg-primary/10">
                 <p className="text-sm text-base-content/70">Current Theme:</p>
                 <p className="font-medium text-primary">
-                  {isCustomTheme ? 'Custom color' : themeDisplayNames[currentTheme]}
+                  {isCustomTheme ? 'Your own colors' : themeDisplayNames[currentTheme]}
                 </p>
               </div>
 
               {/* Custom color picker */}
               <div className="p-3 mb-6 rounded-lg border border-base-300">
-                <h4 className="mb-1 text-sm font-medium text-base-content">Custom color</h4>
-                <p className="mb-3 text-xs text-base-content/60">
-                  Pick any color for your pages. Text stays readable automatically.
-                </p>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={picker}
-                    onChange={(e) => setPicker(e.target.value)}
-                    aria-label="Pick page color"
-                    className="h-9 w-11 shrink-0 cursor-pointer rounded border border-base-300 bg-base-100 p-1"
-                  />
-                  <input
-                    type="text"
-                    value={picker}
-                    onChange={(e) => setPicker(e.target.value)}
-                    aria-label="Hex color"
-                    className="flex-1 min-w-0 input input-sm input-bordered"
-                    placeholder="#00943c"
-                  />
-                  <button type="button" onClick={handleApplyCustom} className="btn btn-sm btn-primary">
-                    Apply
+                <h4 className="mb-3 text-sm font-medium text-base-content">Your own colors</h4>
+                <p className="mb-1 text-xs font-medium text-base-content/70">1. Background</p>
+                <ColorInput label="background color" value={picker} onChange={setPicker} />
+
+                <p className="mb-1 mt-3 text-xs font-medium text-base-content/70">2. Text</p>
+                <div className="mb-2 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={textPicker === null}
+                    onClick={() => setTextPicker(null)}
+                    className={`btn btn-sm ${textPicker === null ? 'btn-primary' : 'btn-outline'}`}
+                  >
+                    Automatic
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={textPicker !== null}
+                    onClick={() => setTextPicker(textPicker ?? preview?.baseContent ?? '#111827')}
+                    className={`btn btn-sm ${textPicker !== null ? 'btn-primary' : 'btn-outline'}`}
+                  >
+                    Choose color
                   </button>
                 </div>
+                {textPicker !== null && <ColorInput label="text color" value={textPicker} onChange={setTextPicker} />}
+
+                {preview && (
+                  <div className="mt-3 rounded-lg border p-3" style={{ backgroundColor: preview.base200, borderColor: preview.base300, color: preview.baseContent }}>
+                    <p className="text-sm font-semibold">How it will look</p>
+                    <p className="mt-2 rounded-md p-2 text-sm" style={{ backgroundColor: preview.base100 }}>Patient name and details</p>
+                  </div>
+                )}
+                {preview?.textAdjusted && (
+                  <p className="mt-2 text-xs text-base-content/70">
+                    That text color is hard to read on this background, so it was made {preview.isLight ? 'darker' : 'lighter'}.
+                  </p>
+                )}
+                <button type="button" onClick={handleApplyCustom} disabled={!canApply} className="mt-3 w-full btn btn-sm btn-primary">
+                  Apply
+                </button>
                 {isCustomTheme && (
                   <p className="flex gap-1 items-center mt-2 text-xs text-success">
-                    <FaCheck className="w-3 h-3" /> Custom color active ({customColor})
+                    <FaCheck className="w-3 h-3" /> Your colors are on
                   </p>
                 )}
               </div>

@@ -1,6 +1,6 @@
 // Derives a readable, app-wide palette from a single user-picked color.
-// Text colour is chosen by luminance so it always stays visible on the chosen
-// background, and lighter/darker shades are derived for cards and borders.
+// Text is automatic or picked by the user, and always kept readable on the chosen
+// background; lighter/darker shades are derived for cards and borders.
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -84,22 +84,63 @@ export const relativeLuminance = (hex) => {
   return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
 };
 
+/** How strongly two colours stand apart, from 1 (the same) to 21 (black on white). */
+export const contrast = (a, b) => {
+  const [low, high] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+};
+
+const READABLE = 4.5; // The usual minimum for normal text
+const DARK_TEXT = "#111827";
+const LIGHT_TEXT = "#f8fafc";
+// The app's green, red and other meaning colours when used for text
+const MEANING = { primary: "#00853a", error: "#c9303a", success: "#15803d", warning: "#f2b233", info: "#1671b8" };
+const worstContrast = (text, surfaces) => Math.min(...surfaces.map((surface) => contrast(text, surface)));
+
+/** The picked text colour, moved lighter or darker only as far as it takes to be readable. */
+const readableText = (hex, surfaces, fallback) => {
+  const start = rgbToHex(hexToRgb(hex));
+  const step = relativeLuminance(fallback) > 0.5 ? 2 : -2;
+  for (let moved = 0; moved <= 100; moved += 2) {
+    const text = adjustLightness(start, (moved / 2) * step);
+    if (worstContrast(text, surfaces) >= READABLE) return text;
+  }
+  return fallback;
+};
+
+const surfacesFor = (base200, isLight) => {
+  // Cards sit slightly off the canvas; borders are a stronger step for definition.
+  const lighter = adjustLightness(base200, isLight ? 7 : 9);
+  // On a mid-dark page a lighter card would swallow light text, so the card goes darker instead
+  const base100 = isLight || contrast("#ffffff", lighter) >= 7 ? lighter : adjustLightness(base200, -6);
+  return { base100, base300: adjustLightness(base200, isLight ? -12 : 20) };
+};
+
 /**
- * Build a full, contrast-safe token set from one picked color.
- * Returns null when the input is not a valid hex color.
+ * Build a full, contrast-safe token set from a picked page color and, if given, a text color.
+ * Returns null when the page color is not a valid hex color.
  */
-export const deriveCustomTheme = (hex) => {
+export const deriveCustomTheme = (hex, textHex) => {
   const rgb = hexToRgb(hex);
   if (!rgb) return null;
   const base200 = rgbToHex(rgb); // the page canvas = exactly what the user picked
-  const isLight = relativeLuminance(base200) > 0.45;
 
-  // Cards sit slightly off the canvas; borders are a stronger step for definition.
-  const base100 = isLight ? adjustLightness(base200, 7) : adjustLightness(base200, 9);
-  const base300 = isLight ? adjustLightness(base200, -12) : adjustLightness(base200, 20);
+  // Dark or light text, whichever reads better on both the page and its cards
+  const score = (text, light) => worstContrast(text, [base200, surfacesFor(base200, light).base100]);
+  const isLight = score("#000000", true) >= score("#ffffff", false);
+  const { base100, base300 } = surfacesFor(base200, isLight);
+  const automatic = readableText(
+    isLight ? DARK_TEXT : LIGHT_TEXT,
+    [base100, base200],
+    isLight ? "#000000" : "#ffffff"
+  );
 
-  // Text is forced to a near-black or near-white so it is always legible.
-  const baseContent = isLight ? "#111827" : "#f8fafc";
+  const picked = hexToRgb(textHex);
+  const baseContent = picked ? readableText(textHex, [base100, base200], automatic) : automatic;
+
+  const meaning = Object.fromEntries(
+    Object.entries(MEANING).map(([name, color]) => [name, readableText(color, [base100, base200], automatic)])
+  );
 
   return {
     baseline: isLight ? "light" : "dark", // drives primary/accent/neutral defaults
@@ -108,6 +149,8 @@ export const deriveCustomTheme = (hex) => {
     base200,
     base300,
     baseContent,
+    meaning,
+    textAdjusted: Boolean(picked) && baseContent !== rgbToHex(picked),
   };
 };
 

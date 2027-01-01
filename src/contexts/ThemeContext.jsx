@@ -89,13 +89,16 @@ export const useTheme = () => {
 export const ThemeProvider = ({ children }) => {
   const [currentTheme, setCurrentTheme] = useState('light');
   const [customColor, setCustomColorState] = useState(null);
+  const [customText, setCustomTextState] = useState(null); // null = automatic
 
   // Load theme from localStorage on mount
   useEffect(() => {
     const savedTheme = localStorage.getItem('hms-theme');
     const savedColor = localStorage.getItem('hms-custom-color');
-    if (savedTheme === 'custom' && applyCustomTheme(savedColor)) {
+    const savedText = localStorage.getItem('hms-custom-text');
+    if (savedTheme === 'custom' && applyCustomTheme(savedColor, savedText)) {
       setCurrentTheme('custom');
+      setCustomTextState(savedText);
       setCustomColorState(savedColor);
     } else if (savedTheme && AVAILABLE_THEMES.includes(savedTheme)) {
       setCurrentTheme(savedTheme);
@@ -108,6 +111,7 @@ export const ThemeProvider = ({ children }) => {
 
   // Remove any custom-color overrides so a preset theme shows cleanly
   const clearCustomVars = () => {
+    document.documentElement.classList.remove('own-colors');
     CUSTOM_VARS.forEach((name) => document.documentElement.style.removeProperty(name));
   };
 
@@ -119,8 +123,8 @@ export const ThemeProvider = ({ children }) => {
   };
 
   // Apply a user-picked color app-wide, with text kept readable. Returns true on success.
-  const applyCustomTheme = (hex) => {
-    const derived = deriveCustomTheme(hex);
+  const applyCustomTheme = (hex, text) => {
+    const derived = deriveCustomTheme(hex, text);
     if (!derived) return false;
     const root = document.documentElement;
     // Baseline theme gives sensible primary/accent/neutral colors; we override the
@@ -131,6 +135,9 @@ export const ThemeProvider = ({ children }) => {
     root.style.setProperty('--color-base-200', derived.base200);
     root.style.setProperty('--color-base-300', derived.base300);
     root.style.setProperty('--color-base-content', derived.baseContent);
+    // Green, red and other colored text in shades that can be read on this background
+    root.classList.add('own-colors');
+    Object.entries(derived.meaning).forEach(([name, color]) => root.style.setProperty(`--own-${name}`, color));
     return true;
   };
 
@@ -139,17 +146,22 @@ export const ThemeProvider = ({ children }) => {
     if (AVAILABLE_THEMES.includes(newTheme)) {
       setCurrentTheme(newTheme);
       setCustomColorState(null);
+      setCustomTextState(null);
       applyTheme(newTheme);
       localStorage.setItem('hms-theme', newTheme);
       localStorage.removeItem('hms-custom-color');
+      localStorage.removeItem('hms-custom-text');
     } else {
       console.error('Theme not available:', newTheme, 'Available themes:', AVAILABLE_THEMES);
     }
   };
 
-  // Pick a custom page color. Ignored if the color can't be parsed.
-  const setCustomColor = (hex) => {
-    if (!applyCustomTheme(hex)) return false;
+  // Pick a page color, and a text color or none for automatic. Ignored if the page color can't be parsed.
+  const setCustomColor = (hex, text = null) => {
+    if (!applyCustomTheme(hex, text)) return false;
+    setCustomTextState(text);
+    if (text) localStorage.setItem('hms-custom-text', text);
+    else localStorage.removeItem('hms-custom-text');
     setCurrentTheme('custom');
     setCustomColorState(hex);
     localStorage.setItem('hms-theme', 'custom');
@@ -186,6 +198,7 @@ export const ThemeProvider = ({ children }) => {
     cycleTheme,
     isDarkTheme,
     customColor,
+    customText,
     setCustomColor,
     isCustomTheme: currentTheme === 'custom',
     availableThemes: AVAILABLE_THEMES,
