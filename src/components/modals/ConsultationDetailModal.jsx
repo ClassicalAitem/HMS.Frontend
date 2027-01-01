@@ -7,13 +7,19 @@ import { getAdmissionsForConsultation } from '@/services/api/admissionApi';
 import { getAllBillings } from '@/services/api/billingAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { getAllAppointments } from '@/services/api/appointmentsAPI';
+import { getLabResults } from '@/services/api/labResultsAPI';
 import apiClient from '@/services/api/apiClient';
+import { useAppSelector } from '@/store/hooks';
+import ConsultationAttachments from '@/components/consultation/ConsultationAttachments';
+import LabResultDetailsModal from './LabResultDetailsModal';
+import { canOpenConsultationFiles, canViewResults, resultOfOrder } from '@/utils/orderResults';
 import {
   FiUser,
   FiClock,
   FiAlertCircle,
   FiCheckCircle,
   FiXCircle,
+  FiEye,
 } from 'react-icons/fi';
 
 import {
@@ -137,6 +143,10 @@ const ConsultationDetailModal = ({
   const [billingsData, setBillingsData] = useState([]);
   const [patientDetails, setPatientDetails] = useState(consultation?.patient || null);
   const [proceduresData, setProceduresData] = useState([]);
+  const [labResults, setLabResults] = useState([]);
+  const [viewedResult, setViewedResult] = useState(null);
+  const user = useAppSelector((state) => state.auth.user);
+  const mayViewResults = canViewResults(user);
 
   const [detailData, setDetailData] = useState({
     consultation: consultation || null,
@@ -156,7 +166,7 @@ const ConsultationDetailModal = ({
       try {
         const ptId = initialPatientId || consultation.patient?.id || consultation.patient?._id;
 
-        const [relatedRes, examRes, rosRes, admRes, hmosRes, billingsRes, ptRes, aptRes] = await Promise.allSettled([
+        const [relatedRes, examRes, rosRes, admRes, hmosRes, billingsRes, ptRes, aptRes, labRes] = await Promise.allSettled([
           getWardRoundRelatedByConsultation(consultationId),
           getExaminationByConsultationId(consultationId),
           getReviewOfSystemsByConsultationId(consultationId),
@@ -165,6 +175,7 @@ const ConsultationDetailModal = ({
           ptId ? getAllBillings({ patientId: ptId }) : Promise.resolve(null),
           ptId ? getPatientById(ptId) : Promise.resolve(null),
           ptId ? getAllAppointments({ patientId: ptId }) : Promise.resolve(null),
+          ptId && mayViewResults ? getLabResults({ patientId: ptId }) : Promise.resolve(null),
         ]);
 
         if (!mounted) return;
@@ -244,6 +255,11 @@ const ConsultationDetailModal = ({
           setProceduresData(procedureList);
         }
 
+        if (labRes.status === 'fulfilled') {
+          const raw = labRes.value?.data ?? labRes.value ?? [];
+          setLabResults(Array.isArray(raw) ? raw : []);
+        }
+
         setDetailData({
           consultation: enrichedConsult,
           prescriptions: fetchedPres,
@@ -272,6 +288,7 @@ const ConsultationDetailModal = ({
     propAdmissions,
     propInvestigations,
     propPrescriptions,
+    mayViewResults,
   ]);
 
   if (!consultation) return null;
@@ -481,6 +498,10 @@ const ConsultationDetailModal = ({
                   <EmptyNote>No special instructions for nurse</EmptyNote>
                 )}
               </div>
+
+              {canOpenConsultationFiles(user) && (
+                <ConsultationAttachments key={consultationId} fileIds={c.attachedFileIds} />
+              )}
             </div>
           </details>
 
@@ -805,7 +826,8 @@ const ConsultationDetailModal = ({
                 <div className="divide-y divide-base-200 border border-base-200 rounded-xl overflow-hidden">
                   {investigations.map((inv, idx) => {
                     const orderingDoc = formatDoctorName(inv.doctor, inv.doctorName);
-                    const invStatus = (inv.status || 'requested').toLowerCase();
+                    const matchedResult = resultOfOrder(inv, labResults);
+                    const invStatus = (matchedResult ? 'completed' : inv.status || 'requested').toLowerCase();
                     const statusClass =
                       invStatus === 'completed'
                         ? 'badge-success'
@@ -834,17 +856,26 @@ const ConsultationDetailModal = ({
                             )}
                             {(invStatus === 'completed' || invStatus === 'sample_collected' || invStatus === 'in_progress') && (
                               <span className={`badge ${statusClass} badge-sm capitalize font-medium`}>
-                                {inv.status}
+                                {invStatus.replace('_', ' ')}
                               </span>
                             )}
                             <span className={`badge ${priorityClass} badge-sm uppercase font-semibold`}>
                               {inv.priority || 'normal'}
                             </span>
                           </div>
-                          <div className="text-base-content/60 flex items-center gap-2">
+                          <div className="text-base-content/60 flex flex-wrap items-center gap-2">
                             <span>Ordered {inv.createdAt ? formatNigeriaDateTime(inv.createdAt) : '—'}</span>
                             <span>•</span>
                             <span className="font-medium text-base-content">{orderingDoc}</span>
+                            {matchedResult && mayViewResults && (
+                              <button
+                                type="button"
+                                className="btn btn-xs btn-primary gap-1"
+                                onClick={() => setViewedResult(matchedResult)}
+                              >
+                                <FiEye className="w-3 h-3" /> View result
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -1102,6 +1133,12 @@ const ConsultationDetailModal = ({
           </button>
         </div>
       </div>
+
+      <LabResultDetailsModal
+        isOpen={Boolean(viewedResult)}
+        onClose={() => setViewedResult(null)}
+        labResult={viewedResult}
+      />
     </div>
   );
 };

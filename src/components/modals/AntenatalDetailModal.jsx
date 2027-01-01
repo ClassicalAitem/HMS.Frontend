@@ -7,7 +7,10 @@ import { getAllBillings } from '@/services/api/billingAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { getAdmissionsByAntenatalId } from '@/services/api/admissionApi';
 import apiClient from '@/services/api/apiClient';
+import { useAppSelector } from '@/store/hooks';
 import { HmoStatusBadge } from './ConsultationDetailModal';
+import LabResultDetailsModal from './LabResultDetailsModal';
+import { canViewResults, resultOfOrder } from '@/utils/orderResults';
 import PresentPregnancyList from '@/components/antenatal/PresentPregnancyList';
 import { routineTestsOf } from '@/utils/routineTests';
 import { pregnancyOf } from '@/utils/presentPregnancy';
@@ -23,6 +26,7 @@ import {
   FiClock,
   FiCalendar,
   FiActivity,
+  FiEye,
 } from 'react-icons/fi';
 
 const EmptyNote = ({ children = 'None recorded' }) => (
@@ -89,6 +93,8 @@ const AntenatalDetailModal = ({
   const [admissions, setAdmissions] = useState([]);
   const [admissionLoadError, setAdmissionLoadError] = useState('');
   const [labResults, setLabResults] = useState([]);
+  const [viewedResult, setViewedResult] = useState(null);
+  const mayViewResults = canViewResults(useAppSelector((state) => state.auth.user));
   const [hmosData, setHmosData] = useState([]);
   const [billingsData, setBillingsData] = useState([]);
   const [patientDetails, setPatientDetails] = useState(propPatient || antenatalRecord?.patient || null);
@@ -224,16 +230,6 @@ const AntenatalDetailModal = ({
   const getTestHmoStatus = (test, inv) => billLineStatus(findTestBillLine(inv, test, billingsData));
   const getAdmissionItemHmoStatus = (item, admission) =>
     billLineStatus(findAdmissionItemBillLine(admission, item?.name, billingsData));
-
-  const getLabResultForRequest = (inv) => {
-    if (!inv) return null;
-    const invId = String(inv._id || inv.id || '');
-    return labResults.find(
-      (lr) =>
-        String(lr.investigationRequestId || '') === invId ||
-        String(lr.investigationId || '') === invId
-    );
-  };
 
   const routineTests = routineTestsOf(r);
   const hasRoutineTests = routineTests.some((t) => t.value);
@@ -678,7 +674,7 @@ const AntenatalDetailModal = ({
                 <div className="divide-y divide-base-200 border border-base-200 rounded-xl overflow-hidden">
                   {investigations.map((inv, idx) => {
                     const orderingDoc = formatStaffName(inv.doctor, inv.doctorName);
-                    const matchedResult = getLabResultForRequest(inv);
+                    const matchedResult = resultOfOrder(inv, labResults);
                     const invStatus = (matchedResult ? 'completed' : inv.status || 'requested').toLowerCase();
                     const isScan = String(inv.type || '').toLowerCase() === 'radiology';
                     const statusClass =
@@ -718,10 +714,19 @@ const AntenatalDetailModal = ({
                               {inv.priority || 'normal'}
                             </span>
                           </div>
-                          <div className="text-base-content/60 flex items-center gap-2">
+                          <div className="text-base-content/60 flex flex-wrap items-center gap-2">
                             <span>Ordered {inv.createdAt ? formatNigeriaDateTime(inv.createdAt) : '—'}</span>
                             <span>•</span>
                             <span className="font-medium text-base-content">{orderingDoc}</span>
+                            {matchedResult && mayViewResults && (
+                              <button
+                                type="button"
+                                className="btn btn-xs btn-primary gap-1"
+                                onClick={() => setViewedResult(matchedResult)}
+                              >
+                                <FiEye className="w-3 h-3" /> View result
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -933,6 +938,12 @@ const AntenatalDetailModal = ({
           </button>
         </div>
       </div>
+
+      <LabResultDetailsModal
+        isOpen={Boolean(viewedResult)}
+        onClose={() => setViewedResult(null)}
+        labResult={viewedResult}
+      />
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import toast from 'react-hot-toast';
 import { FaFile, FaFileImage, FaFilePdf, FaFileWord, FaPaperclip } from 'react-icons/fa';
 import { getConsultationFile } from '@/services/api/consultationAPI';
@@ -96,14 +97,18 @@ const ConsultationAttachments = ({ fileIds }) => {
         ))}
       </div>
 
-      <AttachmentViewerModal
-        isOpen={openId !== null}
-        onClose={() => setOpenId(null)}
-        attachments={loaded}
-        initialIndex={Math.max(0, loaded.findIndex((file) => file.id === openId))}
-        title="Consultation Attachments"
-        previewMore
-      />
+      {/* On the page itself, so a window these files are shown in cannot cover or cut it */}
+      {createPortal(
+        <AttachmentViewerModal
+          isOpen={openId !== null}
+          onClose={() => setOpenId(null)}
+          attachments={loaded}
+          initialIndex={Math.max(0, loaded.findIndex((file) => file.id === openId))}
+          title="Consultation Attachments"
+          previewMore
+        />,
+        document.body
+      )}
     </div>
   );
 };

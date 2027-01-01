@@ -129,6 +129,7 @@ const LabResultDetailsModal = ({ isOpen, onClose, labResultId, labResult: initia
   };
 
   const patientName =
+    (lab?.dependant?.firstName ? `${lab.dependant.firstName} ${lab.dependant.lastName || ''}`.trim() : null) ||
     patient?.fullName ||
     (patient?.firstName && patient?.lastName ? `${patient.firstName} ${patient.lastName}`.trim() : null) ||
     patient?.name ||
