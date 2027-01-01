@@ -1,0 +1,44 @@
+.kolak-letter {
+  display: inline-block;
+  animation: kolak-fade 1.1s ease-in-out infinite;
+}
+
+/* A soft window slides across, so the line is drawn from the left edge, then wiped away to the right. */
+.kolak-beat {
+  mask-image: linear-gradient(to right, transparent 25%, #000 37%, #000 63%, transparent 75%);
+  mask-size: 400% 100%;
+  mask-repeat: no-repeat;
+  animation: kolak-sweep 2s ease-in-out infinite;
+}
+
+@keyframes kolak-fade {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes kolak-sweep {
+  from {
+    mask-position: 100% 0;
+  }
+  to {
+    mask-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kolak-letter,
+  .kolak-beat {
+    animation: none;
+  }
+
+  .kolak-beat {
+    mask-image: none;
+  }
+}
