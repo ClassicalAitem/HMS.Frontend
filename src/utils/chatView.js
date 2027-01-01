@@ -62,6 +62,17 @@ export const readableRole = (role) => {
 export const isGroupChat = (conv) => conv?.type === "role_group" || conv?.type === "group";
 export const getConvTitle = (conv) => conv?.title || conv?.otherUser?.name || "Direct chat";
 
+// Admin and HR have no one-to-one chats, except the ones that answer their announcements
+export const isClosedDirect = (conv, isManagement) =>
+  isManagement && conv?.type === "direct" && conv.targetRole !== "announcement-reply";
+
+/** What a private reply shows above it, so the other person knows which announcement it answers. */
+export const quoteAnnouncement = (msg) => ({
+  id: msg.id,
+  senderName: `${msg.senderName || "Staff"}, announcement`,
+  content: msg.content,
+});
+
 export const describeConversation = (conv, userRole) => {
   if (conv?.type === "broadcast") return "Announcements from management";
   if (String(conv?.targetRole || "").startsWith("support:")) return "Help from the support team";

@@ -39,6 +39,7 @@ const SPECIAL = [
   ['PATCH surgery', 'Updated a surgery'],
   ['POST surgery', 'Booked a surgery'],
   ['POST chat/messages/react', 'Reacted to a chat message'],
+  ['POST chat/messages/private-reply', 'Opened a private reply to an announcement'],
   ['POST chat/messages', 'Sent a chat message'],
   ['POST chat', 'Opened a chat'],
   ['POST emergency-calls', 'Used the emergency call'],

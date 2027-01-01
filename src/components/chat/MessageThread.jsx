@@ -82,6 +82,7 @@ const MessageBubble = ({
   onPickerChange,
   onReact,
   onReply,
+  onReplyPrivately,
   onEdit,
   onDelete,
   onInfo,
@@ -126,7 +127,7 @@ const MessageBubble = ({
           >
             <div className="flex rounded-full border border-base-300 bg-base-100 p-0.5 shadow-md">
               {!viewOnly && <ActionButton label="React" icon={FaSmile} onClick={act(() => onPickerChange(true))} />}
-              {!viewOnly && <ActionButton label="Reply" icon={FaReply} onClick={act(onReply)} />}
+              {!viewOnly && onReply && <ActionButton label="Reply" icon={FaReply} onClick={act(onReply)} />}
               {isMe && canChange && <ActionButton label="Edit" icon={FaPencilAlt} onClick={act(onEdit)} />}
               <ActionButton label="Seen by" icon={FaInfoCircle} onClick={act(onInfo)} />
               {canDelete && <ActionButton label="Delete" icon={FaTrashAlt} onClick={act(onDelete)} danger />}
@@ -196,6 +197,18 @@ const MessageBubble = ({
               onPrimary ? "text-primary-content/80" : "text-base-content/60"
             }`}
           >
+            {onReplyPrivately && hasActions && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onReplyPrivately();
+                }}
+                className="mr-auto inline-flex items-center gap-1.5 py-0.5 pr-3 font-medium text-primary hover:underline"
+              >
+                <FaReply /> Reply privately
+              </button>
+            )}
             {msg.isEdited && !msg.isDeleted && <span>Edited</span>}
             <span>{formatTime(msg.createdAt)}</span>
             {msg.clientState === "sending" && <span>Sending</span>}
@@ -274,6 +287,7 @@ const MessageThread = ({
   onPickerChange,
   onReact,
   onReply,
+  onReplyPrivately,
   onEdit,
   onDelete,
   onInfo,
@@ -286,6 +300,7 @@ const MessageThread = ({
   const threadRef = useRef(null);
   const fromBottomRef = useRef(null);
   const firstId = messages[0]?.id;
+  const isAnnouncements = conversation.type === "broadcast";
 
   // Stay on the message that was being read when earlier ones are added above it
   useLayoutEffect(() => {
@@ -354,7 +369,9 @@ const MessageThread = ({
                   pickerOpen={pickerMessageId === msg.id}
                   onPickerChange={(open) => onPickerChange(open ? msg.id : null)}
                   onReact={(emoji) => onReact(msg.id, emoji)}
-                  onReply={() => onReply(msg)}
+                  // Only management can post under an announcement; everyone else answers the sender in private
+                  onReply={isAnnouncements && !isPrivileged ? null : () => onReply(msg)}
+                  onReplyPrivately={isAnnouncements && !isMe && !conversation.isObserving ? () => onReplyPrivately(msg) : null}
                   onEdit={() => onEdit(msg)}
                   onDelete={() => onDelete(msg.id)}
                   onInfo={() => onInfo(msg)}

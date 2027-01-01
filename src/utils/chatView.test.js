@@ -6,7 +6,9 @@ import {
   formatDay,
   formatListTime,
   formatTime,
+  isClosedDirect,
   matchesChatSearch,
+  quoteAnnouncement,
   readableRole,
 } from "./chatView.js";
 import { addEarlierMessages, removeMessage } from "./chatMessages.js";
@@ -60,4 +62,19 @@ test('earlier messages go in front, and none is shown twice', () => {
 test('a removed message is gone, also from a reply that quoted it', () => {
   const left = removeMessage([{ id: 'a' }, { id: 'b', content: 'ok', replyToMessageId: 'a', replyToSenderName: 'Ada', replyToContent: 'x' }], 'a');
   assert.deepEqual(left, [{ id: 'b', content: 'ok', replyToMessageId: null, replyToSenderName: null, replyToContent: null }]);
+});
+
+test("admin and HR only see one-to-one chats that answer an announcement", () => {
+  assert.equal(isClosedDirect({ type: "direct" }, true), true);
+  assert.equal(isClosedDirect({ type: "direct", targetRole: "announcement-reply" }, true), false);
+  assert.equal(isClosedDirect({ type: "group" }, true), false);
+  assert.equal(isClosedDirect({ type: "direct" }, false), false);
+});
+
+test("a private reply names the announcement it answers", () => {
+  assert.deepEqual(quoteAnnouncement({ id: "a", senderName: "Ola", content: "Hi", reactions: [] }), {
+    id: "a",
+    senderName: "Ola, announcement",
+    content: "Hi",
+  });
 });

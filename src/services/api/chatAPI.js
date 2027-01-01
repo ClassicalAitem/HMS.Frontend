@@ -53,6 +53,12 @@ export const chatAPI = {
     return res.data;
   },
 
+  /** Opens the one-to-one chat with whoever posted this announcement. Nothing is sent yet. */
+  openPrivateReply: async (messageId) => {
+    const res = await apiClient.post(`/chat/messages/${messageId}/private-reply`);
+    return res.data;
+  },
+
   getStaffDirectory: async (query = "") => {
     const res = await apiClient.get("/chat/staff", { params: { q: query } });
     return res.data;

@@ -111,12 +111,13 @@ const ConversationList = ({
   onTabChange,
   onSelect,
   canDirect,
+  hasDirect = false,
   onNewChat,
   isSearching = false,
 }) => (
   <>
     <div className="flex shrink-0 border-b border-base-300 px-2" role="tablist" aria-label="Chat types">
-      {TABS.filter((tab) => canDirect || tab.id !== "direct").map((tab) => (
+      {TABS.filter((tab) => canDirect || hasDirect || tab.id !== "direct").map((tab) => (
         <button
           key={tab.id}
           type="button"

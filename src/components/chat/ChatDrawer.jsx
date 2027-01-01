@@ -28,7 +28,7 @@ import Dialog from "@/components/common/Dialog";
 import ConversationList, { ChatAvatar, NewChatButton } from "./ConversationList";
 import MessageThread, { ChatSearchBar } from "./MessageThread";
 import MessageComposer from "./MessageComposer";
-import { describeConversation, getConvTitle } from "@/utils/chatView";
+import { describeConversation, getConvTitle, isClosedDirect, quoteAnnouncement } from "@/utils/chatView";
 import { FaArrowLeft, FaExpandAlt, FaSearch, FaTimes } from "react-icons/fa";
 
 const PRIVILEGED_ROLES = new Set([
@@ -109,7 +109,7 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
     try {
       const res = await chatAPI.getConversations();
       const list = res?.data || [];
-      const sanitized = isManagementRole ? list.filter((c) => c.type !== "direct") : list;
+      const sanitized = list.filter((c) => !isClosedDirect(c, isManagementRole));
       setConversations(sanitized);
       cacheConversations(currentUserId, sanitized);
     } catch (err) {
@@ -616,6 +616,19 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
     }
   };
 
+  // Opens the chat with the person who posted the announcement, with the announcement attached
+  const handleReplyPrivately = async (msg) => {
+    try {
+      const conv = (await chatAPI.openPrivateReply(msg.id)).data;
+      setConversations((prev) => (prev.some((c) => c.id === conv.id) ? prev : [conv, ...prev]));
+      handleSelectConversation(conv);
+      setReplyingTo(quoteAnnouncement(msg));
+      setTimeout(() => messageInputRef.current?.focus(), 100);
+    } catch (err) {
+      setAlertMessage(err?.response?.data?.error || "The private reply could not be opened. Try again.");
+    }
+  };
+
   const handleStartDepartmentChat = async (department) => {
     try {
       const res = await chatAPI.getOrCreateDepartmentConversation(department.role);
@@ -635,9 +648,8 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
 
   // Filter conversations
   const filteredConversations = conversations.filter((c) => {
-    if (isManagementRole && c.type === "direct") return false;
     if (activeTab === "roles") return c.type === "role_group" || c.type === "group";
-    if (activeTab === "direct") return !isManagementRole && c.type === "direct";
+    if (activeTab === "direct") return c.type === "direct";
     if (activeTab === "broadcast") return c.type === "broadcast";
     return true;
   });
@@ -747,6 +759,7 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
                 onPickerChange={setReactionPickerMsgId}
                 onReact={handleToggleReaction}
                 onReply={handleStartReply}
+                onReplyPrivately={handleReplyPrivately}
                 onEdit={handleStartEdit}
                 onDelete={handleDeleteMessage}
                 onInfo={setSelectedInfoMsg}
@@ -782,6 +795,7 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
               onTabChange={setActiveTab}
               onSelect={handleSelectConversation}
               canDirect={!isManagementRole}
+              hasDirect={conversations.some((c) => c.type === "direct")}
               onNewChat={() => setShowStaffModal(true)}
             />
           )}
