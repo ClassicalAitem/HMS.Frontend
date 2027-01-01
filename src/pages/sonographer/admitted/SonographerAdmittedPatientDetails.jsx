@@ -108,7 +108,7 @@ useEffect(() => {
         
       const [investigationsResponse, billingsResponse] = await Promise.all([
         investigationsPromise,
-        getAllBillings().catch(() => [])
+        getAllBillings(location.state?.patientType === 'opd' ? { opdPatientId: patientId } : { patientId }).catch(() => [])
       ]);
       const billingData = billingsResponse?.data?.data || billingsResponse?.data || billingsResponse;
       const allBillings = Array.isArray(billingData) ? billingData : [];

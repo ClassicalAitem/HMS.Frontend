@@ -1,6 +1,12 @@
 import apiClient from './apiClient';
 import { API_ENDPOINTS } from '@/config/env';
 
+/** The HMO dashboard's numbers: everyone's plans, and what was decided on the bills. */
+export const getHmoSummary = () => apiClient.get('/hmo/summary');
+
+/** One page of the patients and dependants, each with who covers them. */
+export const getHmoPeople = (params) => apiClient.get('/hmo/people', { params });
+
 /**
  * Add HMO plans for a patient
  * POST /hmo/:patientId

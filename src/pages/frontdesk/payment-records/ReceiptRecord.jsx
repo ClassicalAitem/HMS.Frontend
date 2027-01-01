@@ -1,5 +1,4 @@
-import { formatPaymentDestinations, getPaymentShares } from '@/utils/paymentDestination';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { FrontdeskLayout } from '@/layouts/frontdesk';
 import KolakLoader from '@/components/common/KolakLoader';
 import {
@@ -18,24 +17,11 @@ import {
   FaUserAlt,
 } from 'react-icons/fa';
 import { RiRefreshLine } from 'react-icons/ri';
-import { getAllReceipts } from '@/services/api/billingAPI';
-import { getDependantById } from '@/services/api/dependantAPI';
-import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
+import { getReceiptRecords } from '@/services/api/billingAPI';
+import { useRecordPage } from '@/hooks/useRecordPage';
+import { RecordPaginationBar } from '@/pages/accountant/accountantUtils';
+import { toReceiptRow } from '@/utils/receiptRow';
 import toast from 'react-hot-toast';
-
-const isPaymentFromToday = (dateVal) => {
-  if (!dateVal) return false;
-
-  const d = new Date(dateVal);
-  if (isNaN(d.getTime())) return false;
-
-  const now = new Date();
-  return (
-    d.getDate() === now.getDate() &&
-    d.getMonth() === now.getMonth() &&
-    d.getFullYear() === now.getFullYear()
-  );
-};
 
 const exportToCsv = (filename, headers, rows) => {
   const escapeCsv = (val) => {
@@ -61,114 +47,23 @@ const exportToCsv = (filename, headers, rows) => {
 };
 
 const FrontDeskPaymentRecords = () => {
-  const [paymentRecords, setPaymentRecords] = useState([]);
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Filter States
   const [statusFilter, setStatusFilter] = useState('all');
   const [methodFilter, setMethodFilter] = useState('all');
   const [destinationFilter, setDestinationFilter] = useState('all');
-  const [search, setSearch] = useState('');
 
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1);
-  const resultsPerPage = 10;
-
-  const fetchReceipts = useCallback(async (isSilent = false) => {
-    try {
-      if (isSilent) setRefreshing(true);
-      else setIsLoading(true);
-
-      const res = await getAllReceipts();
-      const raw = res?.data?.data ?? res?.data ?? [];
-      const list = Array.isArray(raw) ? raw : (raw.receipts ?? []);
-
-      const frontdeskDestinations = ['form', 'consultation', 'laboratory', 'pharmacy', 'admission'];
-      const filteredList = list.filter((a) =>
-        getPaymentShares(a).length === 0 ||
-        getPaymentShares(a).some((share) => frontdeskDestinations.includes(share.destination))
-      );
-
-      // Check missing dependants
-      const missingDependantIds = [
-        ...new Set(
-          filteredList
-            .filter((a) => a.dependantId && !a.dependant)
-            .map((a) => a.dependantId)
-        ),
-      ];
-
-      let extraDependantMap = {};
-      if (missingDependantIds.length > 0) {
-        const dependantEntries = await Promise.all(
-          missingDependantIds.map((id) =>
-            getDependantById(id)
-              .then((r) => [id, r?.data?.data?.dependant || r?.data?.dependant || r?.data])
-              .catch(() => [id, null])
-          )
-        );
-        extraDependantMap = Object.fromEntries(dependantEntries);
-      }
-
-      const mapped = filteredList.map((a, idx) => {
-        const isForDependant = !!a.dependantId;
-        const dependant = isForDependant ? a.dependant || extraDependantMap[a.dependantId] : null;
-        const guardian = a.billing?.patient;
-        const opdPatient = a.billing?.opdPatient;
-
-        const name = isForDependant
-          ? (dependant ? `${dependant.firstName || ''} ${dependant.lastName || ''}`.trim() || 'Dependant' : 'Dependant')
-          : (guardian ? `${guardian.firstName || ''} ${guardian.lastName || ''}`.trim() : (opdPatient ? `${opdPatient.firstName || ''} ${opdPatient.lastName || ''}`.trim() : 'N/A'));
-
-        const guardianName = isForDependant && guardian
-          ? `${guardian.firstName || ''} ${guardian.lastName || ''}`.trim()
-          : null;
-
-        const amountNum = Number(a.amountPaid || 0);
-        const statusLower = String(a.status || 'pending').toLowerCase();
-        const methodLower = String(a.paymentMethod || 'cash').toLowerCase();
-        const destLower = getPaymentShares(a).map((share) => share.destination).join(' ') || 'general';
-        const rawDate = a.paidAt || a.updatedAt || a.createdAt;
-
-        return {
-          receiptId: a.id || a._id,
-          transactionId: a.reference || `Kolak-${idx + 1}`,
-          name: name || 'Unknown Patient',
-          isForDependant,
-          guardianName,
-          paymentMethod: a.paymentMethod || 'N/A',
-          methodLower,
-          paymentDestination: formatPaymentDestinations(a, 'General'),
-          destLower,
-          paidBy: a.paidBy || 'N/A',
-          status: a.status || 'pending',
-          statusLower,
-          amountNum,
-          amount: `₦ ${amountNum.toLocaleString()}`,
-          dateTime: formatNigeriaDateTime(rawDate),
-          rawDate,
-          cashierName: a.cashier ? `${a.cashier.firstName || ''} ${a.cashier.lastName || ''}`.trim() : 'N/A',
-          raw: a,
-        };
-      });
-
-      setPaymentRecords(mapped);
-    } catch (error) {
-      console.error('Failed to load payment records:', error);
-      toast.error('Failed to load payment records');
-      setPaymentRecords([]);
-    } finally {
-      setIsLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchReceipts();
-  }, [fetchReceipts]);
+  // The server only sends the receipts of the departments the front desk works with
+  const { records: page, totals, loading, refresh, readAll, search, setSearch, table } = useRecordPage(getReceiptRecords, {
+    period: 'today',
+    status: statusFilter,
+    method: methodFilter,
+    destination: destinationFilter,
+  });
+  const records = useMemo(() => page.map(toReceiptRow), [page]);
 
   // Status Badge Class
   const getStatusBadge = (status) => {
@@ -189,71 +84,11 @@ const FrontDeskPaymentRecords = () => {
     }
   };
 
-  // Filtered Records
-  const filteredRecords = useMemo(() => {
-    return paymentRecords.filter((item) => {
-      // Period filter
-      if (!isPaymentFromToday(item.rawDate)) {
-        return false;
-      }
-      // Status filter
-      if (statusFilter !== 'all' && item.statusLower !== statusFilter.toLowerCase()) {
-        return false;
-      }
-      // Method filter
-      if (methodFilter !== 'all' && !item.methodLower.includes(methodFilter.toLowerCase())) {
-        return false;
-      }
-      // Destination filter
-      if (destinationFilter !== 'all' && !item.destLower.includes(destinationFilter.toLowerCase())) {
-        return false;
-      }
-      // Search
-      if (search) {
-        const q = search.trim().toLowerCase();
-        const matches =
-          item.name.toLowerCase().includes(q) ||
-          String(item.transactionId).toLowerCase().includes(q) ||
-          String(item.cashierName).toLowerCase().includes(q) ||
-          String(item.paidBy).toLowerCase().includes(q) ||
-          String(item.paymentDestination).toLowerCase().includes(q);
-        if (!matches) return false;
-      }
-
-      return true;
-    });
-  }, [paymentRecords, statusFilter, methodFilter, destinationFilter, search]);
-
-  const todaysRecords = useMemo(
-    () => paymentRecords.filter((record) => isPaymentFromToday(record.rawDate)),
-    [paymentRecords]
-  );
-
-  // Today's payment metrics
-  const summaryMetrics = useMemo(() => {
-    const totalReceipts = todaysRecords.length;
-    let totalCollected = 0;
-    let paidCount = 0;
-    let pendingCount = 0;
-
-    todaysRecords.forEach((r) => {
-      if (r.statusLower === 'paid' || r.statusLower === 'completed') {
-        totalCollected += r.amountNum || 0;
-        paidCount += 1;
-      } else {
-        pendingCount += 1;
-      }
-    });
-
-    return { totalReceipts, totalCollected, paidCount, pendingCount };
-  }, [todaysRecords]);
-
   const handleResetFilters = () => {
     setStatusFilter('all');
     setMethodFilter('all');
     setDestinationFilter('all');
     setSearch('');
-    setCurrentPage(1);
   };
 
   const isFilterActive =
@@ -263,8 +98,20 @@ const FrontDeskPaymentRecords = () => {
     search;
 
   // CSV Export
-  const handleExportCSV = () => {
-    if (filteredRecords.length === 0) {
+  const handleExportCSV = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    let exported = [];
+    try {
+      exported = (await readAll()).map(toReceiptRow);
+    } catch (err) {
+      console.error('Export failed:', err);
+      toast.error('The export could not be prepared. Please try again.');
+      return;
+    } finally {
+      setIsExporting(false);
+    }
+    if (exported.length === 0) {
       toast.error('No records to export');
       return;
     }
@@ -283,7 +130,7 @@ const FrontDeskPaymentRecords = () => {
       'Date & Time',
     ];
 
-    const rows = filteredRecords.map((r) => [
+    const rows = exported.map((r) => [
       r.transactionId,
       r.name,
       r.isForDependant ? 'Dependant' : 'Patient',
@@ -299,7 +146,7 @@ const FrontDeskPaymentRecords = () => {
 
     const dateStr = new Date().toISOString().split('T')[0];
     exportToCsv(`Frontdesk_Receipt_Records_${dateStr}.csv`, headers, rows);
-    toast.success(`Exported ${filteredRecords.length} payment records!`);
+    toast.success(`Exported ${exported.length.toLocaleString()} payment records!`);
   };
 
   const handleViewDetails = (payment) => {
@@ -399,14 +246,12 @@ p.sub {
     }, 500);
   };
 
-  // Pagination calculation
-  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / resultsPerPage));
-  const startIndex = (currentPage - 1) * resultsPerPage;
-  const currentRecords = filteredRecords.slice(startIndex, startIndex + resultsPerPage);
+  const startIndex = (table.page - 1) * table.pageSize;
+  const cardNote = isFilterActive ? 'Matching your filters' : null;
 
   return (
     <FrontdeskLayout>
-      {isLoading && <KolakLoader fullscreen text="Loading payment records..." />}
+      {loading && !totals && !table.failed && <KolakLoader fullscreen text="Loading payment records..." />}
 
       <div className="space-y-6">
         {/* Page Header */}
@@ -428,19 +273,20 @@ p.sub {
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={handleExportCSV}
+              disabled={isExporting}
               className="btn btn-outline border-base-300 hover:border-primary hover:bg-primary/5 hover:text-primary btn-sm gap-2"
               title="Export filtered records to CSV"
             >
               <FaDownload className="w-3.5 h-3.5" />
-              <span className="text-xs font-semibold">Export CSV</span>
+              <span className="text-xs font-semibold">{isExporting ? 'Preparing...' : 'Export CSV'}</span>
             </button>
             <button
-              onClick={() => fetchReceipts(true)}
-              disabled={refreshing}
+              onClick={refresh}
+              disabled={loading}
               className="btn btn-ghost btn-sm btn-circle"
               title="Refresh records"
             >
-              <RiRefreshLine className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+              <RiRefreshLine className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
@@ -454,9 +300,9 @@ p.sub {
                 Total Receipts
               </span>
               <h3 className="text-2xl font-black text-base-content mt-1">
-                {summaryMetrics.totalReceipts.toLocaleString()}
+                {(totals?.count || 0).toLocaleString()}
               </h3>
-              <p className="text-xs text-base-content/60 mt-0.5">Today's transactions</p>
+              <p className="text-xs text-base-content/60 mt-0.5">{cardNote || "Today's transactions"}</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <FaReceipt className="w-6 h-6" />
@@ -470,9 +316,9 @@ p.sub {
                 Revenue Collected
               </span>
               <h3 className="text-2xl font-black text-emerald-600 mt-1">
-                ₦{summaryMetrics.totalCollected.toLocaleString()}
+                ₦{(totals?.collected || 0).toLocaleString()}
               </h3>
-              <p className="text-xs text-base-content/60 mt-0.5">Settled income</p>
+              <p className="text-xs text-base-content/60 mt-0.5">{cardNote || 'Settled income'}</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
               <FaMoneyBillWave className="w-6 h-6" />
@@ -486,9 +332,9 @@ p.sub {
                 Successful Payments
               </span>
               <h3 className="text-2xl font-black text-success mt-1">
-                {summaryMetrics.paidCount.toLocaleString()}
+                {(totals?.paid || 0).toLocaleString()}
               </h3>
-              <p className="text-xs text-base-content/60 mt-0.5">Paid transactions</p>
+              <p className="text-xs text-base-content/60 mt-0.5">{cardNote || 'Paid transactions'}</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-success/10 text-success flex items-center justify-center shrink-0">
               <FaCheckCircle className="w-6 h-6" />
@@ -502,9 +348,9 @@ p.sub {
                 Pending / Other
               </span>
               <h3 className="text-2xl font-black text-amber-600 mt-1">
-                {summaryMetrics.pendingCount.toLocaleString()}
+                {(totals?.pending || 0).toLocaleString()}
               </h3>
-              <p className="text-xs text-base-content/60 mt-0.5">Action / review</p>
+              <p className="text-xs text-base-content/60 mt-0.5">{cardNote || 'Action / review'}</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
               <FaClock className="w-6 h-6" />
@@ -528,10 +374,7 @@ p.sub {
                 type="text"
                 placeholder="Search patient, txn ID, cashier..."
                 value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => setSearch(e.target.value)}
                 className="input input-sm input-bordered w-full pl-9 pr-8 text-xs rounded-xl"
               />
               {search && (
@@ -555,10 +398,7 @@ p.sub {
               {/* Status Select */}
               <select
                 value={statusFilter}
-                onChange={(e) => {
-                  setStatusFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => setStatusFilter(e.target.value)}
                 className="select select-bordered select-xs rounded-lg text-xs"
               >
                 <option value="all">All Status</option>
@@ -572,10 +412,7 @@ p.sub {
               {/* Method Select */}
               <select
                 value={methodFilter}
-                onChange={(e) => {
-                  setMethodFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => setMethodFilter(e.target.value)}
                 className="select select-bordered select-xs rounded-lg text-xs"
               >
                 <option value="all">All Methods</option>
@@ -588,10 +425,7 @@ p.sub {
               {/* Destination Select */}
               <select
                 value={destinationFilter}
-                onChange={(e) => {
-                  setDestinationFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => setDestinationFilter(e.target.value)}
                 className="select select-bordered select-xs rounded-lg text-xs"
               >
                 <option value="all">All Destinations</option>
@@ -616,7 +450,7 @@ p.sub {
 
             <div className="badge badge-lg bg-primary/10 border-none text-primary font-bold text-xs px-3 py-2 gap-1 self-end sm:self-auto">
               <span>Showing:</span>
-              <span className="font-extrabold">{filteredRecords.length}</span>
+              <span className="font-extrabold">{(totals?.count || 0).toLocaleString()}</span>
               <span className="font-normal text-primary/80">records</span>
             </div>
           </div>
@@ -625,7 +459,7 @@ p.sub {
 
         {/* Table Card */}
         <div className="card bg-base-100 border border-base-300 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto max-h-[60vh] sm:max-h-[65vh] 2xl:max-h-[70vh]">
+          <div className={`overflow-x-auto max-h-[60vh] sm:max-h-[65vh] 2xl:max-h-[70vh] transition-opacity ${loading ? 'opacity-50' : ''}`}>
             <table className="table table-zebra w-full text-xs">
               <thead className="bg-base-200/80 backdrop-blur-xs sticky top-0 z-10 uppercase text-base-content/70">
                 <tr>
@@ -642,7 +476,7 @@ p.sub {
                 </tr>
               </thead>
               <tbody>
-                {currentRecords.map((record, idx) => {
+                {records.map((record, idx) => {
                   const initial = (record.name || 'P')[0]?.toUpperCase() || 'P';
                   const serialNumber = startIndex + idx + 1;
 
@@ -724,14 +558,23 @@ p.sub {
             </table>
           </div>
 
-          {currentRecords.length === 0 && (
+          {table.failed && (
+            <div className="py-16 text-center text-sm text-base-content/70">
+              The records could not be loaded.{' '}
+              <button type="button" onClick={refresh} className="font-medium text-primary hover:underline">
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!table.failed && !loading && records.length === 0 && (
             <div className="py-16 text-center">
               <FaReceipt className="w-12 h-12 text-base-content/20 mx-auto mb-3" />
               <h3 className="font-bold text-base text-base-content">No payment records found</h3>
               <p className="text-xs text-base-content/60 mt-1 max-w-sm mx-auto">
                 {isFilterActive
                   ? 'No payment receipt transactions matched your active filters. Try resetting the filters.'
-                  : 'There are currently no recorded payment transactions.'}
+                  : 'No payments have been recorded today.'}
               </p>
               {isFilterActive && (
                 <button
@@ -745,43 +588,9 @@ p.sub {
           )}
 
           {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="p-4 bg-base-100 border-t border-base-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-              <span className="text-base-content/60">
-                Showing <strong>{startIndex + 1}</strong> to{' '}
-                <strong>{Math.min(startIndex + resultsPerPage, filteredRecords.length)}</strong> of{' '}
-                <strong>{filteredRecords.length}</strong> transactions
-              </span>
-
-              <div className="join">
-                <button
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  className="join-item btn btn-xs btn-outline"
-                >
-                  «
-                </button>
-                {Array.from({ length: totalPages }).map((_, i) => (
-                  <button
-                    key={i + 1}
-                    onClick={() => setCurrentPage(i + 1)}
-                    className={`join-item btn btn-xs ${
-                      currentPage === i + 1 ? 'btn-primary font-bold' : 'btn-ghost'
-                    }`}
-                  >
-                    {i + 1}
-                  </button>
-                ))}
-                <button
-                  disabled={currentPage === totalPages}
-                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                  className="join-item btn btn-xs btn-outline"
-                >
-                  »
-                </button>
-              </div>
-            </div>
-          )}
+          <div className="px-4 pb-4">
+            <RecordPaginationBar table={table} />
+          </div>
         </div>
 
         {/* Payment Details Modal */}

@@ -52,8 +52,8 @@ const IncomingHmo = () => {
         ];
 
         const [patientsRes, dependantsRes] = await Promise.allSettled([
-          getPatients({ status: PATIENT_STATUS.AWAITING_HMO, limit: 100 }),
-          getDependants({ status: PATIENT_STATUS.AWAITING_HMO, limit: 100 }),
+          getPatients({ status: PATIENT_STATUS.AWAITING_HMO, limit: 'all' }),
+          getDependants({ status: PATIENT_STATUS.AWAITING_HMO, limit: 'all' }),
         ]);
 
         const allPatients = patientsRes.status === 'fulfilled'

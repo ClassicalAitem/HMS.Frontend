@@ -3,14 +3,16 @@ import { fullNameOf } from '@/utils/person';
 import { hmoProvidersFor, hmosForSubject } from '@/utils/hmo';
 import { Link, useNavigate } from "react-router-dom";
 import { HmoLayout } from "@/layouts/hmo";
-import { getAllHmos } from "@/services/api/hmoAPI";
-import { getAllBillings } from "@/services/api/billingAPI";
+import { getHmoSummary } from "@/services/api/hmoAPI";
+import { getBillingRecords } from "@/services/api/billingAPI";
+import { useRecordPage } from "@/hooks/useRecordPage";
+import { toHmoClaim } from "@/utils/hmoClaim";
 import { getPatients } from "@/services/api/patientsAPI";
 import { getDependants } from "@/services/api/dependantAPI";
 import { PATIENT_STATUS } from "@/constants/patientStatus";
 import { normalizeStatus } from "@/utils/statusUtils";
 import { useAppSelector } from "@/store/hooks";
-import { formatNigeriaDate, formatNigeriaDateTime, formatNigeriaTime } from "@/utils/formatDateTimeUtils";
+import { formatNigeriaDate, formatNigeriaTime } from "@/utils/formatDateTimeUtils";
 import KolakLoader from "@/components/common/KolakLoader";
 import { EmptyState } from "@/components/common";
 import {
@@ -32,6 +34,9 @@ import {
 import { RiRefreshLine, RiSuitcaseLine } from "react-icons/ri";
 import { MdHealthAndSafety } from "react-icons/md";
 
+const REVIEWED_BILLS = { hmo: "decided", reviewed: "true" };
+const NO_PLANS = { total: 0, active: 0, expiring: 0, expired: 0, providers: [], expirations: [] };
+
 const HmoDashboard = () => {
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
@@ -39,150 +44,70 @@ const HmoDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [hmos, setHmos] = useState([]);
-  const [patientsList, setPatientsList] = useState([]);
-  const [dependantsList, setDependantsList] = useState([]);
+  const [plans, setPlans] = useState(NO_PLANS);
+  const [decisions, setDecisions] = useState({});
   const [awaitingQueue, setAwaitingQueue] = useState([]);
-  const [claimsList, setClaimsList] = useState([]);
   const [activeTab, setActiveTab] = useState("queue"); // "queue" | "recent_claims"
-  const [searchQuery, setSearchQuery] = useState("");
+  const claims = useRecordPage(getBillingRecords, REVIEWED_BILLS, "", activeTab === "recent_claims");
+  const { search: searchQuery, setSearch: setSearchQuery } = claims;
 
   const fetchData = useCallback(async (isManual = false) => {
     if (isManual) setRefreshing(true);
     else setLoading(true);
 
     try {
-      const [hmosRes, patientsRes, dependantsRes, billingsRes] = await Promise.allSettled([
-        getAllHmos(),
-        getPatients({ limit: 300 }),
-        getDependants({ limit: 300 }),
-        getAllBillings({ limit: 300 }),
+      const waiting = { status: PATIENT_STATUS.AWAITING_HMO, limit: "all" };
+      const [summaryRes, patientsRes, dependantsRes] = await Promise.allSettled([
+        getHmoSummary(),
+        getPatients(waiting),
+        getDependants(waiting),
       ]);
 
-      // 1. Process HMO Plans
-      if (hmosRes.status === "fulfilled") {
-        const rawH = hmosRes.value?.data ?? hmosRes.value ?? [];
-        const list = Array.isArray(rawH) ? rawH : rawH?.data ?? [];
-        setHmos(list);
+      const summary = summaryRes.status === "fulfilled" ? summaryRes.value?.data?.data : null;
+      if (summary) {
+        setPlans(summary.plans);
+        setDecisions(summary.claims);
       }
 
-      // 2. Process Patients List & Map for quick ID/Name resolution
-      const allPatients = patientsRes.status === "fulfilled"
-        ? (Array.isArray(patientsRes.value?.data) ? patientsRes.value.data : patientsRes.value?.data?.data ?? [])
-        : [];
-      setPatientsList(allPatients);
-      const patientMap = new Map(allPatients.map((p) => [p.id || p._id, p]));
+      const patients = patientsRes.status === "fulfilled" ? patientsRes.value?.data ?? [] : [];
+      const dependants = dependantsRes.status === "fulfilled" ? dependantsRes.value?.data?.data ?? [] : [];
 
-      // 3. Process Dependants
-      const allDependants = dependantsRes.status === "fulfilled"
-        ? (() => {
-            const raw = dependantsRes.value?.data?.data ?? dependantsRes.value?.data ?? [];
-            return Array.isArray(raw) ? raw : raw?.dependants ?? [];
-          })()
-        : [];
-      setDependantsList(allDependants);
-      const dependantMap = new Map(allDependants.map((d) => [d.id || d._id, d]));
-
-      // 4. Construct Live Awaiting HMO Queue
-      const queuePatients = allPatients
+      const queuePatients = patients
         .filter((p) => normalizeStatus(p?.status) === PATIENT_STATUS.AWAITING_HMO)
         .map((p) => ({
-          id: p.id || p._id,
-          patientId: p.id || p._id,
+          id: p.id,
+          patientId: p.id,
           dependantId: null,
           type: "patient",
-          name: `${p.firstName || ""} ${p.lastName || ""}`.trim() || "Unknown",
+          name: fullNameOf(p) || "Unknown",
           displayId: p.hospitalId || p.id || "—",
           gender: p.gender || "",
-          age: p.age || null,
           hmoProvider: hmoProvidersFor(p, null, "HMO Insurance"),
           hmoPolicy: hmosForSubject(p)[0]?.memberId || "—",
           updatedAt: p.updatedAt || p.createdAt,
           snapshot: p,
         }));
 
-      const queueDependants = allDependants
+      const queueDependants = dependants
         .filter((d) => normalizeStatus(d?.status) === PATIENT_STATUS.AWAITING_HMO)
-        .map((d) => {
-          const parent = patientMap.get(d.patientId) || d.patient;
-          return {
-            id: d.id || d._id,
-            patientId: d.patientId || parent?.id || parent?._id,
-            dependantId: d.id || d._id,
-            type: "dependant",
-            relationshipType: d.relationshipType || "Dependant",
-            name: `${d.firstName || ""} ${d.lastName || ""}`.trim() || "Dependant",
-            displayId: parent?.hospitalId || d.patient?.hospitalId || "—",
-            gender: d.gender || "",
-            age: d.age || null,
-            hmoProvider: hmoProvidersFor(parent, d.id || d._id, "HMO Insurance"),
-            hmoPolicy: d.hmoMemberId || hmosForSubject(parent, d.id || d._id)[0]?.memberId || "—",
-            updatedAt: d.updatedAt || d.createdAt,
-            snapshot: d,
-          };
-        });
+        .map((d) => ({
+          id: d.id,
+          patientId: d.patientId,
+          dependantId: d.id,
+          type: "dependant",
+          relationshipType: d.relationshipType || "Dependant",
+          name: fullNameOf(d) || "Dependant",
+          displayId: d.patient?.hospitalId || "—",
+          gender: d.gender || "",
+          hmoProvider: hmoProvidersFor(d.patient, d.id, "HMO Insurance"),
+          hmoPolicy: hmosForSubject(d.patient, d.id)[0]?.memberId || "—",
+          updatedAt: d.updatedAt || d.createdAt,
+          snapshot: d,
+        }));
 
-      const combinedQueue = [...queuePatients, ...queueDependants].sort(
-        (a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0)
+      setAwaitingQueue(
+        [...queuePatients, ...queueDependants].sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))
       );
-      setAwaitingQueue(combinedQueue);
-
-      // 5. Construct Decided HMO Claims / Billings
-      const allBills = billingsRes.status === "fulfilled"
-        ? (billingsRes.value?.data?.data ?? billingsRes.value?.data ?? [])
-        : [];
-
-      const decidedBills = (Array.isArray(allBills) ? allBills : [])
-        .filter((bill) =>
-          (bill.itemDetails || []).some((item) => item.hmoStatus && item.hmoStatus !== "pending")
-        )
-        .map((bill) => {
-          const isDependant = !!bill.dependantId;
-          const patient = patientMap.get(bill.patientId);
-          const dependant = isDependant ? dependantMap.get(bill.dependantId) : null;
-
-          const name = isDependant
-            ? `${dependant?.firstName || ""} ${dependant?.lastName || ""}`.trim() || "Dependant"
-            : `${patient?.firstName || ""} ${patient?.lastName || ""}`.trim() || "Patient";
-
-          const items = bill.itemDetails || [];
-          const hasApproved = items.some((i) => i.hmoStatus === "approved");
-          const hasPartial = items.some((i) => i.hmoStatus === "partial");
-          const hasRejected = items.some((i) => i.hmoStatus === "rejected");
-
-          let overallDecision = "approved";
-          const flags = [hasApproved, hasPartial, hasRejected].filter(Boolean).length;
-          if (flags > 1) overallDecision = "mixed";
-          else if (hasPartial) overallDecision = "partial";
-          else if (hasRejected) overallDecision = "rejected";
-          else if (hasApproved) overallDecision = "approved";
-
-          const hmoCoveredTotal = items.reduce((s, i) => s + Number(i.hmoCovered || 0), 0);
-          const patientOwesTotal = items.reduce(
-            (s, i) => s + Number(i.patientOwes ?? (Number(i.total || 0) - Number(i.hmoCovered || 0))),
-            0
-          );
-
-          const hmoProvider = hmoProvidersFor(patient, bill.dependantId, "HMO Insurance");
-
-          return {
-            id: bill.id || bill._id,
-            patientId: bill.patientId,
-            dependantId: bill.dependantId || null,
-            name,
-            hospitalId: patient?.hospitalId || "—",
-            type: isDependant ? "Dependant" : "Patient",
-            decision: overallDecision,
-            totalAmount: Number(bill.totalAmount || 0),
-            hmoCovered: hmoCoveredTotal,
-            patientOwes: patientOwesTotal,
-            hmoProvider,
-            reviewedAt: bill.hmoReviewedAt || bill.updatedAt || bill.createdAt,
-          };
-        })
-        .sort((a, b) => new Date(b.reviewedAt || 0) - new Date(a.reviewedAt || 0));
-
-      setClaimsList(decidedBills);
     } catch (err) {
       console.error("HmoDashboard: fetch error", err);
     } finally {
@@ -195,169 +120,17 @@ const HmoDashboard = () => {
     fetchData();
   }, [fetchData]);
 
-  // Real Hospital Patient HMO Policies (filters out mock lorem ipsum seed data)
-  const realPatientPolicies = useMemo(() => {
-    const list = [];
-    const seen = new Set();
-    const patientMap = new Map(patientsList.map((p) => [p.id || p._id, p]));
-    const dependantMap = new Map(dependantsList.map((d) => [d.id || d._id, d]));
-    // A dependant's plan is listed under the dependant's own name
-    const holderName = (plan, patient, fallback) =>
-      plan.dependantId
-        ? fullNameOf(plan.dependant || dependantMap.get(plan.dependantId)) || "Dependant"
-        : fullNameOf(patient) || fallback;
+  const handleRefresh = () => {
+    fetchData(true);
+    if (activeTab === "recent_claims") claims.refresh();
+  };
 
-    // 1. From real patients list
-    patientsList.forEach((p) => {
-      const pHmos = Array.isArray(p.hmos) ? p.hmos : p.hmos ? [p.hmos] : [];
-      pHmos.forEach((h) => {
-        if (!h) return;
-        const providerName = (h.provider || "").trim();
-        // Skip dummy latin lorem ipsum text
-        if (!providerName || /lorem|commodi|dolor|amet|et esse|assumenda|voluptates|sequi|numquam/i.test(providerName)) {
-          return;
-        }
-
-        const key = `${h.dependantId || p.id || p._id}-${h.memberId || h.id || providerName}`;
-        if (seen.has(key)) return;
-        seen.add(key);
-
-        list.push({
-          id: h.id || h._id || key,
-          patientId: p.id || p._id,
-          dependantId: h.dependantId || null,
-          patientName: holderName(h, p, "Patient"),
-          hospitalId: p.hospitalId || "—",
-          provider: providerName,
-          memberId: h.memberId || h.policyNumber || "—",
-          plan: h.plan || "Standard",
-          expiresAt: h.expiresAt || null,
-        });
-      });
-    });
-
-    // 2. From HMOs collection matched to real hospital patients
-    hmos.forEach((h) => {
-      const providerName = (h.provider || "").trim();
-      if (!providerName || /lorem|commodi|dolor|amet|et esse|assumenda|voluptates|sequi|numquam/i.test(providerName)) {
-        return;
-      }
-
-      const p = patientMap.get(h.patientId);
-      if (!p && !h.patientId) return;
-
-      const hId = p?.hospitalId || null;
-
-      const key = `${h.dependantId || h.patientId || "h"}-${h.memberId || h.id || providerName}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-
-      list.push({
-        id: h.id || h._id || key,
-        patientId: h.patientId || p?.id,
-        dependantId: h.dependantId || null,
-        patientName: holderName(h, p, "Hospital Patient"),
-        hospitalId: hId || "KOLAK-Patient",
-        provider: providerName,
-        memberId: h.memberId || "—",
-        plan: h.plan || "Standard",
-        expiresAt: h.expiresAt || null,
-      });
-    });
-
-    return list;
-  }, [patientsList, dependantsList, hmos]);
-
-  // Real Policy Expirations: urgent, real expired or soon-expiring patient policies
-  const policyExpirations = useMemo(() => {
-    const now = Date.now();
-
-    return realPatientPolicies
-      .filter((p) => p.expiresAt)
-      .map((p) => {
-        const expTime = new Date(p.expiresAt).getTime();
-        const diffDays = Math.ceil((expTime - now) / (1000 * 60 * 60 * 24));
-        return {
-          ...p,
-          expTime,
-          diffDays,
-          isExpired: diffDays < 0,
-        };
-      })
-      .sort((a, b) => {
-        // Expired policies first (most recent expired first), then policies expiring soonest
-        if (a.isExpired && !b.isExpired) return -1;
-        if (!a.isExpired && b.isExpired) return 1;
-        if (a.isExpired && b.isExpired) return b.expTime - a.expTime;
-        return a.expTime - b.expTime;
-      })
-      .slice(0, 5);
-  }, [realPatientPolicies]);
-
-  // KPI Analytics Calculations
-  const stats = useMemo(() => {
-    const totalPlans = realPatientPolicies.length || hmos.length;
-    const now = Date.now();
-    const thirtyDays = 30 * 24 * 60 * 60 * 1000;
-
-    let expiringCount = 0;
-    let expiredCount = 0;
-    let activePlans = 0;
-
-    const sourcePolicies = realPatientPolicies.length > 0 ? realPatientPolicies : hmos;
-
-    sourcePolicies.forEach((h) => {
-      const exp = h.expiresAt ? new Date(h.expiresAt).getTime() : 0;
-      if (exp > 0) {
-        const diff = exp - now;
-        if (diff < 0) expiredCount += 1;
-        else if (diff <= thirtyDays) expiringCount += 1;
-        else activePlans += 1;
-      } else {
-        activePlans += 1;
-      }
-    });
-
-    const totalCoveredNaira = claimsList.reduce((acc, c) => acc + (c.hmoCovered || 0), 0);
-    const approvedClaims = claimsList.filter((c) => c.decision === "approved").length;
-    const partialClaims = claimsList.filter((c) => c.decision === "partial" || c.decision === "mixed").length;
-    const rejectedClaims = claimsList.filter((c) => c.decision === "rejected").length;
-
-    return {
-      queueCount: awaitingQueue.length,
-      totalClaims: claimsList.length,
-      approvedClaims,
-      partialClaims,
-      rejectedClaims,
-      totalCoveredNaira,
-      totalPlans,
-      activePlans,
-      expiringCount,
-      expiredCount,
-    };
-  }, [realPatientPolicies, hmos, awaitingQueue, claimsList]);
-
-  // Top Real HMO Providers Distribution
-  const providerStats = useMemo(() => {
-    const counts = {};
-    const source = realPatientPolicies.length > 0 ? realPatientPolicies : hmos;
-
-    source.forEach((h) => {
-      const p = (h.provider || "").trim();
-      if (!p || /lorem|commodi|dolor|amet|et esse|assumenda|voluptates|sequi|numquam/i.test(p)) return;
-      counts[p] = (counts[p] || 0) + 1;
-    });
-
-    const total = Object.values(counts).reduce((a, b) => a + b, 0);
-
-    return {
-      total,
-      list: Object.entries(counts)
-        .map(([name, count]) => ({ name, count }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 5),
-    };
-  }, [realPatientPolicies, hmos]);
+  const stats = {
+    queueCount: awaitingQueue.length,
+    totalClaims: Object.values(decisions).reduce((sum, count) => sum + count, 0),
+    approvedClaims: decisions.approved || 0,
+    rejectedClaims: decisions.rejected || 0,
+  };
 
   // Filtered Queue
   const filteredQueue = useMemo(() => {
@@ -372,20 +145,10 @@ const HmoDashboard = () => {
     );
   }, [awaitingQueue, searchQuery]);
 
-  // Filtered Claims
-  const filteredClaims = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return claimsList.slice(0, 10);
-    return claimsList
-      .filter((c) =>
-        [c.name, c.hospitalId, c.hmoProvider, c.decision]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase()
-          .includes(q)
-      )
-      .slice(0, 10);
-  }, [claimsList, searchQuery]);
+  const recentClaims = useMemo(
+    () => claims.records.slice(0, 10).map((bill) => toHmoClaim(bill, "HMO Insurance")),
+    [claims.records]
+  );
 
   const handleReviewPatient = (item) => {
     if (!item?.patientId) return;
@@ -439,7 +202,7 @@ const HmoDashboard = () => {
             {/* QUICK ACTIONS */}
             <div className="flex items-center gap-2 flex-wrap">
               <button
-                onClick={() => fetchData(true)}
+                onClick={handleRefresh}
                 disabled={refreshing}
                 className="btn btn-outline border-base-300 hover:border-primary hover:bg-primary/5 hover:text-primary btn-sm gap-2"
                 title="Refresh dashboard metrics"
@@ -536,7 +299,7 @@ const HmoDashboard = () => {
                 <div>
                   <span className="text-xs font-semibold text-base-content/60 uppercase tracking-wider">HMO Plans</span>
                   <div className="text-3xl font-black text-base-content mt-1">
-                    {stats.totalPlans}
+                    {plans.total}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-base-200 text-base-content">
@@ -544,9 +307,9 @@ const HmoDashboard = () => {
                 </div>
               </div>
               <div className="mt-4 pt-3 border-t border-base-200/60 text-xs text-base-content/60 flex items-center justify-between">
-                <span>{stats.activePlans} active plans</span>
-                {stats.expiringCount > 0 && (
-                  <span className="badge badge-warning badge-xs font-bold">{stats.expiringCount} Expiring</span>
+                <span>{plans.active} active plans</span>
+                {plans.expiring > 0 && (
+                  <span className="badge badge-warning badge-xs font-bold">{plans.expiring} Expiring</span>
                 )}
               </div>
             </div>
@@ -557,7 +320,7 @@ const HmoDashboard = () => {
                 <div>
                   <span className="text-xs font-semibold text-base-content/60 uppercase tracking-wider">Expired HMO</span>
                   <div className="text-3xl font-black text-error mt-1">
-                    {stats.expiredCount}
+                    {plans.expired}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-error/10 text-error">
@@ -566,7 +329,7 @@ const HmoDashboard = () => {
               </div>
               <div className="mt-4 pt-3 border-t border-base-200/60 text-xs text-base-content/60 flex items-center justify-between">
                 <span>Past validity date</span>
-                {stats.expiredCount > 0 ? (
+                {plans.expired > 0 ? (
                   <span className="badge badge-error badge-xs text-white font-bold">Needs Renewal</span>
                 ) : (
                   <span className="badge badge-ghost badge-xs text-base-content/60">0 Expired</span>
@@ -617,7 +380,7 @@ const HmoDashboard = () => {
                       <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
                         activeTab === "recent_claims" ? "bg-primary-content/20 text-primary-content" : "bg-base-300 text-base-content/70"
                       }`}>
-                        {claimsList.length}
+                        {stats.totalClaims}
                       </span>
                     </button>
                   </div>
@@ -656,7 +419,7 @@ const HmoDashboard = () => {
                               : "All HMO clearance requests have been processed! No patients are currently waiting."
                           }
                           actionLabel={searchQuery ? "Clear Search" : "Refresh"}
-                          onAction={searchQuery ? () => setSearchQuery("") : () => fetchData(true)}
+                          onAction={searchQuery ? () => setSearchQuery("") : handleRefresh}
                         />
                       </div>
                     ) : (
@@ -764,17 +527,23 @@ const HmoDashboard = () => {
                 {/* TAB 2 CONTENT: RECENT CLAIMS DECISIONS */}
                 {activeTab === "recent_claims" && (
                   <div>
-                    {filteredClaims.length === 0 ? (
+                    {claims.loading && recentClaims.length === 0 ? (
+                      <div className="py-14 flex justify-center">
+                        <KolakLoader />
+                      </div>
+                    ) : recentClaims.length === 0 ? (
                       <div className="py-14">
                         <EmptyState
-                          title="No reviewed claims found"
+                          title={claims.failed ? "The claims could not be loaded" : "No reviewed claims found"}
                           description={
-                            searchQuery
+                            claims.failed
+                              ? "Check the connection and try again."
+                              : searchQuery
                               ? `No claims matched "${searchQuery}".`
                               : "No HMO claims have been reviewed yet."
                           }
-                          actionLabel="Clear Filter"
-                          onAction={() => setSearchQuery("")}
+                          actionLabel={claims.failed ? "Try again" : "Clear Filter"}
+                          onAction={claims.failed ? claims.refresh : () => setSearchQuery("")}
                         />
                       </div>
                     ) : (
@@ -789,7 +558,7 @@ const HmoDashboard = () => {
                           <div className="col-span-1 text-right">Date</div>
                         </div>
 
-                        {filteredClaims.map((claim) => (
+                        {recentClaims.map((claim) => (
                           <div
                             key={claim.id}
                             className="p-4 md:px-5 md:py-3.5 hover:bg-base-200/40 transition-colors"
@@ -803,7 +572,7 @@ const HmoDashboard = () => {
 
                               <div className="col-span-2">
                                 <span className="font-mono text-xs font-bold text-base-content/80">
-                                  {claim.hospitalId}
+                                  {claim.displayId}
                                 </span>
                               </div>
 
@@ -820,7 +589,7 @@ const HmoDashboard = () => {
                               </div>
 
                               <div className="col-span-1 text-right text-[11px] text-base-content/50">
-                                {claim.reviewedAt ? formatNigeriaDate(claim.reviewedAt) : "—"}
+                                {claim.approvedAt ? formatNigeriaDate(claim.approvedAt) : "—"}
                               </div>
                             </div>
 
@@ -831,7 +600,7 @@ const HmoDashboard = () => {
                                 {getDecisionBadge(claim.decision)}
                               </div>
                               <div className="flex items-center justify-between text-xs text-base-content/60">
-                                <span>{claim.hospitalId}</span>
+                                <span>{claim.displayId}</span>
                                 <span>Covered: <strong className="text-success font-bold">₦{claim.hmoCovered.toLocaleString()}</strong></span>
                               </div>
                             </div>
@@ -867,15 +636,15 @@ const HmoDashboard = () => {
                     </div>
                     <h3 className="font-bold text-sm text-base-content">Top Providers</h3>
                   </div>
-                  <span className="text-xs text-base-content/50 font-medium">{providerStats.total} policies</span>
+                  <span className="text-xs text-base-content/50 font-medium">{plans.total} policies</span>
                 </div>
 
-                {providerStats.list.length === 0 ? (
+                {plans.providers.length === 0 ? (
                   <p className="text-xs text-base-content/50 italic py-3 text-center">No provider records yet</p>
                 ) : (
                   <div className="space-y-3">
-                    {providerStats.list.map((prov, i) => {
-                      const percent = providerStats.total > 0 ? Math.round((prov.count / providerStats.total) * 100) : 0;
+                    {plans.providers.map((prov, i) => {
+                      const percent = plans.total > 0 ? Math.round((prov.count / plans.total) * 100) : 0;
                       return (
                         <div key={i} className="space-y-1">
                           <div className="flex justify-between text-xs">
@@ -907,14 +676,14 @@ const HmoDashboard = () => {
                       <p className="text-[11px] text-base-content/50">Patient policy renewal tracking</p>
                     </div>
                   </div>
-                  {stats.expiredCount > 0 && (
+                  {plans.expired > 0 && (
                     <span className="badge badge-error badge-xs font-bold text-white">
-                      {stats.expiredCount} Expired
+                      {plans.expired} Expired
                     </span>
                   )}
                 </div>
 
-                {policyExpirations.length === 0 ? (
+                {plans.expirations.length === 0 ? (
                   <div className="py-4 text-center text-xs text-base-content/60">
                     <FaCheckCircle className="w-5 h-5 text-success mx-auto mb-1.5 opacity-80" />
                     <p className="font-semibold text-base-content">All Policies Up to Date</p>
@@ -922,7 +691,7 @@ const HmoDashboard = () => {
                   </div>
                 ) : (
                   <div className="divide-y divide-base-200">
-                    {policyExpirations.map((item) => {
+                    {plans.expirations.map((item) => {
                       return (
                         <div key={item.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between text-xs">
                           <div className="min-w-0 pr-2">
@@ -940,11 +709,11 @@ const HmoDashboard = () => {
                             <span className={`badge badge-xs font-bold ${
                               item.isExpired 
                                 ? "badge-error text-white" 
-                                : item.diffDays <= 30 
+                                : item.daysLeft <= 30 
                                   ? "badge-warning" 
                                   : "badge-ghost"
                             }`}>
-                              {item.isExpired ? "Expired" : `${item.diffDays}d left`}
+                              {item.isExpired ? "Expired" : `${item.daysLeft}d left`}
                             </span>
                             <div className="text-[10px] text-base-content/40 mt-0.5">
                               {formatNigeriaDate(item.expiresAt)}

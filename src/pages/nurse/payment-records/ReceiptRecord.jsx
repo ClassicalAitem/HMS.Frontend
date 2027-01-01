@@ -1,74 +1,25 @@
-import { formatPaymentDestinations, onlyDestinations } from '@/utils/paymentDestination';
-/* eslint-disable no-unused-vars */
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { NurseLayout } from '@/layouts/nurse';
 import { DataTable } from '@/components/common';
 import { FaEye, FaDownload, FaPrint } from 'react-icons/fa';
-import { getAllReceipts } from '@/services/api/billingAPI';
-import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
+import { getReceiptRecords } from '@/services/api/billingAPI';
+import { useRecordPage } from '@/hooks/useRecordPage';
+import { toReceiptRow } from '@/utils/receiptRow';
 import KolakLoader from '@/components/common/KolakLoader';
 
+const TODAY = { period: 'today' };
+
 const NursePaymentRecords = () => {
-  const [paymentRecords, setPaymentRecords] = useState([]);
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  // The server only sends the nursing part of each receipt
+  const { records: page, totals, loading, table } = useRecordPage(getReceiptRecords, TODAY);
+  const paymentRecords = useMemo(() => page.map(toReceiptRow), [page]);
+  const isLoading = loading && !totals && !table.failed;
 
   const handleClose = () => {
     setIsModalOpen(false);
   };
-
-  useEffect(() => {
-    const fetchReceipt = async () => {
-      try {
-        setIsLoading(true);
-        const res = await getAllReceipts({ paymentDestination: '' });
-        const raw = res?.data?.data ?? res?.data ?? [];
-        const list = Array.isArray(raw) ? raw : (raw.receipts ?? []);
-
-        const nurseDestinations = ['medication', 'treatment', 'nursing'];
-        const filteredList = list.map(a => onlyDestinations(a, nurseDestinations)).filter(Boolean);
-
-        // Get start of today (midnight local time)
-        const startOfToday = new Date();
-        startOfToday.setHours(0, 0, 0, 0);
-
-        // Get end of today (23:59:59)
-        const endOfToday = new Date();
-        endOfToday.setHours(23, 59, 59, 999);
-
-        // Filter only receipts updated/paid today
-        const todayReceipts = filteredList.filter(a => {
-          const paidDate = new Date(a.paidAt || a.updatedAt);
-          return paidDate >= startOfToday && paidDate <= endOfToday;
-        });
-
-        const mapped = todayReceipts.map((a, idx) => {
-          const person = a?.billing?.dependant || a?.billing?.patient || a?.patient || a?.dependant;
-          const patientName = person ? `${person.firstName || ''} ${person.lastName || ''}`.trim() : 'N/A';
-          const cashierPerson = a?.cashier;
-          const cashierName = cashierPerson ? `${cashierPerson.firstName || ''} ${cashierPerson.lastName || ''}`.trim() : 'N/A';
-
-          return {
-            receiptId: a.id || a._id,
-            transactionId: a.reference || `Kolak-${idx + 1}`,
-            name: patientName || 'N/A',
-            paymentMethod: a.paymentMethod || 'N/A',
-            paymentDestination: formatPaymentDestinations(a),
-            paidBy: a.paidBy || 'N/A',
-            status: a.status || 'pending',
-            amount: `₦ ${Number(a.amountPaid || 0).toLocaleString()}`,
-            dateTime: a.paidAt ? formatNigeriaDateTime(a.paidAt) : 'N/A',
-            cashierName: cashierName || 'N/A',
-          };
-        });
-        setPaymentRecords(mapped);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchReceipt();
-  }, []);
 
   const getStatusBadgeClass = (status) => {
     switch (status) {
@@ -90,7 +41,8 @@ const NursePaymentRecords = () => {
 
   const columns = useMemo(() => [
     {
-      key: 'receiptId'
+      key: 'receiptId',
+      sortable: false,
     },
     {
       key: 'transactionId',
@@ -182,7 +134,7 @@ const NursePaymentRecords = () => {
       <div className="flex flex-col min-w-0">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-primary sm:text-3xl 2xl:text-4xl">Payment Receipt Records</h1>
-          <p className="mt-1 text-sm text-base-content/70 2xl:text-base">View and manage all payment receipt transactions</p>
+          <p className="mt-1 text-sm text-base-content/70 2xl:text-base">Today's nursing payments</p>
         </div>
 
         <div className="flex min-h-0 w-full flex-1 min-w-0">
@@ -195,11 +147,12 @@ const NursePaymentRecords = () => {
               ) : (
                 <DataTable
                   data={paymentRecords}
+                  server={table}
+                  emptyNote={<p className="text-base-content/70">No nursing payments today.</p>}
                   columns={columns}
                   searchable={true}
                   sortable={true}
                   paginated={true}
-                  initialEntriesPerPage={7}
                   maxHeight="max-h-[60vh] sm:max-h-[65vh] 2xl:max-h-[70vh]"
                   showEntries={true}
                   searchPlaceholder="Search payment records..."

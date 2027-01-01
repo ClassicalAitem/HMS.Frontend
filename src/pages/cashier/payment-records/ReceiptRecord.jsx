@@ -1,4 +1,3 @@
-import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import React, { useState, useMemo } from 'react';
 import { DataTable } from '@/components/common';
 import OwedCredits from '@/components/cashier/OwedCredits';
@@ -16,8 +15,7 @@ import {
   FaClock,
 } from 'react-icons/fa';
 import { getReceiptRecords, updateReceipt } from '@/services/api/billingAPI';
-import { fullNameOf, personName, receiptSubject } from '@/utils/person';
-import { formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
+import { toReceiptRow } from '@/utils/receiptRow';
 import toast from 'react-hot-toast';
 import KolakLoader from '@/components/common/KolakLoader';
 import PeriodEmptyNote from '@/components/common/PeriodEmptyNote';
@@ -54,30 +52,6 @@ const exportToCsv = (filename, headers, rows) => {
 
 const naira = (amount) => `₦ ${Number(amount || 0).toLocaleString()}`;
 
-const toRow = (receipt) => {
-  const subject = receiptSubject(receipt);
-  const { dependantId, patient: guardian } = subject;
-
-  return {
-    id: receipt.id,
-    receiptId: receipt.id,
-    transactionId: receipt.reference || 'N/A',
-    name: personName(subject, 'N/A'),
-    isForDependant: !!dependantId,
-    guardianName: dependantId ? fullNameOf(guardian) || null : null,
-    paymentMethod: receipt.paymentMethod || 'N/A',
-    paymentDestination: formatPaymentDestinations(receipt),
-    paidBy: receipt.paidBy || 'N/A',
-    status: receipt.status || 'pending',
-    amountNum: Number(receipt.amountPaid || 0),
-    amount: naira(receipt.amountPaid),
-    dateTime: formatNigeriaDateTime(receipt.paidAt || receipt.createdAt),
-    cashierName: fullNameOf(receipt.cashier) || 'N/A',
-    bankName: receipt.bankName || 'N/A',
-    senderName: receipt.senderName || 'N/A',
-  };
-};
-
 const ReceiptRecord = () => {
   const [selectedPayment, setSelectedPayment] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -109,7 +83,7 @@ const ReceiptRecord = () => {
     },
     searchInAddress()
   );
-  const records = useMemo(() => page.map(toRow), [page]);
+  const records = useMemo(() => page.map(toReceiptRow), [page]);
   const isFirstLoad = loading && !totals && !table.failed;
   const [isExporting, setIsExporting] = useState(false);
 
@@ -154,7 +128,7 @@ const ReceiptRecord = () => {
     setIsExporting(true);
     let exported = [];
     try {
-      exported = (await readAll()).map(toRow);
+      exported = (await readAll()).map(toReceiptRow);
     } catch (err) {
       console.error('Export failed:', err);
       toast.error('The export could not be prepared. Please try again.');

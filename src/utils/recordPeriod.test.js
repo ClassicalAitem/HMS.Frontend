@@ -38,3 +38,7 @@ test('filters left on all are not sent', () => {
   assert.equal(params.method, 'cash')
   assert.ok(params.todayFrom < params.todayTo)
 })
+
+test('past days are counted back from this moment', () => {
+  assert.deepEqual(periodRange('past_7', '', '', new Date(2026, 11, 31, 9, 30)), { from: new Date(2026, 11, 24, 9, 30), to: null })
+})

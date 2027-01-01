@@ -25,6 +25,9 @@ const monthsAgo = (now, months) => {
 }
 
 export const periodRange = (period, customStart, customEnd, now = new Date()) => {
+  // "past_7" is the last 7 days up to this moment
+  const pastDays = Number(/^past_(\d+)$/.exec(period)?.[1])
+  if (pastDays) return { from: new Date(now.getTime() - pastDays * 24 * 60 * 60 * 1000), to: null }
   switch (period) {
     case 'today':
       return { from: dayStart(now), to: dayStart(now, 1) }
