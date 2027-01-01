@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { IoClose, IoChevronBack, IoChevronForward, IoDownload, IoImage } from 'react-icons/io5';
 import { FaFilePdf, FaFile, FaFileWord } from 'react-icons/fa';
 import mammoth from 'mammoth';
 import DOMPurify from 'dompurify';
 
-const AttachmentViewerModal = ({ isOpen, onClose, attachments = [], initialIndex = 0, title = "Attachments" }) => {
+const AttachmentViewerModal = ({ isOpen, onClose, attachments = [], initialIndex = 0, title = "Attachments", previewMore = false }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [docPreviewHtml, setDocPreviewHtml] = useState(null);
   const [docPreviewLoading, setDocPreviewLoading] = useState(false);
@@ -25,6 +25,33 @@ const AttachmentViewerModal = ({ isOpen, onClose, attachments = [], initialIndex
     currentAttachment.mimetype === 'application/msword' ||
     currentAttachment.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   );
+
+  // Consultations take any type of file, so they also show PDFs, text, sound and video
+  const fileName = currentAttachment?.name || '';
+  const mimetype = currentAttachment?.mimetype || '';
+  const extraKind = !previewMore || !currentAttachment ? null
+    : isPdf ? 'pdf'
+    : /^text\//i.test(mimetype) || /\.(txt|csv|log)$/i.test(fileName) ? 'text'
+    : /^video\//i.test(mimetype) ? 'video'
+    : /^audio\//i.test(mimetype) ? 'audio'
+    : null;
+  const extraText = useMemo(
+    () => (extraKind === 'text' ? new TextDecoder().decode(currentAttachment.data) : ''),
+    [extraKind, currentAttachment]
+  );
+  const [extraUrl, setExtraUrl] = useState(null);
+  const [failedPicture, setFailedPicture] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen || !extraKind || extraKind === 'text') return undefined;
+    const type = extraKind === 'pdf' ? 'application/pdf' : mimetype;
+    const url = URL.createObjectURL(new Blob([currentAttachment.data], { type }));
+    setExtraUrl(url);
+    return () => {
+      setExtraUrl(null);
+      URL.revokeObjectURL(url);
+    };
+  }, [isOpen, extraKind, mimetype, currentAttachment]);
 
   const getArrayBuffer = () => {
     const data = currentAttachment?.data;
@@ -200,10 +227,19 @@ const getDataUrl = () => {
 
             {/* Content */}
             <div className="flex-1 overflow-auto flex flex-col items-center justify-center p-6 bg-base-200/20">
-              {isImage && currentAttachment?.data ? (
+              {extraKind === 'text' ? (
+                <pre className="w-full max-h-[60vh] overflow-auto bg-base-100 rounded-lg border border-base-200 p-4 text-sm whitespace-pre-wrap">{extraText}</pre>
+              ) : extraKind === 'pdf' ? (
+                extraUrl && <iframe src={`${extraUrl}#navpanes=0&view=FitH`} title={fileName || 'PDF'} className="w-full h-[65vh] rounded-lg bg-white" />
+              ) : extraKind === 'video' ? (
+                extraUrl && <video src={extraUrl} controls className="max-w-full max-h-[60vh] rounded-lg" />
+              ) : extraKind === 'audio' ? (
+                extraUrl && <audio src={extraUrl} controls className="w-full" />
+              ) : isImage && currentAttachment?.data && failedPicture !== currentAttachment ? (
                 <img
                   src={getDataUrl()}
                   alt={currentAttachment.name || 'attachment'}
+                  onError={previewMore ? () => setFailedPicture(currentAttachment) : undefined}
                   className="max-w-full max-h-[60vh] object-contain rounded-lg"
                 />
               ) : isPdf ? (
@@ -237,7 +273,9 @@ const getDataUrl = () => {
                   {getFileIcon()}
                   <p className="text-lg text-base-content font-medium text-center">{currentAttachment.name || currentAttachment.filename || 'File'}</p>
                   {currentAttachment.mimetype && (
-                    <p className="text-sm text-base-content/60">{currentAttachment.mimetype}</p>
+                    <p className="text-sm text-base-content/60">
+                      {previewMore ? 'This type of file cannot be shown here. Download it to open it.' : currentAttachment.mimetype}
+                    </p>
                   )}
                 </div>
               )}
@@ -268,10 +306,11 @@ const getDataUrl = () => {
               <div className="flex gap-2">
                 <button
                   onClick={(e) => { e.stopPropagation(); handleDownload(currentAttachment); }}
-    className="bg-white p-1 rounded hover:bg-gray-100 border"
+    className={previewMore ? 'btn btn-primary btn-sm gap-2' : 'bg-white p-1 rounded hover:bg-gray-100 border'}
     title="Download"
                 >
                   <IoDownload className="w-4 h-4" />
+                  {previewMore && 'Download'}
                 </button>
 
                 <button

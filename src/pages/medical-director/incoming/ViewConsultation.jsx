@@ -9,7 +9,6 @@ import { Header } from '@/components/common';
 import Sidebar from '@/components/medical-director/dashboard/Sidebar';
 import {
   getConsultationById,
-  getConsultationFile,
   updateConsultation,
 } from '@/services/api/consultationAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
@@ -27,7 +26,6 @@ import {
   FaPlus,
   FaPrescriptionBottleAlt,
   FaFlask,
-  FaFileImage,
   FaStickyNote,
   FaTimes,
   FaHospital,
@@ -36,7 +34,7 @@ import {
 import AddDiagnosisModal from './modals/AddDiagnosisModal';
 import OrderInvestigationModal from './modals/OrderInvestigationModal';
 import SendToNurseModal from './modals/SendToNurseModal';
-import AttachmentViewerModal from '@/components/modals/AttachmentViewerModal';
+import ConsultationAttachments from '@/components/consultation/ConsultationAttachments';
 import { getPrescriptionsForConsultation } from '@/services/api/prescriptionsAPI';
 import { getInvestigationByConsultationId } from '@/services/api/investigationAPI';
 import {
@@ -113,10 +111,6 @@ const ViewConsultation = () => {
   const [isInvestigationModalOpen, setIsInvestigationModalOpen] = useState(false);
   const [isSendToNurseModalOpen, setIsSendToNurseModalOpen] = useState(false);
   const [additionalNotes, setAdditionalNotes] = useState('');
-  const [isAttachmentViewerOpen, setIsAttachmentViewerOpen] = useState(false);
-  const [attachedFiles, setAttachedFiles] = useState([]);
-  const [isLoadingFiles, setIsLoadingFiles] = useState(false);
-  const [currentFileIndex, setCurrentFileIndex] = useState(0);
   const [editingLab, setEditingLab] = useState(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [isSavingEdit, setIsSavingEdit] = useState(false);
@@ -730,56 +724,6 @@ const ViewConsultation = () => {
     }
   };
 
-  const handleOpenAttachmentViewer = async (fileIndex = 0) => {
-    if (
-      !consultation?.attachedFileIds ||
-      consultation.attachedFileIds.length === 0
-    ) {
-      setAttachedFiles([]);
-      setCurrentFileIndex(0);
-      setIsAttachmentViewerOpen(true);
-      return;
-    }
-
-    setIsLoadingFiles(true);
-    try {
-      const files = await Promise.all(
-        consultation.attachedFileIds.map(async (fileId) => {
-          try {
-            const response = await getConsultationFile(fileId);
-            const mimeType =
-              response.headers['content-type'] || 'application/octet-stream';
-            const filename =
-              response.headers['content-disposition']?.match(
-                /filename="(.+?)"/,
-              )?.[1] || `file-${fileId}`;
-
-            return {
-              _id: fileId,
-              id: fileId,
-              name: filename,
-              filename: filename,
-              mimetype: mimeType,
-              data: new Uint8Array(response.data),
-            };
-          } catch (error) {
-            console.error(`Error loading file ${fileId}:`, error);
-            return null;
-          }
-        }),
-      );
-
-      const validFiles = files.filter((f) => f !== null);
-      setAttachedFiles(validFiles);
-      setCurrentFileIndex(Math.min(fileIndex, validFiles.length - 1));
-      setIsAttachmentViewerOpen(true);
-    } catch (error) {
-      console.error('Error loading attachments:', error);
-    } finally {
-      setIsLoadingFiles(false);
-    }
-  };
-
   useEffect(() => {
     loadData();
   }, [patientId, consultationId]);
@@ -1350,14 +1294,6 @@ const ViewConsultation = () => {
         }
       />
 
-      <AttachmentViewerModal
-        isOpen={isAttachmentViewerOpen}
-        onClose={() => setIsAttachmentViewerOpen(false)}
-        attachments={attachedFiles}
-        initialIndex={currentFileIndex}
-        title="Consultation Attachments"
-      />
-
       <AddProcedureModal
         isOpen={isAddProcedureModalOpen}
         onClose={() => setIsAddProcedureModalOpen(false)}
@@ -1793,106 +1729,7 @@ const ViewConsultation = () => {
                       </div>
                     </div>
 
-                    {/* Attachments */}
-                    {consultation?.attachedFileIds &&
-                      consultation.attachedFileIds.length > 0 && (
-                        <div>
-                          <h4 className="text-xs font-bold uppercase tracking-wider text-base-content/60 mb-3 flex items-center gap-2">
-                            <FaFileImage className="w-4 h-4" /> Attachments (
-                            {consultation.attachedFileIds.length})
-                          </h4>
-                          {!attachedFiles.length && !isLoadingFiles ? (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                              {consultation.attachedFileIds.map(
-                                (fileId, idx) => (
-                                  <button
-                                    key={idx}
-                                    onClick={() =>
-                                      handleOpenAttachmentViewer(idx)
-                                    }
-                                    disabled={isLoadingFiles}
-                                    className="flex items-center justify-center p-3 bg-base-200/50 rounded-lg border border-base-200 hover:border-primary hover:bg-primary/5 transition-all group disabled:opacity-50 disabled:cursor-not-allowed"
-                                    title="Click to load and view"
-                                  >
-                                    <div className="flex flex-col items-center gap-1 w-full">
-                                      <FaFileImage className="w-6 h-6 text-primary group-hover:scale-110 transition-transform" />
-                                      <span className="text-xs font-medium text-base-content/70 group-hover:text-primary text-center truncate w-full px-1">
-                                        Load File {idx + 1}
-                                      </span>
-                                    </div>
-                                  </button>
-                                ),
-                              )}
-                            </div>
-                          ) : isLoadingFiles ? (
-                            <div className="flex justify-center p-8">
-                              <span className="loading loading-spinner loading-lg text-primary"></span>
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                              {attachedFiles.map((file, idx) => {
-                                const isImage =
-                                  /\.(jpg|jpeg|png|gif|webp)$/i.test(
-                                    file.name || file.filename,
-                                  );
-                                const getImageUrl = () => {
-                                  if (!file.data) return '';
-                                  if (typeof file.data === 'string') {
-                                    return file.data.startsWith('data:') ||
-                                      file.data.startsWith('http')
-                                      ? file.data
-                                      : `data:${file.mimetype};base64,${file.data}`;
-                                  }
-                                  if (file.data instanceof Uint8Array) {
-                                    const blob = new Blob([file.data], {
-                                      type: file.mimetype,
-                                    });
-                                    return URL.createObjectURL(blob);
-                                  }
-                                  return '';
-                                };
-                                return (
-                                  <div
-                                    key={idx}
-                                    className="relative group rounded-lg overflow-hidden border border-base-300 hover:border-primary transition-all cursor-pointer"
-                                    onClick={() =>
-                                      setCurrentFileIndex(idx) ||
-                                      setIsAttachmentViewerOpen(true)
-                                    }
-                                  >
-                                    {isImage && getImageUrl() ? (
-                                      <>
-                                        <img
-                                          src={getImageUrl()}
-                                          alt={file.name}
-                                          className="w-full h-32 object-cover group-hover:scale-105 transition-transform"
-                                        />
-                                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all flex items-center justify-center opacity-0 group-hover:opacity-100">
-                                          <span className="text-white text-sm font-semibold">
-                                            View
-                                          </span>
-                                        </div>
-                                      </>
-                                    ) : (
-                                      <div className="w-full h-32 bg-base-200 flex items-center justify-center group-hover:bg-base-300 transition-all">
-                                        <FaFileImage className="w-10 h-10 text-base-content/40" />
-                                      </div>
-                                    )}
-                                    <div className="p-2 bg-base-100 border-t border-base-300">
-                                      <p
-                                        className="text-xs font-medium text-base-content truncate"
-                                        title={file.name}
-                                      >
-                                        {file.name || `File ${idx + 1}`}
-                                      </p>
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                    <ConsultationAttachments key={consultation?.id} fileIds={consultation?.attachedFileIds} />
                   </div>
                 </div>
               </div>

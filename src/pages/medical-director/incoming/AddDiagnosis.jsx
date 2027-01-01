@@ -12,6 +12,7 @@ import { getAllDependantsForPatient, getDependantById } from "@/services/api/dep
 import { getVitalsByPatient, normalizeVitalsResponse, getLatestVital } from "@/services/api/vitalsAPI";
 import { useAppSelector } from "@/store/hooks";
 import toast from "react-hot-toast";
+import { fitConsultationFiles } from "@/utils/consultationFiles";
 import { IoCloseCircleOutline } from "react-icons/io5";
 import { IoIosCloseCircleOutline } from "react-icons/io";
 
@@ -342,9 +343,15 @@ const isFemale = useMemo(() => {
   const handleAddObstetrics = (item) => setObstetricsHistory(prev => [...prev, item]);
   const removeObstetrics = (idx) => setObstetricsHistory(prev => prev.filter((_, i) => i !== idx));
 
-  const handleAttachmentsChange = (e) => {
+  const handleAttachmentsChange = async (e) => {
     const newFiles = Array.from(e.target.files || []);
-    setAttachments(prev => [...prev, ...newFiles]);
+    e.target.value = "";
+    try {
+      await fitConsultationFiles([...attachments, ...newFiles]);
+      setAttachments(prev => [...prev, ...newFiles]);
+    } catch (err) {
+      toast.error(err.message);
+    }
   };
 
   const removeAttachment = (idx) => {
@@ -879,10 +886,12 @@ const handleConfirmSave = async () => {
               <input
                 type="file"
                 multiple
-                accept="image/*,.pdf"
                 onChange={handleAttachmentsChange}
                 className="file-input file-input-bordered w-full"
               />
+              <p className="mt-2 text-sm text-base-content/60">
+                Any type of file, such as a picture, PDF or Word document. Up to 5 files. Large pictures are made smaller for you.
+              </p>
               {attachments.length > 0 && (
                 <div className="mt-4 space-y-2">
                   <p className="text-sm font-medium text-base-content">Selected Files:</p>

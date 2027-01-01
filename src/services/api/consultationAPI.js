@@ -1,4 +1,8 @@
 import apiClient from './apiClient';
+import { fitConsultationFiles } from '../../utils/consultationFiles';
+
+// Files take longer than ordinary requests on a slow connection
+const FILE_TIMEOUT_MS = 2 * 60 * 1000;
 
 export const getConsultations = async (params = {}) => {
   const response = await apiClient.get('/consultation', { params });
@@ -64,12 +68,13 @@ export const createConsultation = async (payload) => {
     });
 
     // Add files
-    cleanedPayload.attachments.forEach((file) => {
+    (await fitConsultationFiles(cleanedPayload.attachments)).forEach((file) => {
       formData.append('attachments', file);
     });
 
     const response = await apiClient.post('/consultation', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: FILE_TIMEOUT_MS,
     });
     return response.data;
   }
@@ -126,12 +131,13 @@ export const updateConsultation = async (id, payload) => {
     });
 
     // Add files
-    cleanedPayload.attachments.forEach((file) => {
+    (await fitConsultationFiles(cleanedPayload.attachments)).forEach((file) => {
       formData.append('attachments', file);
     });
 
     const response = await apiClient.patch(`/consultation/${id}`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: FILE_TIMEOUT_MS,
     });
     return response.data;
   }
@@ -150,7 +156,8 @@ export const deleteConsultation = async (id) => {
 export const getConsultationFile = async (fileId) => {
   if (!fileId) throw new Error('File ID is required');
   const response = await apiClient.get(`/consultation/file/${fileId}`, {
-    responseType: 'arraybuffer'
+    responseType: 'arraybuffer',
+    timeout: FILE_TIMEOUT_MS,
   });
   return response;
 };
