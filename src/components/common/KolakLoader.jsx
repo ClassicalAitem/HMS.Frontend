@@ -50,7 +50,8 @@ export const KolakLoader = ({ fullscreen = false, size = 'md', label = 'Loading'
             stroke="currentColor"
             strokeWidth="6"
             strokeLinecap="round"
-            strokeLinejoin="round"
+            strokeLinejoin="miter"
+            strokeMiterlimit="10"
           >
             <path d="M-5000 80H470L490 62L510 80H540L556 96L590 14L622 146L644 80H680L704 56L730 80H6200" />
           </svg>
