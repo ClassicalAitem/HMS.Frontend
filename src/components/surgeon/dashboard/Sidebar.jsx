@@ -1,9 +1,5 @@
 import React from "react";
-import { FaThLarge } from "react-icons/fa";
-import { TbCalendarPlus } from "react-icons/tb";
-import { GrTask } from "react-icons/gr";
-import { BsArrowDownLeft } from "react-icons/bs";
-import { FaFileMedical } from "react-icons/fa";
+import { LuBedDouble, LuCalendarClock, LuInbox, LuLayoutDashboard, LuListTodo, LuNotebookPen } from "react-icons/lu";
 import { useLocation } from "react-router-dom";
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
@@ -16,31 +12,38 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: FaThLarge,
+      icon: LuLayoutDashboard,
       label: "Dashboard",
       path: "/dashboard/surgeon",
       active: location.pathname === "/dashboard/surgeon",
     },
     {
-      icon: BsArrowDownLeft,
+      icon: LuInbox,
       label: "Incoming",
       path: "/dashboard/surgeon/incoming",
       active: fromIncoming || location.pathname.startsWith("/dashboard/surgeon/incoming"),
     },
     {
-      icon: GrTask,
-      label: "Assigned Task",
+      icon: LuBedDouble,
+      label: "Admitted",
+      path: "/admitted-patients",
+      active: location.pathname === "/admitted-patients",
+      count: "admitted",
+    },
+    {
+      icon: LuListTodo,
+      label: "Nurse Tasks",
       path: "/dashboard/surgeon/assignedTask",
       active: location.pathname.startsWith("/dashboard/surgeon/assignedTask"),
     },
     {
-      icon: TbCalendarPlus,
+      icon: LuCalendarClock,
       label: "Appointments",
       path: "/dashboard/surgeon/appointments",
       active: location.pathname.startsWith("/dashboard/surgeon/appointments"),
     },
     {
-      icon: FaFileMedical,
+      icon: LuNotebookPen,
       label: "Surgical Notes",
       path: "/dashboard/surgeon/surgical-notes",
       active: location.pathname.startsWith("/dashboard/surgeon/surgical-notes"),

@@ -20,8 +20,7 @@ const DevelopLogin = lazy(() => import("@/pages/auth/DevelopLogin"));
 const SystemHealthPage = lazy(() => import("@/pages/developer/SystemHealthPage"));
 
 const NurseDashboard = lazy(() => import("@/pages/nurse/dashboard/NurseDashboard"));
-const AssignedTask = lazy(() => import("@/pages/nurse/assignedTask/AssignedTask"));
-const Task = lazy(() => import("@/pages/nurse/assignedTask/AssignedTask"));
+const NurseTasks = lazy(() => import("@/pages/shared/NurseTasks"));
 const ViewAllPatientVitals = lazy(() => import("@/pages/nurse/patientVitals/ViewAllPatientVitals"));
 const ViewAllAdmission = lazy(() => import("@/pages/nurse/patientVitals/ViewAllAdmission"));
 const NurseAntenatalRecords = lazy(() => import("@/pages/nurse/patientVitals/NurseAntenatalRecords"));
@@ -30,7 +29,6 @@ const NurseAntenatalForm = lazy(() => import("@/pages/nurse/patientVitals/NurseA
 const Appointmentss = lazy(() => import("@/pages/nurse/appointment/Appointment"));
 
 const SurgeonDashboard = lazy(() => import("@/pages/surgeon/dashboard/SurgeonDashboard"));
-const SurgeonAssignedTask = lazy(() => import("@/pages/surgeon/assignedTask/AssignedTask"));
 const SurgeonAppointments = lazy(() => import("@/pages/surgeon/appointment/Appointment"));
 const SurgeonIncoming = lazy(() => import("@/pages/surgeon/incoming/SurgeonIncoming"));
 const WriteSurgicalNote = lazy(() => import("@/pages/surgeon/incoming/WriteSurgicalNote"));
@@ -90,7 +88,6 @@ const MDAllPatients = lazy(() => import("@/pages/medical-director/allPatients/Al
 const MDAttendedToday = lazy(() => import("@/pages/medical-director/attended-today/AttendedToday"));
 const MDPatients = lazy(() => import("@/pages/medical-director/patients/Patients"));
 const MDAppointment = lazy(() => import("@/pages/medical-director/appiontments/Appointment"));
-const MDTask = lazy(() => import("@/pages/medical-director/assignTask/Task"));
 const MDAdmittedList = lazy(() => import("@/pages/medical-director/admitted/AdmittedList"));
 const MDApprovals = lazy(() => import("@/pages/medical-director/approvals/MDApprovals"));
 const MDAdmittedPatient = lazy(() => import("@/pages/medical-director/admitted/AdmittedPatient"));
@@ -98,6 +95,7 @@ const MDAdmittedPatient = lazy(() => import("@/pages/medical-director/admitted/A
 // Admin Dashboard
 const AdminDashboard = lazy(() => import("@/pages/admin/dashboard/AdminDashboard"));
 const AdminDiscounts = lazy(() => import("@/pages/admin/discounts/AdminDiscounts"));
+const AdmittedPatients = lazy(() => import("@/pages/shared/AdmittedPatients"));
 const CriticalAlerts = lazy(() => import("@/pages/shared/CriticalAlerts"));
 const StaffRota = lazy(() => import("@/pages/shared/StaffRota"));
 const Stocks = lazy(() => import("@/pages/admin/stocks/Stocks"));
@@ -407,7 +405,7 @@ const AppRoutes = () => {
       } />
       <Route path="/dashboard/nurse/assignedTask" element={
         <ProtectedRoute allowedRoles={['nurse']}>
-          <AssignedTask />
+          <NurseTasks />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/nurse/patient" element={
@@ -684,7 +682,7 @@ const AppRoutes = () => {
       
       <Route path="/dashboard/doctor/assign-task" element={
         <ProtectedRoute allowedRoles={['doctor']}>
-          <Task />
+          <NurseTasks />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/doctor/lab-results" element={
@@ -866,7 +864,7 @@ const AppRoutes = () => {
       } />
       <Route path="/dashboard/medical-director/assign-task" element={
         <ProtectedRoute allowedRoles={['medical-director']}>
-          <MDTask />
+          <NurseTasks />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/medical-director/admitted" element={
@@ -975,6 +973,11 @@ const AppRoutes = () => {
       <Route path="/dashboard/admin/discounts" element={
         <ProtectedRoute allowedRoles={['admin']}>
           <AdminDiscounts />
+        </ProtectedRoute>
+      } />
+      <Route path="/admitted-patients" element={
+        <ProtectedRoute allowedRoles={['front-desk', 'frontdesk', 'human-resource', 'hr', 'surgeon', 'accountant', 'account-officer']}>
+          <AdmittedPatients />
         </ProtectedRoute>
       } />
       <Route path="/critical-results" element={
@@ -1409,7 +1412,7 @@ const AppRoutes = () => {
       } />
       <Route path="/dashboard/surgeon/assignedTask" element={
         <ProtectedRoute allowedRoles={['surgeon']}>
-          <SurgeonAssignedTask />
+          <NurseTasks />
         </ProtectedRoute>
       } />
 

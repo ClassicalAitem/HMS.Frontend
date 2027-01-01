@@ -1,9 +1,6 @@
 import React from "react";
+import { LuBedDouble, LuCalendarClock, LuFlaskConical, LuInbox, LuLayoutDashboard, LuListTodo, LuUserCheck } from "react-icons/lu";
 import { useLocation } from "react-router-dom";
-import { FaThLarge, FaUserCheck, FaBed } from "react-icons/fa";
-import { FaVials } from "react-icons/fa6";
-import { RiArrowLeftRightFill } from "react-icons/ri";
-import { TbCalendarPlus } from "react-icons/tb";
 import { useNotifications } from "@/contexts/NotificationContext";
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
@@ -20,39 +17,46 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: FaThLarge,
+      icon: LuLayoutDashboard,
       label: "Dashboard",
       path: "/dashboard/doctor",
       active: location.pathname === "/dashboard/doctor",
     },
     {
-      icon: RiArrowLeftRightFill,
+      icon: LuInbox,
       label: "Incoming",
       path: "/dashboard/doctor/incoming",
       active: isIncomingActive,
       badge: isIncomingActive ? 0 : incomingCount,
     },
     {
-      icon: FaBed,
+      icon: LuBedDouble,
       label: "Admission",
       path: "/dashboard/doctor/admitted",
+      count: "admitted",
       active: isAdmittedActive,
     },
     {
-      icon: FaVials,
+      icon: LuListTodo,
+      label: "Nurse Tasks",
+      path: "/dashboard/doctor/assign-task",
+      active: location.pathname === "/dashboard/doctor/assign-task",
+    },
+    {
+      icon: LuFlaskConical,
       label: "Lab results",
       path: "/dashboard/doctor/lab-results",
       active: location.pathname.startsWith("/dashboard/doctor/lab-results"),
       badge: labReadyCount,
     },
     {
-      icon: FaUserCheck,
+      icon: LuUserCheck,
       label: "Attended Today",
       path: "/dashboard/doctor/attended-today",
       active: location.pathname === "/dashboard/doctor/attended-today",
     },
     {
-      icon: TbCalendarPlus,
+      icon: LuCalendarClock,
       label: "Appointments",
       path: "/dashboard/doctor/appointments",
       active: location.pathname.startsWith("/dashboard/doctor/appointments"),

@@ -1,6 +1,6 @@
 import React from "react";
+import { LuBadgePercent, LuBedDouble, LuCalendarDays, LuClock, LuHeartPulse, LuLayoutDashboard, LuStethoscope, LuUserCog, LuUsers } from "react-icons/lu";
 import { useLocation } from "react-router-dom";
-import { FaThLarge, FaUsers, FaUserMd, FaUserNurse, FaIdBadge, FaUserFriends, FaPercent, FaCalendarAlt } from "react-icons/fa";
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
 const Sidebar = ({ onCloseSidebar }) => {
@@ -8,49 +8,56 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: FaThLarge,
+      icon: LuLayoutDashboard,
       label: "HR Dashboard",
       path: "/dashboard/hr",
       active: location.pathname === "/dashboard/hr",
     },
     {
-      icon: FaUserMd,
+      icon: LuStethoscope,
       label: "Doctor Queue",
       path: "/dashboard/hr/doctor-queue",
       active: location.pathname === "/dashboard/hr/doctor-queue",
     },
     {
-      icon: FaUserNurse,
+      icon: LuHeartPulse,
       label: "Nurse / Vitals Queue",
       path: "/dashboard/hr/nurse-queue",
       active: location.pathname === "/dashboard/hr/nurse-queue",
     },
     {
-      icon: FaUserFriends,
+      icon: LuUsers,
       label: "Patient Directory",
       path: "/dashboard/hr/patients",
       active: location.pathname.startsWith("/dashboard/hr/patients"),
     },
     {
-      icon: FaUsers,
+      icon: LuBedDouble,
+      label: "Admitted",
+      path: "/admitted-patients",
+      active: location.pathname === "/admitted-patients",
+      count: "admitted",
+    },
+    {
+      icon: LuUserCog,
       label: "Staff & Leave Management",
       path: "/dashboard/hr/staff",
       active: location.pathname.startsWith("/dashboard/hr/staff"),
     },
     {
-      icon: FaCalendarAlt,
+      icon: LuCalendarDays,
       label: "Rota & Leave",
       path: "/staff/rota",
       active: location.pathname.startsWith("/staff/rota"),
     },
     {
-      icon: FaIdBadge,
+      icon: LuClock,
       label: "Staff Attendance Logs",
       path: "/dashboard/hr/attendance",
       active: location.pathname === "/dashboard/hr/attendance",
     },
     {
-      icon: FaPercent,
+      icon: LuBadgePercent,
       label: "Discounts",
       path: "/dashboard/hr/discounts",
       active: location.pathname === "/dashboard/hr/discounts",

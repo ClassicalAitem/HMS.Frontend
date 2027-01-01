@@ -15,7 +15,7 @@ export const PatientLine = ({ item }) => (
   </span>
 );
 
-export const PatientTagSelector = ({ selectedPatient, onSelectPatient }) => {
+export const PatientTagSelector = ({ selectedPatient, onSelectPatient, label = "Tag patient" }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
@@ -139,7 +139,7 @@ export const PatientTagSelector = ({ selectedPatient, onSelectPatient }) => {
           aria-expanded={isOpen}
           className="btn btn-ghost btn-sm font-normal text-base-content/70"
         >
-          <FaHospitalUser /> Tag patient
+          <FaHospitalUser /> {label}
         </button>
       )}
 

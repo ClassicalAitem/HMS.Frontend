@@ -1,12 +1,12 @@
 import React from 'react';
+import { LuActivity, LuHospital, LuLifeBuoy, LuShieldCheck, LuSquareTerminal } from "react-icons/lu";
 import { useLocation } from 'react-router-dom';
-import { FaTerminal, FaHeartbeat, FaHospital, FaShieldAlt, FaTicketAlt } from 'react-icons/fa';
 import SidebarShell from '@/components/common/shell/SidebarShell';
 import { getSuperAdminMenu } from '@/components/superadmin/dashboard/superAdminMenu';
 import { useAppSelector } from '@/store/hooks';
 import { normalizeRole } from '@/utils/rolePaths';
 
-const HOSPITAL = { icon: FaHospital, label: 'Hospital' };
+const HOSPITAL = { icon: LuHospital, label: 'Hospital' };
 
 const DeveloperSidebar = ({ onCloseSidebar }) => {
   const { pathname } = useLocation();
@@ -14,20 +14,20 @@ const DeveloperSidebar = ({ onCloseSidebar }) => {
 
   const technicalItems = [
     {
-      icon: FaHeartbeat,
+      icon: LuActivity,
       label: 'Server status',
       path: '/developer/health',
       active: pathname === '/developer/health',
       section: 'Server',
     },
     {
-      icon: FaTerminal,
+      icon: LuSquareTerminal,
       label: 'Server logs',
       path: '/developer/logs',
       active: pathname === '/developer/logs',
     },
     {
-      icon: FaTicketAlt,
+      icon: LuLifeBuoy,
       label: 'Support tickets',
       path: '/tickets',
       active: pathname.startsWith('/tickets'),
@@ -38,7 +38,7 @@ const DeveloperSidebar = ({ onCloseSidebar }) => {
   const isDeveloper = normalizeRole(user) === 'developer';
   if (isDeveloper) {
     technicalItems.push({
-      icon: FaShieldAlt,
+      icon: LuShieldCheck,
       label: 'Two-step sign-in',
       path: '/developer/two-factor',
       active: pathname === '/developer/two-factor',
@@ -47,7 +47,9 @@ const DeveloperSidebar = ({ onCloseSidebar }) => {
   const hospitalItems = isDeveloper ? getSuperAdminMenu(pathname) : [];
   const items = [
     ...technicalItems,
-    ...hospitalItems.map((item) => ({ ...item, fold: HOSPITAL })),
+    // Kept outside the fold so its number is always on screen
+    ...hospitalItems.filter((item) => item.count),
+    ...hospitalItems.filter((item) => !item.count).map((item) => ({ ...item, fold: HOSPITAL })),
   ];
 
   return <SidebarShell items={items} onCloseSidebar={onCloseSidebar} />;

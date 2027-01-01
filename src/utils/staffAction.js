@@ -48,6 +48,9 @@ const SPECIAL = [
   ['PATCH user/changePassword', 'Changed a password'],
   ['PATCH user/profile', 'Updated their profile'],
   ['PATCH user', 'Updated a staff account'],
+  ['POST task', 'Gave the nurses a task'],
+  ['PATCH task', 'Updated a nursing task'],
+  ['DELETE task', 'Removed a nursing task'],
   ['POST schedule', 'Set staff shifts'],
 ];
 

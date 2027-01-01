@@ -107,8 +107,9 @@ const Header = ({ onToggleSidebar }) => {
         </div>
 
         <div className="flex min-w-0 flex-1 items-center gap-2 px-3 lg:px-4">
-          <button type="button" onClick={onToggleSidebar} className="header-icon lg:hidden" aria-label="Open menu">
+          <button type="button" onClick={onToggleSidebar} className="header-icon lg:hidden" aria-label={unreadCount ? `Open menu, ${unreadCount} unread messages` : "Open menu"}>
             <FiMenu className="h-5 w-5" />
+            {unreadCount > 0 && <span className="header-dot">{unreadCount > 9 ? "9+" : unreadCount}</span>}
           </button>
           <button
             type="button"
@@ -157,16 +158,19 @@ const Header = ({ onToggleSidebar }) => {
               </button>
             )}
             <NotificationMenu />
-            <button
-              type="button"
-              onClick={() => setIsChatOpen(true)}
-              className="header-icon"
-              title="Messages"
-              aria-label={unreadCount ? `Messages, ${unreadCount} unread` : "Messages"}
-            >
-              <FiMessageSquare className="h-[1.1rem] w-[1.1rem]" />
-              {unreadCount > 0 && <span className="header-dot">{unreadCount > 9 ? "9+" : unreadCount}</span>}
-            </button>
+            {/* Messages is in the sidebar. Only a page without one still needs it here. */}
+            {!onToggleSidebar && (
+              <button
+                type="button"
+                onClick={() => setIsChatOpen(true)}
+                className="header-icon"
+                title="Messages"
+                aria-label={unreadCount ? `Messages, ${unreadCount} unread` : "Messages"}
+              >
+                <FiMessageSquare className="h-[1.1rem] w-[1.1rem]" />
+                {unreadCount > 0 && <span className="header-dot">{unreadCount > 9 ? "9+" : unreadCount}</span>}
+              </button>
+            )}
             <span className="hidden items-center gap-1 sm:flex">
               <ThemeSwitcher />
               <button type="button" onClick={() => window.location.reload()} className="header-icon" title="Refresh page" aria-label="Refresh page">

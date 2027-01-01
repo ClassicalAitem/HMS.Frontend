@@ -1,8 +1,5 @@
 import React from 'react';
-import { MdOutlineDashboard } from "react-icons/md";
-import { GoArrowDownLeft, GoPerson, GoCreditCard } from "react-icons/go";
-import { IoReceiptOutline } from "react-icons/io5";
-import { FaUserInjured, FaBed } from "react-icons/fa";
+import { LuBedDouble, LuCreditCard, LuFootprints, LuInbox, LuLayoutDashboard, LuReceipt, LuUsers } from "react-icons/lu";
 import { useLocation } from 'react-router-dom';
 import { useNotifications } from '@/contexts/NotificationContext';
 import SidebarShell from "@/components/common/shell/SidebarShell";
@@ -17,44 +14,45 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: MdOutlineDashboard,
+      icon: LuLayoutDashboard,
       label: 'Dashboard',
       path: '/cashier/dashboard',
       active: location.pathname === '/cashier/dashboard' || location.pathname === '/cashier/dashboard'
     },
     {
-      icon: GoArrowDownLeft,
+      icon: LuInbox,
       label: 'Incoming',
       path: '/cashier/incoming',
       active: isOnIncoming,
       badge: incomingCount,
     },
     {
-      icon: GoPerson,
+      icon: LuUsers,
       label: 'Patients',
       path: '/cashier/patients',
       active: location.pathname === '/cashier/patients'
     },
     {
-      icon: FaBed,
+      icon: LuBedDouble,
       label: 'Admissions',
       path: '/cashier/admissions',
+      count: 'admitted',
       active: location.pathname === '/cashier/admissions' || location.pathname.startsWith('/cashier/admissions/')
     },
     {
-      icon: FaUserInjured,
+      icon: LuFootprints,
       label: 'OPD Patients',
       path: '/cashier/opd-patients',
       active: location.pathname === '/cashier/opd-patients' || location.pathname.startsWith('/cashier/opd-patient')
     },
     {
-      icon: GoCreditCard,
+      icon: LuCreditCard,
       label: 'Billing Record',
       path: '/cashier/billing-records',
       active: location.pathname === '/cashier/billing-records'
     },
     {
-      icon: IoReceiptOutline,
+      icon: LuReceipt,
       label: 'Payment Receipt',
       path: '/cashier/receipt-records',
       active: location.pathname === '/cashier/receipt-records'

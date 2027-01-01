@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useEffect, useCallback, useRef } from "react";
 import { useAppSelector } from "@/store/hooks";
 import { connectSocket, getSocket } from "@/services/socket";
 import chatAPI from "@/services/api/chatAPI";
 import { showChatToast } from "@/components/chat/chatToast";
 import { isChatOnScreen } from "@/utils/openChat";
+import { setUnreadChats, useShell } from "@/components/common/shell/shellStore";
 
 // Play a clear, audible two-note "ti-tick" alert for incoming messages
 const playNotificationSound = () => {
@@ -48,7 +49,7 @@ const playNotificationSound = () => {
 
 export const useChatSocket = () => {
   const { isAuthenticated, user } = useAppSelector((state) => state.auth);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const unreadCount = useShell("unreadChats");
   const seenMessagesRef = useRef(new Set());
 
   const refreshUnreadCount = useCallback(async () => {
@@ -56,7 +57,7 @@ export const useChatSocket = () => {
     try {
       const res = await chatAPI.getUnreadSummary();
       const count = res?.data?.unreadConversationsCount || 0;
-      setUnreadCount(count);
+      setUnreadChats(count);
     } catch {
       // Ignore background fetch failure
     }
@@ -76,6 +77,7 @@ export const useChatSocket = () => {
 
     const socket = getSocket();
 
+    let readTimer;
     const handleNewMessage = (payload) => {
       const msg = payload?.message;
       const convId = payload?.conversation?.id || msg?.conversationId;
@@ -93,7 +95,8 @@ export const useChatSocket = () => {
         const isMention = Array.isArray(msg.mentions) && msg.mentions.includes(userId);
         playNotificationSound();
         showChatToast({ message: msg, conversation: payload.conversation, isMention });
-        setUnreadCount((c) => c + 1);
+        // The number is of chats, not messages, so ask again instead of adding one
+        handleChatRead();
       }
 
       // Dispatch global DOM event so active views can update seamlessly
@@ -126,8 +129,7 @@ export const useChatSocket = () => {
       );
     };
 
-    // Give the read marks a moment to be saved, then correct the number on the icon
-    let readTimer;
+    // Give the message or the read marks a moment to be saved, then correct the number
     const handleChatRead = () => {
       clearTimeout(readTimer);
       readTimer = setTimeout(refreshUnreadCount, 1500);
@@ -155,7 +157,6 @@ export const useChatSocket = () => {
 
   return {
     unreadCount,
-    setUnreadCount,
     refreshUnreadCount,
   };
 };

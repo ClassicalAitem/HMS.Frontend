@@ -1,54 +1,18 @@
 import apiClient from './apiClient';
 
-export const createTask = async (data) => {
-  try {
-    const response = await apiClient.post('/task', data);
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
-};
+const data = (response) => response?.data?.data;
 
-export const getAllTasks = async (params = {}) => {
-  try {
-    const response = await apiClient.get('/task', { params });
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
-};
+/** Every open task this person should see, and the ones finished in the last week. */
+export const getTasks = async () => data(await apiClient.get('/task', { skipErrorToast: true })) ?? [];
 
-export const getTaskById = async (id) => {
-  try {
-    const response = await apiClient.get(`/task/${id}`);
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
-};
+export const getOpenTaskCount = async () =>
+  data(await apiClient.get('/task/open-count', { background: true, skipErrorToast: true }))?.count ?? 0;
 
-export const updateTask = async (id, data) => {
-  try {
-    const response = await apiClient.patch(`/task/${id}`, data);
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
-};
+export const getNurses = async () => data(await apiClient.get('/task/nurses', { skipErrorToast: true })) ?? [];
 
-export const deleteTask = async (id) => {
-  try {
-    const response = await apiClient.delete(`/task/${id}`);
-    return response.data;
-  } catch (error) {
-    throw error;
-  }
-};
+export const createTask = async (task) => data(await apiClient.post('/task', task));
 
-export default {
-  createTask,
-  getAllTasks,
-  getTaskById,
-  updateTask,
-  deleteTask,
-};
+/** The server writes who finished it and when. */
+export const setTaskDone = async (id, completed) => data(await apiClient.patch(`/task/${id}`, { completed }));
+
+export const removeTask = async (id) => apiClient.delete(`/task/${id}`);

@@ -1,11 +1,5 @@
 import React from 'react';
-import { MdOutlineDashboard } from "react-icons/md";
-import { GoArrowDownLeft } from "react-icons/go";
-import { GiMedicines } from "react-icons/gi";
-import { PiWarehouseLight } from "react-icons/pi";
-import { IoPauseCircleSharp } from "react-icons/io5";
-import { TbReportAnalytics } from "react-icons/tb";
-import { FaUserCheck, FaBed } from "react-icons/fa";
+import { LuBedDouble, LuChartColumn, LuInbox, LuLayoutDashboard, LuPackage, LuPill, LuUserCheck, LuUsers } from "react-icons/lu";
 import { useLocation } from 'react-router-dom';
 import { useNotifications } from "@/contexts/NotificationContext";
 import useStockAlerts from "@/hooks/useStockAlerts";
@@ -20,51 +14,52 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: MdOutlineDashboard,
+      icon: LuLayoutDashboard,
       label: 'Dashboard',
       path: '/dashboard/pharmacist',
       active: location.pathname === '/dashboard/pharmacist'
     },
     {
-      icon: GoArrowDownLeft,
+      icon: LuInbox,
       label: 'Incoming',
       path: '/dashboard/pharmacist/incoming',
       active: isOnIncoming,
       badge: incomingCount,
     },
     {
-      icon: IoPauseCircleSharp,
+      icon: LuUsers,
       label: 'Patients',
       path: '/dashboard/pharmacist/patients',
       active: location.pathname === '/dashboard/pharmacist/patients'
     },
     {
-      icon: FaBed,
+      icon: LuBedDouble,
       label: 'Admissions',
       path: '/dashboard/pharmacist/admissions',
+      count: 'admitted',
       active: location.pathname === '/dashboard/pharmacist/admissions' || location.pathname.startsWith('/dashboard/pharmacist/admissions/')
     },
     {
-      icon: FaUserCheck,
+      icon: LuUserCheck,
       label: 'Attended Today',
       path: '/dashboard/pharmacist/attended-today',
       active: location.pathname === '/dashboard/pharmacist/attended-today'
     },
     {
-      icon: PiWarehouseLight,
+      icon: LuPackage,
       label: 'Inventory & Stocks',
       path: '/dashboard/pharmacist/Inventory&stocks',
       active: location.pathname === '/dashboard/pharmacist/Inventory&stocks',
       badge: stockAlerts?.items.length
     },
     {
-      icon: GiMedicines,
+      icon: LuPill,
       label: 'Drug Dispensation',
       path: '/dashboard/pharmacist/DrugDispensation',
       active: location.pathname === '/dashboard/pharmacist/DrugDispensation'
     },
     {
-      icon: TbReportAnalytics,
+      icon: LuChartColumn,
       label: 'Reports',
       path: '/dashboard/pharmacist/Reports',
       active: location.pathname === '/dashboard/pharmacist/Reports'

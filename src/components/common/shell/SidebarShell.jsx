@@ -2,7 +2,9 @@ import React, { Fragment, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { MdLockOutline } from 'react-icons/md';
 import { FiChevronDown, FiLogOut } from 'react-icons/fi';
+import { LuMessageSquare } from 'react-icons/lu';
 import { useAppSelector } from '@/store/hooks';
+import { useNotifications } from '@/contexts/NotificationContext';
 import { getDisplayName, getInitials, getRoleLabel } from '@/utils/rolePaths';
 import { openLogoutPrompt, usePublishNav, useShell } from './shellStore';
 
@@ -42,13 +44,36 @@ const useFold = (items) => {
 /**
  * One sidebar for every role. Each role supplies only its menu items:
  * { icon, label, path, active, badge, section }. `section` puts a heading above the item.
+ * `count: 'admitted'` shows how many patients are admitted, `count: 'tasks'` a nurse's open tasks.
+ * Messages is added for every role: right under Incoming, or second where there is no Incoming.
  * Items with the same `fold: { icon, label }` go under one button that opens and closes them.
  */
-const SidebarShell = ({ items, onCloseSidebar }) => {
+const SidebarShell = ({ items: roleItems, onCloseSidebar }) => {
   const location = useLocation();
+  const { admittedCount, openTaskCount } = useNotifications();
+  const unreadChats = useShell('unreadChats');
   const collapsed = useShell('collapsed');
   const { user } = useAppSelector((state) => state.auth);
-  usePublishNav(items);
+  const menu = roleItems.map((item) => {
+    if (item.count === 'admitted') return { ...item, badge: admittedCount, badgeWord: 'admitted', quietBadge: true };
+    if (item.count === 'tasks') return { ...item, badge: openTaskCount, badgeWord: 'to do' };
+    return item;
+  });
+  const messagesAt = Math.max(0, menu.findIndex((item) => item.label === 'Incoming')) + 1;
+  // The header and the search box already list Messages themselves
+  usePublishNav(menu);
+  const items = [
+    ...menu.slice(0, messagesAt),
+    {
+      icon: LuMessageSquare,
+      label: 'Messages',
+      path: '/messages',
+      active: location.pathname.startsWith('/messages'),
+      badge: unreadChats,
+      badgeWord: 'unread',
+    },
+    ...menu.slice(messagesAt),
+  ];
   const fold = useFold(items);
 
   const photo = user?.profilePicture || user?.profileImage;
@@ -57,7 +82,7 @@ const SidebarShell = ({ items, onCloseSidebar }) => {
   return (
     <aside data-sidebar="true" className="flex h-full w-full flex-col border-r border-base-300 bg-base-100 pt-16">
       <nav aria-label="Main menu" className="min-h-0 flex-1 space-y-1 overflow-y-auto overflow-x-hidden px-3 py-4">
-        {items.map(({ icon: Icon, label, path, active, badge, section, fold: group }) => (
+        {items.map(({ icon: Icon, label, path, active, badge, badgeWord = 'waiting', quietBadge, section, fold: group }) => (
           <Fragment key={path}>
           {section && (
             <p className="shell-label px-3 pb-1 pt-3 text-xs font-semibold text-base-content/60 first:pt-0">{section}</p>
@@ -86,7 +111,10 @@ const SidebarShell = ({ items, onCloseSidebar }) => {
             <Icon className="h-[1.15rem] w-[1.15rem] shrink-0" />
             <span className="shell-label flex-1 truncate">{label}</span>
             {Boolean(badge) && (
-              <span className="shell-badge" aria-label={typeof badge === 'number' ? `${badge} waiting` : undefined}>
+              <span
+                className={`shell-badge ${quietBadge ? 'shell-badge-quiet' : ''}`}
+                aria-label={typeof badge === 'number' ? `${badge} ${badgeWord}` : undefined}
+              >
                 {formatBadge(badge)}
               </span>
             )}

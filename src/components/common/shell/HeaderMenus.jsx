@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FiBell, FiMoon, FiSun, FiUser, FiLock, FiLogOut, FiCommand, FiCalendar } from 'react-icons/fi';
-import { FaVial, FaUserClock } from 'react-icons/fa';
+import { FaClipboardList, FaVial, FaUserClock } from 'react-icons/fa';
 import { useAppSelector } from '@/store/hooks';
 import { useNotifications } from '@/contexts/NotificationContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -53,7 +53,7 @@ export const NotificationMenu = () => {
   const navigate = useNavigate();
   const nav = useShell('nav');
   const { feed, unreadFeed, markFeedRead, clearFeed } = useNotifications();
-  const pathFor = (type) => type === 'shift' ? '/staff/rota' : nav.find((i) => (type === 'lab' ? /lab-?results/i : /\/incoming$/).test(i.path))?.path;
+  const pathFor = (type) => type === 'shift' ? '/staff/rota' : nav.find((i) => (type === 'lab' ? /lab-?results/i : type === 'task' ? /assign(ed)?-?task$/i : /\/incoming$/).test(i.path))?.path;
 
   return (
     <Popover
@@ -84,7 +84,7 @@ export const NotificationMenu = () => {
           ) : (
             <ul className="max-h-[60vh] divide-y divide-base-200 overflow-y-auto">
               {feed.map((n) => {
-                const Icon = n.type === 'lab' ? FaVial : FaUserClock;
+                const Icon = n.type === 'lab' ? FaVial : n.type === 'task' ? FaClipboardList : FaUserClock;
                 const path = pathFor(n.type);
                 return (
                   <li key={n.id}>

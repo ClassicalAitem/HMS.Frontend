@@ -10,6 +10,17 @@ export const getAdmissions = async (params = {}, options = {}) => {
   }
 }
 
+/** Keeps itself quiet: the menu asks for it in the background. */
+export const getAdmittedCount = async () => {
+  const response = await apiClient.get('/admission/admitted-count', { background: true, skipErrorToast: true })
+  return response.data?.data?.count ?? 0
+}
+
+export const getAdmittedNow = async () => {
+  const response = await apiClient.get('/admission/admitted-now', { skipErrorToast: true })
+  return response.data?.data ?? []
+}
+
 export const getAdmissionHistory = async (params = {}) => {
   try {
     const response = await apiClient.get('/admission/history', { params })

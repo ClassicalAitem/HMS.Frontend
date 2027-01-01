@@ -1,8 +1,5 @@
 import React from 'react';
-import { SlCalender } from "react-icons/sl";
-import { IoReceiptOutline } from "react-icons/io5";
-import { MdOutlineDashboard, MdFormatListBulletedAdd } from "react-icons/md";
-import { GoPerson } from "react-icons/go";
+import { LuBedDouble, LuCalendarClock, LuFootprints, LuLayoutDashboard, LuReceipt, LuUserPlus, LuUsers } from "react-icons/lu";
 import { useLocation } from 'react-router-dom';
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
@@ -13,37 +10,44 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: MdOutlineDashboard,
+      icon: LuLayoutDashboard,
       label: 'Dashboard',
       path: '/frontdesk/dashboard',
       active: location.pathname === '/frontdesk/dashboard'
     },
     {
-      icon: GoPerson,
+      icon: LuUsers,
       label: 'Patients',
       path: '/frontdesk/patients',
       active: location.pathname.startsWith('/frontdesk/patients')
     },
     {
-      icon: GoPerson,
+      icon: LuFootprints,
       label: 'OPD Patients',
       path: '/frontdesk/opd-patients',
       active: location.pathname.startsWith('/frontdesk/opd-patients')
     },
     {
-      icon: MdFormatListBulletedAdd,
+      icon: LuBedDouble,
+      label: 'Admitted',
+      path: '/admitted-patients',
+      active: location.pathname === '/admitted-patients',
+      count: 'admitted',
+    },
+    {
+      icon: LuUserPlus,
       label: 'Registration',
       path: '/frontdesk/registration',
       active: location.pathname === '/frontdesk/registration'
     },
     {
-      icon: SlCalender,
+      icon: LuCalendarClock,
       label: 'Appointments',
       path: '/frontdesk/appointments',
       active: location.pathname === '/frontdesk/appointments'
     },
     {
-      icon: IoReceiptOutline,
+      icon: LuReceipt,
       label: 'Payment Records',
       path: '/frontdesk/payment-records',
       active: location.pathname === '/frontdesk/payment-records'

@@ -1,9 +1,6 @@
 import React from "react";
+import { LuBadgeCheck, LuBedDouble, LuCalendarClock, LuFlaskConical, LuInbox, LuLayoutDashboard, LuListTodo, LuTriangleAlert, LuUserCheck, LuUsers } from "react-icons/lu";
 import { useLocation } from "react-router-dom";
-import { FaThLarge, FaUsers, FaUserCheck, FaBed, FaClipboardCheck, FaExclamationTriangle } from "react-icons/fa";
-import { FaVials } from "react-icons/fa6";
-import { RiArrowLeftRightFill } from "react-icons/ri";
-import { TbCalendarPlus } from "react-icons/tb";
 import { useNotifications } from "@/contexts/NotificationContext";
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
@@ -20,44 +17,51 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: FaThLarge,
+      icon: LuLayoutDashboard,
       label: "Dashboard",
       path: "/dashboard/medical-director",
       active: location.pathname === "/dashboard/medical-director",
     },
     {
-      icon: RiArrowLeftRightFill,
+      icon: LuInbox,
       label: "Incoming",
       path: "/dashboard/medical-director/incoming",
       active: isIncomingActive,
       badge: isIncomingActive ? 0 : incomingCount,
     },
     {
-      icon: FaBed,
+      icon: LuBedDouble,
       label: "Admission",
       path: "/dashboard/medical-director/admitted",
+      count: "admitted",
       active: isAdmittedActive,
     },
     {
-      icon: FaClipboardCheck,
+      icon: LuListTodo,
+      label: "Nurse Tasks",
+      path: "/dashboard/medical-director/assign-task",
+      active: location.pathname === "/dashboard/medical-director/assign-task",
+    },
+    {
+      icon: LuBadgeCheck,
       label: "Approvals",
       path: "/dashboard/medical-director/approvals",
       active: location.pathname.startsWith("/dashboard/medical-director/approvals"),
     },
     {
-      icon: FaUserCheck,
+      icon: LuUserCheck,
       label: "Attended Today",
       path: "/dashboard/medical-director/attended-today",
       active: location.pathname === "/dashboard/medical-director/attended-today",
     },
     {
-      icon: TbCalendarPlus,
+      icon: LuCalendarClock,
       label: "Appointments",
       path: "/dashboard/medical-director/appointments",
       active: location.pathname === "/dashboard/medical-director/appointments",
     },
     {
-      icon: FaUsers,
+      icon: LuUsers,
       label: "Patients",
       path: "/dashboard/medical-director/patients",
       active:
@@ -66,14 +70,14 @@ const Sidebar = ({ onCloseSidebar }) => {
         location.pathname.startsWith("/dashboard/medical-director/patient"),
     },
     {
-      icon: FaVials,
+      icon: LuFlaskConical,
       label: "Lab results",
       path: "/dashboard/medical-director/labResults",
       active: location.pathname.startsWith("/dashboard/medical-director/labResults"),
       badge: labReadyCount,
     },
     {
-      icon: FaExclamationTriangle,
+      icon: LuTriangleAlert,
       label: "Critical results",
       path: "/critical-results",
       active: location.pathname === "/critical-results",

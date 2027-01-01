@@ -1,6 +1,6 @@
 import React from "react";
+import { LuBedDouble, LuBookOpen, LuHandCoins, LuLayoutDashboard, LuPill, LuTrendingUp, LuUsers, LuWallet } from "react-icons/lu";
 import { useLocation } from "react-router-dom";
-import { FaThLarge, FaMoneyBillWave, FaReceipt, FaBoxes, FaBook, FaUsers, FaHandHoldingUsd } from "react-icons/fa";
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
 const Sidebar = ({ onCloseSidebar }) => {
@@ -8,43 +8,50 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: FaThLarge,
+      icon: LuLayoutDashboard,
       label: "Dashboard",
       path: "/accountant/dashboard",
       active: location.pathname === "/accountant/dashboard",
     },
     {
-      icon: FaMoneyBillWave,
+      icon: LuTrendingUp,
       label: "Revenue & Channels",
       path: "/accountant/revenue",
       active: location.pathname === "/accountant/revenue",
     },
     {
-      icon: FaReceipt,
+      icon: LuWallet,
       label: "Expenses",
       path: "/accountant/expenses",
       active: location.pathname === "/accountant/expenses",
     },
     {
-      icon: FaHandHoldingUsd,
+      icon: LuHandCoins,
       label: "Owed to Patients",
       path: "/accountant/owed",
       active: location.pathname === "/accountant/owed",
     },
     {
-      icon: FaBook,
+      icon: LuBookOpen,
       label: "Account Ledger",
       path: "/accountant/ledger",
       active: location.pathname === "/accountant/ledger",
     },
     {
-      icon: FaUsers,
+      icon: LuUsers,
       label: "Patients & Dependants",
       path: "/accountant/patients",
       active: location.pathname.startsWith("/accountant/patients"),
     },
     {
-      icon: FaBoxes,
+      icon: LuBedDouble,
+      label: "Admitted",
+      path: "/admitted-patients",
+      active: location.pathname === "/admitted-patients",
+      count: "admitted",
+    },
+    {
+      icon: LuPill,
       label: "Drugs & Consumables",
       path: "/accountant/inventory-balance",
       active: location.pathname === "/accountant/inventory-balance",

@@ -40,12 +40,9 @@ const TaskAssigned = ({ tasksCount = 0, incoming = [], loading = false, onRefres
                 <h3 className="text-sm sm:text-base font-bold text-base-content">
                   Tasks Assigned
                 </h3>
-                <p className="text-xs text-base-content/60">Today&apos;s vitals & care target</p>
+                <p className="text-xs text-base-content/60">Given to you or to all nurses</p>
               </div>
             </div>
-            <span className="badge badge-primary badge-outline badge-sm font-semibold">
-              Today
-            </span>
           </div>
 
           <div className="py-2">
@@ -57,7 +54,7 @@ const TaskAssigned = ({ tasksCount = 0, incoming = [], loading = false, onRefres
                   {tasksCount}
                 </span>
                 <span className="text-xs font-semibold text-base-content/60">
-                  observations recorded
+                  still to do
                 </span>
               </div>
             )}
@@ -65,10 +62,10 @@ const TaskAssigned = ({ tasksCount = 0, incoming = [], loading = false, onRefres
 
           <div className="pt-2 border-t border-base-200">
             <button
-              onClick={() => navigate('/dashboard/nurse/incoming')}
+              onClick={() => navigate('/dashboard/nurse/assignedTask')}
               className="btn btn-sm btn-outline btn-primary w-full rounded-xl gap-2 font-medium"
             >
-              <span>View Incoming Work Queue</span>
+              <span>Open my tasks</span>
               <RiArrowRightLine className="w-4 h-4" />
             </button>
           </div>

@@ -1,125 +1,125 @@
-import { MdOutlineDashboard, MdSupervisorAccount, MdSecurity, MdSettings, MdAnalytics, MdCalendarMonth, MdPregnantWoman, MdBiotech, MdEventNote, MdAccessTime, MdDirectionsWalk, MdInventory2 } from "react-icons/md";
-import { FaBed, FaFileInvoiceDollar, FaClipboardCheck, FaProcedures, FaIdCard, FaExclamationTriangle, FaHandHoldingUsd } from "react-icons/fa";
+import { LuBaby, LuBadgeCheck, LuBedDouble, LuCalendarClock, LuCalendarDays, LuChartColumn, LuClock, LuCreditCard, LuFootprints, LuHandCoins, LuIdCard, LuLayoutDashboard, LuMicroscope, LuPackage, LuScissors, LuSettings, LuTriangleAlert, LuUserCog, LuUserPlus, LuUsers } from "react-icons/lu";
 
 /** The hospital pages. The super admin and the developer share this list. */
 export const getSuperAdminMenu = (pathname) => {
   return [
     {
-      icon: MdOutlineDashboard,
+      icon: LuLayoutDashboard,
       label: 'Dashboard',
       path: '/dashboard/superadmin',
       active: pathname === '/dashboard/superadmin'
     },
     {
-      icon: MdAnalytics,
+      icon: LuChartColumn,
       label: 'Generate Reports',
       path: '/superadmin/reports',
       active: pathname === '/superadmin/reports'
     },
     {
-      icon: MdSupervisorAccount,
+      icon: LuUserCog,
       label: 'Manage Users',
       path: '/superadmin/users',
       active: pathname === '/superadmin/users'
     },
     {
-      icon: MdEventNote,
+      icon: LuCalendarDays,
       label: 'Rota & Leave',
       path: '/staff/rota',
       active: pathname.startsWith('/staff/rota'),
     },
     {
-      icon: FaExclamationTriangle,
+      icon: LuTriangleAlert,
       label: 'Critical results',
       path: '/critical-results',
       active: pathname === '/critical-results',
     },
     {
-      icon: MdAccessTime,
+      icon: LuClock,
       label: 'Attendance',
       path: '/dashboard/hr/attendance',
       active: pathname.startsWith('/dashboard/hr/attendance'),
     },
     {
-      icon: MdSupervisorAccount,
+      icon: LuUsers,
       label: 'Patients',
       path: '/superadmin/patients',
       active: pathname === '/superadmin/patients' || pathname.startsWith('/superadmin/patients/')
     },
     {
-      icon: FaFileInvoiceDollar,
+      icon: LuCreditCard,
       label: 'Patient Billings',
       path: '/superadmin/billings',
       active: pathname.startsWith('/superadmin/billings')
     },
     {
-      icon: FaHandHoldingUsd,
+      icon: LuHandCoins,
       label: 'Owed to Patients',
       path: '/superadmin/owed',
       active: pathname === '/superadmin/owed'
     },
     {
-      icon: FaBed,
+      icon: LuBedDouble,
       label: 'Admission',
       path: '/superadmin/admitted',
+      count: 'admitted',
       active: pathname.startsWith('/superadmin/admitted')
     },
     {
-      icon: FaProcedures,
+      icon: LuScissors,
       label: 'Surgeries',
       path: '/dashboard/admin/surgeries',
       active: pathname.startsWith('/dashboard/admin/surgeries'),
     },
     {
-      icon: MdBiotech,
+      icon: LuMicroscope,
       label: 'Lab & Scans',
       path: '/dashboard/admin/diagnostics',
       active: pathname.startsWith('/dashboard/admin/diagnostics'),
     },
     {
-      icon: MdPregnantWoman,
+      icon: LuBaby,
       label: 'Antenatal',
       path: '/dashboard/admin/antenatal',
       active: pathname.startsWith('/dashboard/admin/antenatal'),
     },
     {
-      icon: MdDirectionsWalk,
+      icon: LuFootprints,
       label: 'Walk-in Patients',
       path: '/dashboard/admin/opd',
       active: pathname.startsWith('/dashboard/admin/opd'),
     },
     {
-      icon: FaIdCard,
+      icon: LuIdCard,
       label: 'HMO Attendance',
       path: '/dashboard/admin/hmo-attendance',
       active: pathname.startsWith('/dashboard/admin/hmo-attendance'),
     },
     {
-      icon: MdInventory2,
+      icon: LuPackage,
       label: 'Supplies',
       path: '/dashboard/admin/supplies',
       active: pathname.startsWith('/dashboard/admin/supplies'),
     },
     {
-      icon: FaClipboardCheck,
+      icon: LuBadgeCheck,
       label: 'Approvals',
       path: '/superadmin/approvals',
       active: pathname.startsWith('/superadmin/approvals')
     },
     {
-      icon: MdCalendarMonth,
+      icon: LuCalendarClock,
       label: 'Appointments',
       path: '/superadmin/appointments',
       active: pathname.startsWith('/superadmin/appointments')
     },
     {
-      icon: MdSecurity,
+      icon: LuUserPlus,
       label: 'Registration',
       path: '/superadmin/registration',
       active: pathname === '/superadmin/registration'
     },
     {
-      icon: MdSettings,
+      icon: LuSettings,
       label: 'Settings',
       path: '/superadmin/settings',
       active: pathname.startsWith('/superadmin/settings')

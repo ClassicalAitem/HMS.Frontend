@@ -4,6 +4,9 @@ import { useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { connectSocket, disconnectSocket, getSocket } from '@/services/socket';
 import { getQueueCount } from '@/services/api/notificationAPI';
+import { getOpenTaskCount } from '@/services/api/taskAPI';
+import { getAdmittedCount } from '@/services/api/admissionApi';
+import { setUnreadChats } from '@/components/common/shell/shellStore';
 import { getPatients } from '@/services/api/patientsAPI';
 import { getDependants } from '@/services/api/dependantAPI';
 import { showErrorToast } from '@/utils/errorHandler';
@@ -23,6 +26,10 @@ export const NotificationProvider = ({ children }) => {
   const navigateRef = useRef(navigate);
   const [incomingCount, setIncomingCount] = useState(0);
   const [labReadyCount, setLabReadyCount] = useState(0);
+  const [admittedCount, setAdmittedCount] = useState(0);
+  const [openTaskCount, setOpenTaskCount] = useState(0);
+  const [taskUpdate, setTaskUpdate] = useState(0);
+  const [admittedUpdate, setAdmittedUpdate] = useState(0);
   const [lastUpdate, setLastUpdate] = useState(Date.now());
   const [incomingUpdate, setIncomingUpdate] = useState(0);
   const [labReadyUpdate, setLabReadyUpdate] = useState(0);
@@ -31,6 +38,8 @@ export const NotificationProvider = ({ children }) => {
   const pathnameRef = useRef(location.pathname);
   const lastLabRefreshRef = useRef(0);
   const queueDebounceRef = useRef(null);
+  const admittedDebounceRef = useRef(null);
+  const taskDebounceRef = useRef(null);
 
   // Kept in memory only, never in storage, because entries contain patient names.
   const addToFeed = useCallback((type, payload) => {
@@ -57,6 +66,20 @@ export const NotificationProvider = ({ children }) => {
     getQueueCount(role)
       .then((res) => setIncomingCount(res?.data?.count ?? 0))
       .catch((err) => showErrorToast(err, 'Unable to refresh the queue count.'));
+  }, []);
+
+  const refreshAdmittedCount = useCallback(() => {
+    if (!roleRef.current) return;
+    getAdmittedCount()
+      .then(setAdmittedCount)
+      .catch(() => {}); // The last known number stays.
+  }, []);
+
+  const refreshTaskCount = useCallback(() => {
+    if (String(roleRef.current).toLowerCase().trim() !== 'nurse') return;
+    getOpenTaskCount()
+      .then(setOpenTaskCount)
+      .catch(() => {}); // The last known number stays.
   }, []);
 
   const refreshLabReadyCount = useCallback(async (force = false) => {
@@ -138,6 +161,9 @@ export const NotificationProvider = ({ children }) => {
       disconnectSocket();
       setIncomingCount(0);
       setLabReadyCount(0);
+      setAdmittedCount(0);
+      setOpenTaskCount(0);
+      setUnreadChats(0);
       setFeed([]);
       return;
     }
@@ -146,6 +172,8 @@ export const NotificationProvider = ({ children }) => {
     connectSocket({ userId, role });
 
     refreshQueueCount();
+    refreshAdmittedCount();
+    refreshTaskCount();
     const normalizedRole = String(role).toLowerCase().trim().replace(/[_ ]/g, '-');
     const isClinicalPrescriber = ['doctor', 'medical-director', 'nurse'].includes(normalizedRole);
     if (isClinicalPrescriber) {
@@ -263,6 +291,54 @@ export const NotificationProvider = ({ children }) => {
         refreshQueueCount();
       }, 1500);
     };
+    // A nurse admitted or discharged someone
+    const handleAdmissionChanged = () => {
+      clearTimeout(admittedDebounceRef.current);
+      admittedDebounceRef.current = setTimeout(() => {
+        refreshAdmittedCount();
+        setAdmittedUpdate((update) => update + 1);
+      }, 1000);
+    };
+    socket.on('admission:changed', handleAdmissionChanged);
+
+    // Nursing tasks: given, finished, opened again or removed
+    const handleTaskChanged = () => {
+      clearTimeout(taskDebounceRef.current);
+      taskDebounceRef.current = setTimeout(() => {
+        refreshTaskCount();
+        setTaskUpdate((update) => update + 1);
+      }, 500);
+    };
+    const handleTaskAssigned = (payload) => {
+      if (payload?.byId === userId) return;
+      addToFeed('task', { subjectName: payload?.urgent ? 'Urgent nursing task' : 'New nursing task', status: payload?.by ? `From ${payload.by}` : 'Open your tasks', reason: payload?.title });
+      if (document.visibilityState !== 'visible') return;
+      playChime();
+      toast((t) => (
+        <div className="flex w-full flex-col gap-1">
+          <span className="text-sm font-bold">{payload?.urgent ? 'Urgent nursing task' : 'New nursing task'}</span>
+          <span className="text-sm">{payload?.title}</span>
+          {payload?.by && <span className="text-xs opacity-70">From {payload.by}</span>}
+          <button
+            type="button"
+            className="btn btn-primary btn-sm mt-2 w-full"
+            onClick={() => {
+              toast.dismiss(t.id);
+              navigateRef.current('/dashboard/nurse/assignedTask');
+            }}
+          >
+            Open tasks
+          </button>
+        </div>
+      ), { duration: 15000 });
+    };
+    const handleTaskDone = (payload) => {
+      addToFeed('task', { subjectName: 'Nursing task done', status: payload?.by ? `By ${payload.by}` : 'Done', reason: payload?.title });
+      toast.success(`${payload?.by || 'A nurse'} finished: ${payload?.title}`, { duration: 8000 });
+    };
+    socket.on('task:changed', handleTaskChanged);
+    socket.on('task:assigned', handleTaskAssigned);
+    socket.on('task:done', handleTaskDone);
     socket.on('patient:statusChanged', handleStatusChanged);
     socket.on('queue:midnight-reset', handleStatusChanged);
 
@@ -329,6 +405,8 @@ export const NotificationProvider = ({ children }) => {
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         handleStatusChanged();
+        handleAdmissionChanged();
+        handleTaskChanged();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -337,6 +415,12 @@ export const NotificationProvider = ({ children }) => {
       socket.off('patient:incoming', handleIncoming);
       socket.off('patient:labResultReady', handleLabReady);
       socket.off('patient:statusChanged', handleStatusChanged);
+      socket.off('admission:changed', handleAdmissionChanged);
+      clearTimeout(admittedDebounceRef.current);
+      socket.off('task:changed', handleTaskChanged);
+      socket.off('task:assigned', handleTaskAssigned);
+      socket.off('task:done', handleTaskDone);
+      clearTimeout(taskDebounceRef.current);
       socket.off('queue:midnight-reset', handleStatusChanged);
       socket.off('shift:request', handleShiftRequest);
       socket.off('discharge:approval-requested', handleDischargeRequest);
@@ -345,7 +429,7 @@ export const NotificationProvider = ({ children }) => {
       if (midnightTimer) clearTimeout(midnightTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [isAuthenticated, user, refreshLabReadyCount, refreshQueueCount, addToFeed]);
+  }, [isAuthenticated, user, refreshLabReadyCount, refreshQueueCount, refreshAdmittedCount, refreshTaskCount, addToFeed]);
 
   const clearLabReadyCount = useCallback(() => setLabReadyCount(0), []);
 
@@ -354,6 +438,10 @@ export const NotificationProvider = ({ children }) => {
       value={{
         incomingCount,
         labReadyCount,
+        admittedCount,
+        admittedUpdate,
+        openTaskCount,
+        taskUpdate,
         refreshQueueCount,
         refreshLabReadyCount,
         clearLabReadyCount,

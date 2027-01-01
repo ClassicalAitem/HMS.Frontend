@@ -33,6 +33,7 @@ let state = {
   collapsed: read(RAIL_KEY) === '1',
   textSize: TEXT_SIZES.some((s) => s.id === read(TEXT_KEY)) ? read(TEXT_KEY) : 'normal',
   nav: [],
+  unreadChats: 0,
 };
 const listeners = new Set();
 
@@ -65,6 +66,11 @@ export const toggleRail = () => {
 export const setTextSize = (textSize) => {
   write(TEXT_KEY, textSize);
   update({ textSize });
+};
+
+/** Chats with unread messages, for the header icon and the menu. */
+export const setUnreadChats = (unreadChats) => {
+  if (unreadChats !== state.unreadChats) update({ unreadChats });
 };
 
 /** Publishes the current role's menu so the header and palette can use it. */

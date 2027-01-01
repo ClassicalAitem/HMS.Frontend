@@ -1,7 +1,6 @@
 import React from "react";
+import { LuBaby, LuBadgePercent, LuBedDouble, LuCalendarDays, LuFootprints, LuIdCard, LuLayoutDashboard, LuMicroscope, LuPackage, LuScissors, LuTriangleAlert, LuUserCog, LuUsers } from "react-icons/lu";
 import { useLocation } from "react-router-dom";
-import { FaThLarge, FaUsers, FaBoxes, FaUserInjured, FaBed, FaProcedures, FaVial, FaIdCard, FaStethoscope, FaPercent, FaCalendarAlt, FaExclamationTriangle } from "react-icons/fa";
-import { MdPregnantWoman } from "react-icons/md";
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
 const Sidebar = ({ onCloseSidebar }) => {
@@ -9,43 +8,44 @@ const Sidebar = ({ onCloseSidebar }) => {
 
   const menuItems = [
     {
-      icon: FaThLarge,
+      icon: LuLayoutDashboard,
       label: "Dashboard",
       path: "/dashboard/admin",
       active: location.pathname === "/dashboard/admin",
     },
     {
-      icon: FaUsers,
+      icon: LuUsers,
       label: "Registered Patients",
       path: "/dashboard/admin/patients",
       active: location.pathname.startsWith("/dashboard/admin/patients"),
     },
     {
-      icon: FaUserInjured,
+      icon: LuFootprints,
       label: "OPD Patients",
       path: "/dashboard/admin/opd",
       active: location.pathname.startsWith("/dashboard/admin/opd"),
     },
     {
-      icon: FaBed,
+      icon: LuBedDouble,
       label: "Admissions",
       path: "/dashboard/admin/admissions",
+      count: "admitted",
       active: location.pathname.startsWith("/dashboard/admin/admissions"),
     },
     {
-      icon: FaProcedures,
+      icon: LuScissors,
       label: "Surgeries",
       path: "/dashboard/admin/surgeries",
       active: location.pathname.startsWith("/dashboard/admin/surgeries"),
     },
     {
-      icon: FaVial,
+      icon: LuMicroscope,
       label: "Diagnostics & Scans",
       path: "/dashboard/admin/diagnostics",
       active: location.pathname.startsWith("/dashboard/admin/diagnostics"),
     },
     {
-      icon: MdPregnantWoman,
+      icon: LuBaby,
       label: "Antenatal & Neonatal",
       path: "/dashboard/admin/antenatal",
       active:
@@ -53,13 +53,13 @@ const Sidebar = ({ onCloseSidebar }) => {
         location.pathname.startsWith("/dashboard/admin/phototherapy"),
     },
     {
-      icon: FaIdCard,
+      icon: LuIdCard,
       label: "HMO Attendance",
       path: "/dashboard/admin/hmo-attendance",
       active: location.pathname.startsWith("/dashboard/admin/hmo-attendance"),
     },
     {
-      icon: FaStethoscope,
+      icon: LuUserCog,
       label: "Staff & Rosters",
       path: "/dashboard/admin/staff",
       active:
@@ -67,19 +67,19 @@ const Sidebar = ({ onCloseSidebar }) => {
         location.pathname.startsWith("/dashboard/admin/users"),
     },
     {
-      icon: FaCalendarAlt,
+      icon: LuCalendarDays,
       label: "Rota & Leave",
       path: "/staff/rota",
       active: location.pathname.startsWith("/staff/rota"),
     },
     {
-      icon: FaExclamationTriangle,
+      icon: LuTriangleAlert,
       label: "Critical results",
       path: "/critical-results",
       active: location.pathname === "/critical-results",
     },
     {
-      icon: FaBoxes,
+      icon: LuPackage,
       label: "Supplies & Inventory",
       path: "/dashboard/admin/supplies",
       active:
@@ -87,7 +87,7 @@ const Sidebar = ({ onCloseSidebar }) => {
         location.pathname.startsWith("/dashboard/admin/stocks"),
     },
     {
-      icon: FaPercent,
+      icon: LuBadgePercent,
       label: "Discounts",
       path: "/dashboard/admin/discounts",
       active: location.pathname.startsWith("/dashboard/admin/discounts"),

@@ -1,3 +1,4 @@
+import { useNotifications } from "@/contexts/NotificationContext";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { NurseLayout } from "@/layouts/nurse";
@@ -19,6 +20,7 @@ import { RiArrowLeftRightFill } from "react-icons/ri";
 const NurseDashboard = () => {
   const navigate = useNavigate();
   const { user } = useAppSelector((state) => state.auth);
+  const { openTaskCount } = useNotifications();
 
   // Section states
   const [tasksCount, setTasksCount] = useState(0);
@@ -315,7 +317,7 @@ const NurseDashboard = () => {
 
           {/* Section 1: Tasks Assigned & Incoming Queue Preview */}
           <TaskAssigned
-            tasksCount={tasksCount}
+            tasksCount={openTaskCount}
             incoming={incomingItems}
             loading={tasksLoading || incomingLoading}
             onRefresh={refreshIncoming}
