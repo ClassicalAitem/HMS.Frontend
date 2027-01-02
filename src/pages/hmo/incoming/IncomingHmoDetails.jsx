@@ -15,8 +15,8 @@ import {
   createReceipt,
   getAllBillings,
   getAllReceiptByPatientId,
-  updateBilling,
 } from '@/services/api/billingAPI';
+import { saveHmoReview } from '@/services/hmoReview';
 
 import { getStatusBadgeClass, getStatusDisplayText } from '@/utils/statusUtils';
 import {
@@ -576,7 +576,7 @@ useEffect(() => {
           0,
         );
 
-        await updateBilling(billingId, {
+        await saveHmoReview(billingId, {
           itemDetails: updatedItems,
           outstandingBill,
           hmoCoveredAmount,
@@ -705,7 +705,7 @@ useEffect(() => {
             0,
           );
 
-          await updateBilling(pendingBill.id, {
+          await saveHmoReview(pendingBill.id, {
             itemDetails: updatedItems,
             outstandingBill,
             hmoCoveredAmount,
@@ -790,7 +790,7 @@ useEffect(() => {
             };
           });
 
-          await updateBilling(pendingBill.id, {
+          await saveHmoReview(pendingBill.id, {
             itemDetails: updatedItems,
           });
 
@@ -889,7 +889,7 @@ useEffect(() => {
           0,
         );
 
-        await updateBilling(pendingBill.id, {
+        await saveHmoReview(pendingBill.id, {
           itemDetails: updatedItems,
           outstandingBill,
           hmoCoveredAmount,

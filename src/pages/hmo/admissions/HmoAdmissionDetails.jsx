@@ -14,8 +14,8 @@ import {
   createReceipt,
   getAllBillings,
   getAllReceiptByPatientId,
-  updateBilling,
 } from '@/services/api/billingAPI';
+import { saveHmoReview } from '@/services/hmoReview';
 
 import { getStatusBadgeClass, getStatusDisplayText } from '@/utils/statusUtils';
 import {
@@ -536,7 +536,7 @@ const [isAppointmentModalOpen, setIsAppointmentModalOpen] = useState(false);
           return sum + Number(patientOwes);
         }, 0);
 
-        await updateBilling(pendingBill.id, {
+        await saveHmoReview(pendingBill.id, {
           itemDetails: updatedItems,
           outstandingBill,
           hmoReviewedBy: hmoUserName,

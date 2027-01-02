@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { HmoLayout } from '@/layouts/hmo';
-import { getAllBillings, updateBilling } from '@/services/api/billingAPI';
+import { getAllBillings } from '@/services/api/billingAPI';
+import { saveHmoReview } from '@/services/hmoReview';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { getDependantById } from '@/services/api/dependantAPI';
 import { formatNigeriaDate, formatNigeriaTime } from '@/utils/formatDateTimeUtils';
@@ -132,7 +133,7 @@ const PatientHmoHistoryFull = () => {
 
   // The server adds who did it and when, so show what it saved
   const saveBill = async (billId, data) => {
-    const saved = (await updateBilling(billId, data))?.data;
+    const saved = (await saveHmoReview(billId, data))?.data;
     setRawBillings((prev) => prev.map((bill) => (bill.id === billId ? { ...bill, ...data, ...saved } : bill)));
   };
 

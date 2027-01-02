@@ -65,6 +65,21 @@ export const findTestBillLine = (investigation, test, billings) => {
   });
 };
 
+// The tests of a request that are not on a bill yet. Each line accounts for one test, because the same
+// test can be ordered twice.
+export const findUnbilledTests = (investigation, tests, billings) => {
+  const billed = (billings || [])
+    .flatMap((bill) => bill?.itemDetails || [])
+    .filter((line) => sameId(line.investigationId, idOf(investigation)))
+    .map((line) => baseName(line.description));
+  return (tests || []).filter((test) => {
+    const at = billed.indexOf(baseName(typeof test === 'string' ? test : test?.name || test?.code));
+    if (at < 0) return true;
+    billed.splice(at, 1);
+    return false;
+  });
+};
+
 export const findMedicationBillLine = (prescription, medication, billings) => {
   const rxId = idOf(prescription);
   const name = drugName(medication?.drugName || medication?.name);

@@ -845,6 +845,11 @@ const PendingUnbilledItemsCard = ({
       }
     } catch (err) {
       toast.error(getErrorMessage(err, 'Failed to generate bill'));
+      // Someone else has billed some of these since the page opened: show the bills as they are now
+      if (err?.response?.status === 409) {
+        await onBillGenerated?.();
+        await loadPendingItems({ preserveSelection: true, silent: true });
+      }
     } finally {
       setGenerating(false);
     }

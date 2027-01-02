@@ -47,14 +47,3 @@ export const updateOpdPatient = async (id, data) => {
     throw error;
   }
 };
-
-// Delete OPD patient
-export const deleteOpdPatient = async (id) => {
-  try {
-    const response = await apiClient.delete(`/opdPatient/${id}`);
-    return response.data ?? response;
-  } catch (error) {
-    console.error('opdPatientAPI: deleteOpdPatient error', error);
-    throw error;
-  }
-};

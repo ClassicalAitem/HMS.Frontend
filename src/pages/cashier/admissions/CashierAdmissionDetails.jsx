@@ -6,6 +6,7 @@ import { CashierLayout } from '@/layouts/cashier';
 import { FaBed, FaFileInvoice, FaTag } from 'react-icons/fa';
 import { useAppDispatch, useAppSelector } from '../../../store/hooks';
 import { fetchPatientById, clearCurrentPatient } from '../../../store/slices/patientsSlice';
+import { findUnbilledTests } from '@/utils/billLineMatch';
 import toast from 'react-hot-toast';
 import apiClient from '@/services/api/apiClient';
 import admissionApi from '@/services/api/admissionApi';
@@ -194,7 +195,8 @@ const CashierAdmissionDetails = () => {
           .forEach(l => {
             const tests = Array.isArray(l.tests) && l.tests.length > 0 ? l.tests : [{ name: l.testName || l.type || 'Investigation' }];
             const isRadiology = /radiology|scan|sonography/i.test(String(l.type || ''));
-            tests.forEach(test => {
+            // Part of a request can be on a bill already
+            findUnbilledTests(l, tests, allBillings).forEach(test => {
               const testName = typeof test === 'string' ? test : test?.name || test?.code || l.type || 'Investigation';
               const serviceChargeId = test?.serviceChargeId || l.serviceChargeId;
               const charge = test?.isCustom && !serviceChargeId

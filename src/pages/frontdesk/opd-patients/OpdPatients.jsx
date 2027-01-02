@@ -1,14 +1,13 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FrontdeskLayout } from '@/layouts/frontdesk';
 import { DataTable } from '@/components/common';
 import toast from 'react-hot-toast';
-import { getAllOpdPatients, deleteOpdPatient } from '@/services/api/opdPatientAPI';
+import { getAllOpdPatients } from '@/services/api/opdPatientAPI';
 import { formatNigeriaDate, formatNigeriaDateTime } from '@/utils/formatDateTimeUtils';
 import {
   FaEdit,
   FaEye,
-  FaTrash,
   FaUserPlus,
   FaDownload,
   FaCalendarAlt,
@@ -128,18 +127,6 @@ const OpdPatients = () => {
     return () => {
       mounted = false;
     };
-  }, []);
-
-  const handleDelete = useCallback(async (id) => {
-    if (window.confirm('Are you sure you want to delete this OPD patient record?')) {
-      try {
-        await deleteOpdPatient(id);
-        toast.success('OPD patient deleted successfully');
-        setOpdPatients((prev) => prev.filter((p) => p.id !== id));
-      } catch (error) {
-        showErrorToast(error, 'Failed to delete OPD patient');
-      }
-    }
   }, []);
 
   // Filtered patients
@@ -410,18 +397,11 @@ const OpdPatients = () => {
             >
               <FaEdit className="w-3.5 h-3.5" />
             </button>
-            <button
-              onClick={() => handleDelete(patientId)}
-              className="btn btn-ghost btn-xs text-error"
-              title="Delete Patient"
-            >
-              <FaTrash className="w-3.5 h-3.5" />
-            </button>
           </div>
         ),
       },
     ],
-    [navigate, handleDelete]
+    [navigate]
   );
 
   return (

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getAllBillings, updateBilling } from "@/services/api/billingAPI";
+import { getAllBillings } from "@/services/api/billingAPI";
+import { saveHmoReview } from "@/services/hmoReview";
 import { patientOwesOn, toHistoryRows, withClaimed, withDecision } from "@/utils/hmoClaim";
 import toast from "react-hot-toast";
 import { FaPen } from 'react-icons/fa';
@@ -56,7 +57,7 @@ useEffect(() => {
 
   // The server adds who did it and when, so show what it saved
   const saveBill = async (billId, data) => {
-    const saved = (await updateBilling(billId, data))?.data;
+    const saved = (await saveHmoReview(billId, data))?.data;
     setRawBillings((prev) => prev.map((bill) => (bill.id === billId ? { ...bill, ...data, ...saved } : bill)));
   };
 
