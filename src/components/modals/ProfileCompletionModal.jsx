@@ -161,6 +161,8 @@ const ProfileCompletionModal = () => {
     setIsLoggingOut(true);
     const toastId = toast.loading('Logging you out...');
     try {
+      // The server needs the sign-in to end it. Cleared first, the account stays locked as signed in elsewhere.
+      await dispatch(logoutUser()).catch(() => {});
       try {
         localStorage.removeItem('token');
         localStorage.removeItem('refreshToken');
@@ -169,7 +171,6 @@ const ProfileCompletionModal = () => {
         localStorage.removeItem('user');
         localStorage.removeItem('changePasswordUserId');
       } catch { /* storage may be off */ }
-      await dispatch(logoutUser()).catch(() => {});
       toast.dismiss(toastId);
       sayGoodbye(user?.firstName, { reloading: true });
       window.location.replace('/login');
