@@ -14,9 +14,8 @@ const GROUPS = [
   { code: 'ADMISSION', title: 'Admission', icon: '🏥' },
 ];
 
-// The three destinations the doctor sends the reviewed orders to.
+// Where the doctor sends the reviewed orders. The pharmacist gets any prescription to confirm at the same time.
 const SEND_TARGETS = [
-  { role: 'pharmacist', label: 'Pharmacist', icon: '💊', color: 'btn-warning', status: PATIENT_STATUS.AWAITING_PHARMACY },
   { role: 'cashier', label: 'Cashier', icon: '💰', color: 'btn-accent', status: PATIENT_STATUS.AWAITING_CASHIER },
   { role: 'hmo', label: 'HMO', icon: '🏢', color: 'btn-primary', status: PATIENT_STATUS.AWAITING_HMO },
 ];
@@ -39,7 +38,7 @@ const ConfirmOrdersModal = ({
   onUpdated,
   buttonLabel = 'Review & Send',
   buttonClassName = 'btn btn-sm btn-primary gap-2',
-  targets = ['pharmacist', 'cashier', 'hmo'],
+  targets = ['cashier', 'hmo'],
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [sendingRole, setSendingRole] = useState(null);
@@ -145,7 +144,7 @@ const ConfirmOrdersModal = ({
                 <p className="text-xs font-semibold uppercase tracking-wider text-base-content/60 mb-2">
                   Send to
                 </p>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {sendTargets.map((target) => (
                     <button
                       key={target.role}

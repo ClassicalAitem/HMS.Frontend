@@ -411,7 +411,7 @@ const WritePrescription = () => {
       } else {
         const sourceType = isAntenatal ? 'antenatal' : 'consultation';
         await createPrescription(payload, sourceId, sourceType);
-        toast.success('Prescription created successfully');
+        toast.success('Prescription saved. The pharmacist gets it when you send the patient to the cashier, HMO or nurse.');
       }
 
       draft.finish();

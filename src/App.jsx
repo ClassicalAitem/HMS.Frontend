@@ -13,6 +13,8 @@ import CriticalAlertManager from './components/critical/CriticalAlertManager';
 import EmergencyCallManager from './components/emergency/EmergencyCallManager';
 import DrugWarningDialog from './components/common/DrugWarningDialog';
 import RememberPage from './components/common/RememberPage';
+import NotePages from './components/common/NotePages';
+import UpdateWatcher from './components/common/UpdateWatcher';
 import ShiftGuard from './components/common/ShiftGuard';
 import FestiveLights from './components/festive/FestiveLights';
 import NewYearGreeting from './components/festive/NewYearGreeting';
@@ -39,6 +41,8 @@ function App() {
                 <GlobalShortcutManager />
                 <AutoLogoutHandler />
                 <RememberPage />
+                <NotePages />
+                <UpdateWatcher />
                 <NurseMedicationAlertManager />
                 <CriticalAlertManager />
                 <EmergencyCallManager />

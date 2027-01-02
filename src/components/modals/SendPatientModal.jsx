@@ -134,7 +134,7 @@ const SendPatientModal = ({
       roles = roles.filter(r => r !== 'labtechnician');
     }
     if (isDoctor || isMedicalDirector) {
-      // Patients pay first. The pharmacist already gets the prescription to confirm.
+      // Patients pay first. The server also sends the pharmacist any prescription that needs confirming.
       roles = roles.filter(r => !MULTI_SEND_ROLES.includes(r));
     }
     if (isFrontDesk && !notForConsultation) {

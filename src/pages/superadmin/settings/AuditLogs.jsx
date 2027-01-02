@@ -15,11 +15,14 @@ import {
   FaUserShield,
   FaFilter,
   FaSyncAlt,
+  FaListUl,
 } from 'react-icons/fa';
 import toast from 'react-hot-toast';
 import { getAuditLogs, getAuditLogStats } from '@/services/api/auditLogAPI';
 import { getAttendanceLogs } from '@/services/api/attendanceAPI';
+import StaffActivity from '@/components/superadmin/settings/StaffActivity';
 import { AttendanceHead, AttendanceRow } from '@/components/attendance/AttendanceRows';
+import { describeAction, findActions } from '@/utils/staffAction';
 import { ATTENDANCE_COLUMNS, attendanceForExport } from '@/utils/attendanceRow';
 import { exportRowsToCsv } from '../reports/reportUtils';
 import { formatNigeriaDate } from '@/utils/formatDateTimeUtils';
@@ -112,6 +115,12 @@ const getStatusBadge = (status) => {
 
 const LOGS_PER_PAGE = 50;
 
+/** An action the server refused did not happen, so the words must not say it did. */
+const actionText = (log) => {
+  const { text, endpoint } = describeAction(log.action, log.details);
+  return endpoint && log.status !== 'Success' ? `${text} (did not save)` : text;
+};
+
 const AuditLogs = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -153,16 +162,20 @@ const AuditLogs = () => {
     }
   }, []);
 
-  const logFilters = useMemo(
-    () => ({
-      search: debouncedSearchTerm.trim() || undefined,
+  const logFilters = useMemo(() => {
+    const search = debouncedSearchTerm.trim();
+    const named = findActions(search);
+    return {
+      search: search || undefined,
+      // The words on this page are not what the server stores, so it is told which actions they mean
+      actions: named.is.join(',') || undefined,
+      notActions: named.not.join(',') || undefined,
       role: selectedRole !== 'all' ? selectedRole : undefined,
       status: selectedStatus !== 'all' ? selectedStatus : undefined,
       startDate: selectedDate || undefined,
       endDate: selectedDate || undefined,
-    }),
-    [debouncedSearchTerm, selectedRole, selectedStatus, selectedDate]
-  );
+    };
+  }, [debouncedSearchTerm, selectedRole, selectedStatus, selectedDate]);
 
   useEffect(() => {
     setPage(1);
@@ -238,6 +251,7 @@ const AuditLogs = () => {
         { key: 'action', label: 'Action' },
         // { key: 'resource', label: 'Resource' },
         { key: 'status', label: 'Status' },
+        { key: 'endpoint', label: 'Endpoint' },
         // { key: 'description', label: 'Description' },
         { key: 'ipAddress', label: 'IP Address' },
       ];
@@ -245,7 +259,8 @@ const AuditLogs = () => {
       try {
         const res = await getAuditLogs(logFilters);
         const data = res?.data?.data ?? res?.data ?? res ?? {};
-        exportRowsToCsv(data.logs || [], columns, `hospital_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`);
+        const rows = (data.logs || []).map((log) => ({ ...log, endpoint: log.action, action: actionText(log) }));
+        exportRowsToCsv(rows, columns, `hospital_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`);
         toast.success('Audit logs downloaded as CSV');
       } catch (err) {
         showErrorToast(err, 'Failed to download audit logs');
@@ -314,6 +329,7 @@ const AuditLogs = () => {
             >
               <FaSyncAlt className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
+            {activeTab !== 'activity' && (
             <button
               onClick={handleExportLogs}
               className="btn btn-primary btn-sm rounded-xl px-4 shadow-xs text-white flex items-center gap-1.5"
@@ -321,6 +337,7 @@ const AuditLogs = () => {
               <FaDownload className="w-3.5 h-3.5" />
               <span>Export CSV</span>
             </button>
+            )}
           </div>
         </div>
 
@@ -388,7 +405,7 @@ const AuditLogs = () => {
           </div>
 
           {/* Tabs */}
-          <div className="tabs tabs-boxed bg-base-100 border border-base-200 p-1 w-full max-w-sm">
+          <div className="tabs tabs-boxed bg-base-100 border border-base-200 p-1 w-full max-w-xl">
             <button 
               className={`tab tab-sm font-semibold h-9 rounded-xl flex-1 ${activeTab === 'audit' ? 'tab-active bg-primary text-primary-content' : 'text-base-content/70'}`}
               onClick={() => setActiveTab('audit')}
@@ -400,6 +417,12 @@ const AuditLogs = () => {
               onClick={() => setActiveTab('attendance')}
             >
               <FaIdBadge className="mr-2 w-3.5 h-3.5" /> Staff Attendance
+            </button>
+            <button
+              className={`tab tab-sm font-semibold h-9 rounded-xl flex-1 ${activeTab === 'activity' ? 'tab-active bg-primary text-primary-content' : 'text-base-content/70'}`}
+              onClick={() => setActiveTab('activity')}
+            >
+              <FaListUl className="mr-2 w-3.5 h-3.5" /> Staff Activity
             </button>
           </div>
 
@@ -510,7 +533,9 @@ const AuditLogs = () => {
           </div>
 
           {/* Dynamic Table Content */}
-          {activeTab === 'audit' ? (
+          {activeTab === 'activity' ? (
+            <StaffActivity date={selectedDate} role={selectedRole} search={debouncedSearchTerm} roleStyle={getRoleBadgeStyle} />
+          ) : activeTab === 'audit' ? (
           <div className="bg-base-100 rounded-2xl border border-base-200 shadow-sm overflow-hidden flex flex-col">
             <div className="p-4 sm:p-5 border-b border-base-200 flex items-center justify-between">
               <div>
@@ -588,9 +613,12 @@ const AuditLogs = () => {
                           </span>
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="font-medium text-xs text-base-content">
-                            {log.action}
+                          <span className="font-semibold text-xs text-base-content">
+                            {actionText(log)}
                           </span>
+                          <p className="mt-0.5 font-mono text-[11px] text-base-content/60">
+                            {describeAction(log.action).endpoint}
+                          </p>
                         </td>
                         {/* <td className="py-3 px-4 whitespace-nowrap">
                           <span className="badge badge-ghost badge-sm text-[11px] font-mono">
