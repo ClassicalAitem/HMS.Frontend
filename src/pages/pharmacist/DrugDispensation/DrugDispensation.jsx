@@ -1,3 +1,4 @@
+import { todayText, dayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { PharmacistLayout } from '@/layouts/pharmacist'
 import { useNavigate } from 'react-router-dom'
@@ -216,10 +217,10 @@ const DrugDispensation = () => {
 
   // Real Stats
   const stats = useMemo(() => {
-    const todayStr = new Date().toISOString().split('T')[0]
+    const todayStr = todayText()
     const todayCount = dispenses.filter(d => {
       if (!d.dispensedAt) return false
-      return new Date(d.dispensedAt).toISOString().split('T')[0] === todayStr
+      return dayText(d.dispensedAt) === todayStr
     }).length
 
     const completedCount = dispenses.filter(d => d.status === 'dispensed' || d.status === 'completed').length
@@ -301,7 +302,7 @@ const DrugDispensation = () => {
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.setAttribute('href', url)
-    link.setAttribute('download', `Drug_Dispensation_Records_${new Date().toISOString().split('T')[0]}.csv`)
+    link.setAttribute('download', `Drug_Dispensation_Records_${todayText()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

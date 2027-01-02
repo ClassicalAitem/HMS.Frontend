@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import { formatPaymentDestinations } from '@/utils/paymentDestination';
 import { fullNameOf, personName, receiptSubject } from '@/utils/person';
 import React, { useEffect, useState, useMemo } from 'react';
@@ -129,7 +130,7 @@ const TransactionsTab = () => {
       status: t.status,
     }));
 
-    const filename = `hospital_transactions_${period}_${new Date().toISOString().slice(0, 10)}.csv`;
+    const filename = `hospital_transactions_${period}_${todayText()}.csv`;
     exportRowsToCsv(rows, columns, filename);
     toast.success(`Exported ${rows.length} transactions to ${filename}`);
   };

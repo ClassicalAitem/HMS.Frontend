@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
 import { useAppSelector } from "@/store/hooks";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
+import { recordParams } from "@/utils/recordPeriod";
+import { todayText } from "@/utils/serverClock";
 import accountantAPI from "@/services/api/accountantAPI";
 import KolakLoader from "@/components/common/KolakLoader";
 import { formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
@@ -60,24 +63,28 @@ const AccountantExpenses = () => {
     paymentMethod: "cash",
     vendor: "",
     description: "",
-    expenseDate: new Date().toISOString().slice(0, 10),
+    expenseDate: todayText(),
   });
 
   const loadExpenses = useCallback(
-    async (isManual = false) => {
-      if (isManual || hasLoadedOnce) setRefreshing(true);
+    async (isManual = false, isAutomatic = false) => {
+      if (isAutomatic) {
+        // Nothing on screen changes until the answer arrives
+      } else if (isManual || hasLoadedOnce) setRefreshing(true);
       else setLoading(true);
       try {
         const res = await accountantAPI.getExpenses({
           period,
           ...(period === "custom" && startDate ? { startDate } : {}),
           ...(period === "custom" && endDate ? { endDate } : {}),
-        });
+          // The same start and end as the dashboard, so both always show the same total
+          ...recordParams({ period, customStart: startDate, customEnd: endDate }),
+        }, isAutomatic);
         setExpenses(Array.isArray(res?.data) ? res.data : []);
         setHasLoadedOnce(true);
       } catch (err) {
         console.error(err);
-        toast.error("Failed to load expenses");
+        if (!isAutomatic) toast.error("Failed to load expenses");
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -89,6 +96,7 @@ const AccountantExpenses = () => {
   useEffect(() => {
     loadExpenses();
   }, [loadExpenses]);
+  useAutoRefresh(() => loadExpenses(false, true));
 
   const filteredExpenses = useMemo(() => {
     return expenses.filter((e) => {
@@ -141,7 +149,7 @@ const AccountantExpenses = () => {
         paymentMethod: "cash",
         vendor: "",
         description: "",
-        expenseDate: new Date().toISOString().slice(0, 10),
+        expenseDate: todayText(),
       });
       loadExpenses(true);
     } catch (err) {

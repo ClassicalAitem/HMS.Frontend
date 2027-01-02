@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SuperAdminLayout } from '@/layouts/superadmin';
@@ -520,7 +521,7 @@ const SecuritySettings = () => {
       activeUsers: userCountsByRole[r.role] || 0,
       permissions: r.permissions.join('; '),
     }));
-    exportRowsToCsv(rows, cols, `hospital_rbac_matrix_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(rows, cols, `hospital_rbac_matrix_${todayText()}.csv`);
     toast.success(`Exported ${rows.length} hospital roles`);
   };
 

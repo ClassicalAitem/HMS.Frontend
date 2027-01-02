@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo } from "react";
 import { hmoProvidersFor } from '@/utils/hmo';
 import { Link } from "react-router-dom";
@@ -354,7 +355,7 @@ const AdminHmoAttendance = () => {
           approvedAt: r.approvedAt ? formatNigeriaDateTime(r.approvedAt) : "—",
         })),
         exportCols,
-        `hmo_reviewed_patients_${new Date().toISOString().slice(0, 10)}.csv`
+        `hmo_reviewed_patients_${todayText()}.csv`
       );
     } else {
       const exportCols = [
@@ -374,7 +375,7 @@ const AdminHmoAttendance = () => {
           attendanceDate: r.attendanceDate ? formatNigeriaDate(r.attendanceDate) : "—",
         })),
         exportCols,
-        `hmo_enrollee_records_${new Date().toISOString().slice(0, 10)}.csv`
+        `hmo_enrollee_records_${todayText()}.csv`
       );
     }
   };

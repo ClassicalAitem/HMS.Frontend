@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { loginPath } from '@/utils/loginPath';
 import { useNavigate } from 'react-router-dom';
+import { whenClockIsSet } from '@/utils/serverClock';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { logoutUser } from '@/store/slices/authSlice';
 import toast from 'react-hot-toast';
@@ -111,7 +112,7 @@ const AutoLogoutHandler = () => {
           localStorage.removeItem('token');
           localStorage.removeItem('refreshToken');
           localStorage.removeItem('persist:root');
-        } catch {}
+        } catch { /* storage may be off */ }
         navigate(loginPath(), { replace: true });
       } finally {
         setTimeout(() => {
@@ -149,6 +150,12 @@ const AutoLogoutHandler = () => {
     lastActivityRef.current = initialTime;
     broadcastActivity();
 
+    // The page has just opened. A computer with the wrong time must not look idle when its time is put right.
+    const stopWaiting = whenClockIsSet(() => {
+      lastActivityRef.current = Date.now();
+      broadcastActivity();
+    });
+
     const authChannel = getAuthChannel();
 
     const handleChannelMessage = (event) => {
@@ -169,7 +176,7 @@ const AutoLogoutHandler = () => {
         }
       } else if (data.type === 'USER_ACTIVITY') {
         const remoteTime = Number(data.timestamp || Date.now());
-        if (remoteTime > lastActivityRef.current) {
+        if (remoteTime > lastActivityRef.current && remoteTime < Date.now() + 60_000) {
           lastActivityRef.current = remoteTime;
           setShowWarning(false);
           setSecondsRemaining(WARNING_DURATION_MS / 1000);
@@ -186,7 +193,7 @@ const AutoLogoutHandler = () => {
     const handleStorageEvent = (event) => {
       if (event.key === STORAGE_KEY_LAST_ACTIVITY && event.newValue) {
         const remoteTime = parseInt(event.newValue, 10);
-        if (!isNaN(remoteTime) && remoteTime > lastActivityRef.current) {
+        if (!isNaN(remoteTime) && remoteTime > lastActivityRef.current && remoteTime < Date.now() + 60_000) {
           lastActivityRef.current = remoteTime;
           setShowWarning(false);
           setSecondsRemaining(WARNING_DURATION_MS / 1000);
@@ -203,6 +210,7 @@ const AutoLogoutHandler = () => {
 
     window.addEventListener('storage', handleStorageEvent);
     return () => {
+      stopWaiting();
       if (authChannel) {
         authChannel.removeEventListener('message', handleChannelMessage);
       }
@@ -229,7 +237,7 @@ const AutoLogoutHandler = () => {
       }
 
       // Normal activity tracking (throttled)
-      if (now - lastRecorded < THROTTLE_MS) return;
+      if (Math.abs(now - lastRecorded) < THROTTLE_MS) return;
       lastRecorded = now;
 
       lastActivityRef.current = now;
@@ -265,7 +273,8 @@ const AutoLogoutHandler = () => {
         const stored = localStorage.getItem(STORAGE_KEY_LAST_ACTIVITY);
         if (stored) {
           const parsed = parseInt(stored, 10);
-          if (!isNaN(parsed) && parsed > lastTime) {
+          // A time still to come was noted while the clock was wrong
+          if (!isNaN(parsed) && parsed > lastTime && parsed < Date.now() + 60_000) {
             lastTime = parsed;
             lastActivityRef.current = parsed;
           }

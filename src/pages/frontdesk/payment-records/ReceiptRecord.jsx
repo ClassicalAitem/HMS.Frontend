@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useMemo } from 'react';
 import { FrontdeskLayout } from '@/layouts/frontdesk';
 import KolakLoader from '@/components/common/KolakLoader';
@@ -144,7 +145,7 @@ const FrontDeskPaymentRecords = () => {
       r.dateTime,
     ]);
 
-    const dateStr = new Date().toISOString().split('T')[0];
+    const dateStr = todayText();
     exportToCsv(`Frontdesk_Receipt_Records_${dateStr}.csv`, headers, rows);
     toast.success(`Exported ${exported.length.toLocaleString()} payment records!`);
   };

@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect } from 'react';
 import { personName } from '@/utils/person';
 import LaboratoryLayout from '@/layouts/laboratory';
@@ -39,7 +40,7 @@ const LaboratoryReports = () => {
       let processingCount = 0;
       let completedTodayCount = 0;
 
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const todayStr = todayText();
 
       investigations.forEach((inv) => {
         const s = String(inv.status || '').toLowerCase();

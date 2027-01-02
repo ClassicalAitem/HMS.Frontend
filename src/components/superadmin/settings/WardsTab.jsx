@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo } from 'react';
 import { FaPlus, FaMapMarkerAlt, FaEdit, FaTrash, FaBed, FaSearch, FaDownload } from 'react-icons/fa';
 import { AddWardModal, EditWardModal } from '@/components/modals';
@@ -96,7 +97,7 @@ const WardsTab = () => {
         status: w.status || 'Active',
       };
     });
-    exportRowsToCsv(rows, cols, `inpatient_wards_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(rows, cols, `inpatient_wards_${todayText()}.csv`);
     toast.success(`Exported ${rows.length} inpatient wards`);
   };
 

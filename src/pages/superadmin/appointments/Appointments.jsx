@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Header, DataTable } from '@/components/common';
 import { Sidebar } from '@/components/superadmin/dashboard';
@@ -202,7 +203,7 @@ const Appointments = () => {
     const scheduled = appointments.filter((a) => a.status === 'scheduled' || a.status === 'active').length;
     const cancelled = appointments.filter((a) => a.status === 'cancelled').length;
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = todayText();
     const today = appointments.filter((a) => {
       if (!a.date) return false;
       const d = new Date(a.date).toISOString().split('T')[0];
@@ -254,7 +255,7 @@ const Appointments = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `Appointments_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `Appointments_${todayText()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

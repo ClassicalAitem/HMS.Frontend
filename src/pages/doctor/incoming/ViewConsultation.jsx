@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { activeCardOf } from '@/constants/cardTypes';
 import { useAutosave } from '@/hooks/useAutosave';
@@ -638,7 +639,7 @@ const ViewConsultation = () => {
         }),
         surgicalHistory: editForm.surgicalHistory.map((s) => ({
           procedureName: s,
-          dateOfSurgery: new Date().toISOString().split('T')[0],
+          dateOfSurgery: todayText(),
         })),
         familyHistory: editForm.familyHistory.map((f) => ({
           relation: f.title,

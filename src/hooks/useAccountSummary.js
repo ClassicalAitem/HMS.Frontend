@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import accountantAPI from '@/services/api/accountantAPI'
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { recordParams } from '@/utils/recordPeriod'
 
 const EMPTY = {
@@ -25,15 +26,17 @@ export const useAccountSummary = (period, customStart, customEnd) => {
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const latest = useRef(0)
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async (isAutomatic) => {
     const turn = (latest.current += 1)
-    setLoading(true)
+    if (!isAutomatic) setLoading(true)
     try {
-      const response = await accountantAPI.getSummary(recordParams({ period, customStart, customEnd }))
+      const response = await accountantAPI.getSummary(recordParams({ period, customStart, customEnd }), isAutomatic)
       if (turn === latest.current && response?.data) setData(response.data)
     } catch (error) {
       if (turn !== latest.current) return
       console.error('Failed to load the account totals:', error)
+      // The figures on screen were right a minute ago. They are asked for again soon.
+      if (isAutomatic) return
       // Totals of another period must not stay under the new one
       setData(EMPTY)
       toast.error('Failed to load the account totals')
@@ -44,6 +47,9 @@ export const useAccountSummary = (period, customStart, customEnd) => {
       }
     }
   }, [period, customStart, customEnd])
+  const refresh = useCallback(() => load(false), [load])
+  // Someone else may have recorded a payment or an expense, and a new day or month may have begun
+  useAutoRefresh(() => load(true))
 
   useEffect(() => {
     refresh()

@@ -1,3 +1,4 @@
+import { dayText } from '../../../utils/serverClock.js';
 export const reportDateRangeOptions = [
   { value: 'all', label: 'All time' },
   { value: 'today', label: 'Today' },
@@ -83,14 +84,14 @@ const normalizeDateValue = (value) => {
 
     const parsed = new Date(trimmed);
     if (!Number.isNaN(parsed.getTime())) {
-      return parsed.toISOString().slice(0, 10);
+      return dayText(parsed);
     }
 
     return trimmed.slice(0, 10);
   }
 
   if (value instanceof Date) {
-    return value.toISOString().slice(0, 10);
+    return dayText(value);
   }
 
   return String(value).slice(0, 10);
@@ -102,16 +103,16 @@ export const getDateRangeFromSelection = (selection, customStartDate, customEndD
 
   const startFrom = (months) => {
     const date = new Date(today.getFullYear(), today.getMonth() - months, today.getDate());
-    return date.toISOString().slice(0, 10);
+    return dayText(date);
   };
 
   switch (selection) {
     case '1_month':
-      return { startDate: startFrom(1), endDate: endDate.toISOString().slice(0, 10) };
+      return { startDate: startFrom(1), endDate: dayText(endDate) };
     case '3_months':
-      return { startDate: startFrom(3), endDate: endDate.toISOString().slice(0, 10) };
+      return { startDate: startFrom(3), endDate: dayText(endDate) };
     case '6_months':
-      return { startDate: startFrom(6), endDate: endDate.toISOString().slice(0, 10) };
+      return { startDate: startFrom(6), endDate: dayText(endDate) };
     case 'custom':
       return { startDate: customStartDate || '', endDate: customEndDate || '' };
     default:

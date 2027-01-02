@@ -1,15 +1,20 @@
 import apiClient from './apiClient';
 
+/** For figures the page asks for by itself: nobody did it, so it does not count as somebody working. */
+const optionsFor = (params, isAutomatic) =>
+  isAutomatic ? { params: { ...params, auto: 1 }, background: true, skipErrorToast: true } : { params };
+
 /** One page of the money that came in and went out, newest first. */
-export const getLedgerPage = (params) => apiClient.get('/accountant/ledger', { params });
+export const getLedgerPage = (params, isAutomatic = false) =>
+  apiClient.get('/accountant/ledger', optionsFor(params, isAutomatic));
 
 /** One page of patient bills, each with what has been paid on it. */
 export const getPatientBillPage = (params) => apiClient.get('/accountant/bills', { params });
 
 export const accountantAPI = {
   /** Totals only: the cards, revenue streams and payment channels of a period. */
-  getSummary: async (params = {}) => {
-    const response = await apiClient.get('/accountant/summary', { params });
+  getSummary: async (params = {}, isAutomatic = false) => {
+    const response = await apiClient.get('/accountant/summary', optionsFor(params, isAutomatic));
     return response.data;
   },
 
@@ -35,8 +40,8 @@ export const accountantAPI = {
     return response.data;
   },
 
-  getExpenses: async (params = {}) => {
-    const response = await apiClient.get('/accountant/expenses', { params });
+  getExpenses: async (params = {}, isAutomatic = false) => {
+    const response = await apiClient.get('/accountant/expenses', optionsFor(params, isAutomatic));
     return response.data;
   },
 

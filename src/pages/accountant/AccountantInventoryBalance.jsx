@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
 import accountantAPI from "@/services/api/accountantAPI";
@@ -92,7 +93,7 @@ const AccountantInventoryBalance = () => {
 
   const handleExportCsv = () => {
     exportToCsv(
-      `balancing-drugs-consumables-${activeTab}-${new Date().toISOString().slice(0, 10)}.csv`,
+      `balancing-drugs-consumables-${activeTab}-${todayText()}.csv`,
       [
         "Item Name",
         "Department",

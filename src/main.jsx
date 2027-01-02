@@ -1,3 +1,4 @@
+import './utils/startHospitalDate';
 import './utils/toastDedupe';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';

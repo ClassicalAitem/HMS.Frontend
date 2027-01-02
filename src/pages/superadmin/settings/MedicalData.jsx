@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SuperAdminLayout } from '@/layouts/superadmin';
@@ -165,7 +166,7 @@ const MedicalData = () => {
       { key: 'category', label: 'Category' },
     ];
 
-    const filename = `medical_data_${activeTab.toLowerCase().replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
+    const filename = `medical_data_${activeTab.toLowerCase().replace(/\s+/g, '_')}_${todayText()}.csv`;
     exportRowsToCsv(filteredComplaints, cols, filename);
     toast.success(`Exported ${filteredComplaints.length} medical data records`);
   };

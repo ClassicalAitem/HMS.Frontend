@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useMemo } from 'react'
 import toast from 'react-hot-toast'
 import ivFluidApi from '@/services/api/ivFluidApi'
@@ -35,7 +36,7 @@ const IvFluidTab = ({
   isNurse = false,
   isPharmacist = false,
 }) => {
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = todayText()
   const [selectedDate, setSelectedDate] = useState(todayStr)
   const [data, setData] = useState({
     entries: [],

@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Header } from '@/components/common';
@@ -167,7 +168,7 @@ const Appointments = () => {
     return resolved || a?.patientName || a?.patient?.fullName || 'Unknown';
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = todayText();
 
   const processedAppointments = useMemo(() => {
     let list = appointments.map((a) => ({

@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useMemo } from 'react';
 import { DataTable } from '@/components/common';
 import { PharmacistLayout } from '@/layouts/pharmacist';
@@ -132,7 +133,7 @@ const PharmacistPaymentRecords = () => {
       r.dateTime,
     ]);
 
-    const dateStr = new Date().toISOString().split('T')[0];
+    const dateStr = todayText();
     exportToCsv(`Kolak_Pharmacy_Payment_Receipts_${dateStr}.csv`, headers, rows);
     toast.success(`Exported ${exported.length.toLocaleString()} pharmacy receipts!`);
   };

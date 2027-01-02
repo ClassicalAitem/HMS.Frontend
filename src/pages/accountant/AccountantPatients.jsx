@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Link } from "react-router-dom";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
@@ -51,7 +52,7 @@ const AccountantPatients = () => {
 
   const handleExportCsv = () => {
     exportToCsv(
-      `patients-dependants-${new Date().toISOString().slice(0, 10)}.csv`,
+      `patients-dependants-${todayText()}.csv`,
       ["Type", "Name", "Hospital ID", "Principal / Relationship", "Gender", "Phone", "Card Type"],
       filtered.map((r) => [
         r.type === "dependant" ? "Dependant" : "Patient",

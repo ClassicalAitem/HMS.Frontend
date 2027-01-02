@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SuperAdminLayout } from '@/layouts/superadmin';
@@ -260,7 +261,7 @@ const AuditLogs = () => {
         const res = await getAuditLogs(logFilters);
         const data = res?.data?.data ?? res?.data ?? res ?? {};
         const rows = (data.logs || []).map((log) => ({ ...log, endpoint: log.action, action: actionText(log) }));
-        exportRowsToCsv(rows, columns, `hospital_audit_logs_${new Date().toISOString().slice(0, 10)}.csv`);
+        exportRowsToCsv(rows, columns, `hospital_audit_logs_${todayText()}.csv`);
         toast.success('Audit logs downloaded as CSV');
       } catch (err) {
         showErrorToast(err, 'Failed to download audit logs');
@@ -270,7 +271,7 @@ const AuditLogs = () => {
         toast.error('No attendance logs available to export.');
         return;
       }
-      exportRowsToCsv(attendanceLogs.map(attendanceForExport), ATTENDANCE_COLUMNS, `staff_attendance_${new Date().toISOString().slice(0, 10)}.csv`);
+      exportRowsToCsv(attendanceLogs.map(attendanceForExport), ATTENDANCE_COLUMNS, `staff_attendance_${todayText()}.csv`);
       toast.success('Attendance logs downloaded as CSV');
     }
   };

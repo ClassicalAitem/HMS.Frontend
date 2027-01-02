@@ -7,6 +7,7 @@ import { showErrorToast } from '../../utils/errorHandler';
 import { makeRequestErrorClear } from '../../utils/clearError';
 import { recordFailedRequest } from '../../utils/diagnostics';
 import { broadcastActivity } from '../../utils/authSync';
+import { serverNow, syncFromAnswer } from '../../utils/serverClock';
 
 // Create axios instance
 const apiClient = axios.create({
@@ -60,6 +61,7 @@ const forgetPendingGets = (requestConfig) => {
 apiClient.interceptors.request.use(
   (config) => {
     forgetPendingGets(config);
+    config.sentAt = serverNow();
 
     // Requests a person causes keep the session alive. Automatic checks must not,
     // or an unattended computer would never be logged out.
@@ -114,7 +116,7 @@ const handleExpiredSession = () => {
     localStorage.removeItem('authToken');
     localStorage.removeItem('user');
     localStorage.removeItem('persist:root');
-  } catch {}
+  } catch { /* storage may be off */ }
 
   if (!isRedirectingToLogin) {
     isRedirectingToLogin = true;
@@ -133,11 +135,14 @@ const handleExpiredSession = () => {
 apiClient.interceptors.response.use(
   (response) => {
     forgetPendingGets(response.config);
+    // A copy kept by the browser would carry an old time
+    if (!/max-age=[1-9]/.test(response.headers?.['cache-control'] || '')) syncFromAnswer(response.headers?.date, response.config?.sentAt);
     return response;
   },
   async (error) => {
     const originalRequest = error.config;
     forgetPendingGets(originalRequest);
+    syncFromAnswer(error.response?.headers?.date, originalRequest?.sentAt);
 
     // Timed out on the first try: it is tried again before anyone is told
     if (originalRequest?.willRetry && error.code === 'ECONNABORTED') {
@@ -154,7 +159,7 @@ apiClient.interceptors.response.use(
         requestData: error.config?.data,
         responseData: error.response?.data,
       });
-    } catch {}
+    } catch { /* storage may be off */ }
 
     if (error.response?.status === 401) {
       // Check if it's a genuine JWT expiration or invalid token error

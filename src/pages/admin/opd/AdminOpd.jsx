@@ -1,4 +1,5 @@
 /* eslint-disable no-unused-vars */
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo } from "react";
 import AdminLayout from "@/layouts/admin/AdminLayout";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -85,7 +86,7 @@ const AdminOpd = () => {
       { key: "createdAt", label: "Visit Date" },
       { key: "status", label: "Status" },
     ];
-    exportRowsToCsv(filteredOpd, columns, `opd_patients_report_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(filteredOpd, columns, `opd_patients_report_${todayText()}.csv`);
   };
 
   return (

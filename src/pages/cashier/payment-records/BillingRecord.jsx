@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useMemo } from 'react';
 import { fullNameOf, personName } from '@/utils/person';
 import { DataTable } from '@/components/common';
@@ -163,7 +164,7 @@ const BillingRecord = () => {
       r.raisedBy,
     ]);
 
-    const dateStr = new Date().toISOString().split('T')[0];
+    const dateStr = todayText();
     exportToCsv(`Kolak_Billing_Records_${dateStr}.csv`, headers, rows);
     toast.success(`Exported ${exported.length.toLocaleString()} billing records!`);
   };

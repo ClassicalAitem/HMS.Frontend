@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState } from "react";
 import { personName } from '@/utils/person';
 import { useNavigate } from "react-router-dom";
@@ -89,7 +90,7 @@ const SurgeonDashboard = () => {
     loadDashboardData();
   }, []);
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = todayText();
 
   const todaySurgeries = useMemo(() => {
     return appointments.filter((a) => {

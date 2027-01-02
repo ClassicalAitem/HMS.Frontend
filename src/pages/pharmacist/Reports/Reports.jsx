@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { PharmacistLayout } from '@/layouts/pharmacist'
 import metricsAPI from '@/services/api/metricsAPI'
@@ -312,7 +313,7 @@ const Reports = () => {
     }
 
     let csvContent = ''
-    const todayStr = new Date().toISOString().split('T')[0]
+    const todayStr = todayText()
 
     if (activeTab === 'dispenses') {
       const headers = ['S/N', 'Patient Name', 'Hospital ID', 'Type', 'Medications', 'Total Qty', 'Dispensed By', 'Date', 'Status']

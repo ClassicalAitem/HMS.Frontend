@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppSelector } from '@/store/hooks'
@@ -149,7 +150,7 @@ const PharmacyReview = () => {
       hospitalId: c.hospitalId,
       rejectedCount: c.rejectedCount,
     }));
-    exportRowsToCsv(rows, cols, `pharmacy_hmo_rejected_reviews_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(rows, cols, `pharmacy_hmo_rejected_reviews_${todayText()}.csv`);
     toast.success(`Exported ${rows.length} candidate review records`);
   };
 

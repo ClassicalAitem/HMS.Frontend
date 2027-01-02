@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState } from 'react';
 import {
   FaTimes,
@@ -69,7 +70,7 @@ const AddProcedureModal = ({
   // Reset form each time modal opens
   useEffect(() => {
     if (isOpen) {
-      const today = new Date().toISOString().split('T')[0];
+      const today = todayText();
       setForm({
         procedureName: '',
         procedureCode: '',

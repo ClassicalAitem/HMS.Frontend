@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState } from "react";
 import { useAutosave } from "@/hooks/useAutosave";
 import DraftNotice from "@/components/common/DraftNotice";
@@ -267,7 +268,7 @@ const EditConsultation = () => {
       }),
       surgicalHistory: surgicalHistory.map(s => ({
         procedureName: s,
-        dateOfSurgery: new Date().toISOString().split('T')[0]
+        dateOfSurgery: todayText()
       })),
       familyHistory: familyHistory.map(f => ({
         relation: f.title,

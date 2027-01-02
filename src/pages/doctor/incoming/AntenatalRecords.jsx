@@ -1,4 +1,5 @@
 
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState } from "react";
 import { activeCardOf } from '@/constants/cardTypes';
 import { useAutosave } from "@/hooks/useAutosave";
@@ -470,7 +471,7 @@ useEffect(() => {
   const updateObstetric = (idx, field, value) => setFormData(p => ({ ...p, previousObstetricHistory: p.previousObstetricHistory.map((item, i) => i === idx ? { ...item, [field]: value } : item) }));
   const removeObstetric = (idx) => setFormData(p => ({ ...p, previousObstetricHistory: p.previousObstetricHistory.filter((_, i) => i !== idx) }));
   const addExamination = () => setFormData(p => ({ ...p, antenatalExaminations: [...p.antenatalExaminations, {
-    date: new Date().toISOString().split('T')[0],
+    date: todayText(),
     heightOfFundus: '',
     ega: '',
     presentationAndLie: '',

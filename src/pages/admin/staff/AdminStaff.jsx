@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import AdminLayout from "@/layouts/admin/AdminLayout";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -91,7 +92,7 @@ const AdminStaff = () => {
 
   const handleExportCsv = () => {
     exportToCsv(
-      `hospital-staff-${new Date().toISOString().slice(0, 10)}.csv`,
+      `hospital-staff-${todayText()}.csv`,
       ["Name", "Role", "Email", "Phone", "Account Status", "Duty Status", "Joined"],
       filteredStaff.map((u) => [
         `${u.firstName || ""} ${u.lastName || ""}`.trim(),

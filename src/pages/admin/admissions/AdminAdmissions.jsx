@@ -1,4 +1,5 @@
 /* eslint-disable no-unused-vars */
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo } from "react";
 import { personName } from '@/utils/person';
 import { Link } from "react-router-dom";
@@ -144,7 +145,7 @@ const AdminAdmissions = () => {
       { key: "dischargeDate", label: "Discharge Date" },
       { key: "status", label: "Status" },
     ];
-    exportRowsToCsv(formattedAdmissions, columns, `inpatient_admissions_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(formattedAdmissions, columns, `inpatient_admissions_${todayText()}.csv`);
   };
 
   return (

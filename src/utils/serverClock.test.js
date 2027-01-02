@@ -1,6 +1,7 @@
+import { Buffer } from 'node:buffer';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isTokenExpired, lagosToday, serverNow, syncFromNewToken, syncServerClock } from './serverClock.js';
+import { syncFromAnswer, isTokenExpired, lagosToday, serverNow, syncFromNewToken, syncServerClock } from './serverClock.js';
 
 const DAY = 86_400_000;
 const token = (body) => `x.${Buffer.from(JSON.stringify(body)).toString('base64url')}.y`;
@@ -45,4 +46,15 @@ test('today is the Lagos day, which starts an hour before midnight UTC', () => {
   assert.deepEqual([lagosToday().getFullYear(), lagosToday().getMonth(), lagosToday().getDate()], [2027, 0, 1]);
   syncServerClock('2026-12-31T22:30:00Z');
   assert.equal(lagosToday().getDate(), 31);
+});
+
+test('the time in an answer sets the clock only when the clock is wrong', () => {
+  syncServerClock('2027-01-02T09:00:00Z');
+  const sentAt = serverNow();
+  syncFromAnswer('Sat, 02 Jan 2027 09:00:01 GMT', sentAt);
+  assert.ok(Math.abs(serverNow() - sentAt) < 1000, 'a slow answer changes nothing');
+  syncFromAnswer('Sat, 02 Jan 2027 17:00:00 GMT', sentAt);
+  assert.ok(Math.abs(serverNow() - Date.UTC(2027, 0, 2, 17)) < 1000, 'a computer that slept is put right');
+  syncFromAnswer(undefined, sentAt);
+  assert.ok(Math.abs(serverNow() - Date.UTC(2027, 0, 2, 17)) < 1000);
 });

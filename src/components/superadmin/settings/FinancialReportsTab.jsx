@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo } from 'react';
 import { personName, receiptSubject } from '@/utils/person';
 import {
@@ -115,7 +116,7 @@ const FinancialReportsTab = () => {
       cashier: r.cashierName || r.attendedBy || 'Cashier Desk',
     }));
 
-    exportRowsToCsv(rows, columns, `revenue_report_${timeframe}_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(rows, columns, `revenue_report_${timeframe}_${todayText()}.csv`);
     toast.success('Financial revenue report exported successfully!');
   };
 

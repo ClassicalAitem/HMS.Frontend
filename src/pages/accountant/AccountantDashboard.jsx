@@ -1,8 +1,10 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
 import { getLedgerPage } from "@/services/api/accountantAPI";
 import { useAccountSummary } from "@/hooks/useAccountSummary";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { useRecordPage } from "@/hooks/useRecordPage";
 import KolakLoader from "@/components/common/KolakLoader";
 import { formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
@@ -34,6 +36,7 @@ const AccountantDashboard = () => {
   const [endDate, setEndDate] = useState("");
   const data = useAccountSummary(period, startDate, endDate);
   const latest = useRecordPage(getLedgerPage, { period, customStart: startDate, customEnd: endDate });
+  useAutoRefresh(latest.refreshQuietly);
 
   const handleExportOverviewCsv = () => {
     const headers = ["Section", "Item / Stream", "Transactions", "Amount (NGN)"];
@@ -45,7 +48,7 @@ const AccountantDashboard = () => {
       ...data.revenueStreams.map((s) => ["Revenue Stream", s.label, s.count, s.amount]),
       ...data.paymentChannels.map((c) => ["Payment Channel", c.label, c.count, c.amount]),
     ];
-    exportToCsv(`accountant-overview-${period}-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+    exportToCsv(`accountant-overview-${period}-${todayText()}.csv`, headers, rows);
     toast.success("Accountant overview exported to CSV");
   };
 

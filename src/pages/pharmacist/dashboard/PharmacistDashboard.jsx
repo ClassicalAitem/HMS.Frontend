@@ -1,3 +1,4 @@
+import { todayText, dayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import { PharmacistLayout } from '@/layouts/pharmacist'
 import { 
@@ -320,10 +321,10 @@ const PharmacistDashboard = () => {
   ).length
 
   const totalDispenses = dispenses.length
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = todayText()
   const todayDispenses = dispenses.filter(d => {
     if (!d.dispensedAt) return false
-    return new Date(d.dispensedAt).toISOString().split('T')[0] === todayStr
+    return dayText(d.dispensedAt) === todayStr
   }).length
 
   // Inventory Stock Counts

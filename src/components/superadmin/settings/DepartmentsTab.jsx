@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo } from 'react';
 import { FaPlus, FaBuilding, FaEdit, FaTrash, FaSearch, FaUserTie, FaDownload } from 'react-icons/fa';
 import { AddDepartmentModal, EditDepartmentModal } from '@/components/modals';
@@ -86,7 +87,7 @@ const DepartmentsTab = () => {
         : '—',
       description: d.description || '—',
     }));
-    exportRowsToCsv(rows, cols, `departments_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(rows, cols, `departments_${todayText()}.csv`);
     toast.success(`Exported ${rows.length} departments`);
   };
 

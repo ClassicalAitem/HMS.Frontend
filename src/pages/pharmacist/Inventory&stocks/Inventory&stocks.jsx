@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { MdAdd } from 'react-icons/md'
 import { 
@@ -213,7 +214,7 @@ const InventoryStocks = () => {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `inventory_${new Date().toISOString().slice(0, 10)}.csv`
+      a.download = `inventory_${todayText()}.csv`
       a.click()
       URL.revokeObjectURL(url)
       toast.success('Inventory exported successfully')

@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useMemo } from 'react';
 import { FaPlus, FaEdit, FaTrash, FaSearch, FaTimes, FaDownload, FaFilter, FaLayerGroup } from 'react-icons/fa';
 import { AddServiceChargeModal, EditServiceChargeModal } from '@/components/modals';
@@ -222,7 +223,7 @@ const ServiceChargesTab = ({ categoryFilter = null, onClearCategory = null }) =>
       ].join('; ') || 'No included items',
     }));
 
-    const filename = `service_tariffs_${categoryFilter || 'all'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    const filename = `service_tariffs_${categoryFilter || 'all'}_${todayText()}.csv`;
     exportRowsToCsv(rows, columns, filename);
     toast.success(`Exported ${rows.length} tariffs to ${filename}`);
   };

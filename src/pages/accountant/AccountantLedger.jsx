@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
 import { getLedgerPage } from "@/services/api/accountantAPI";
 import { useAccountSummary } from "@/hooks/useAccountSummary";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { useRecordPage } from "@/hooks/useRecordPage";
 import KolakLoader from "@/components/common/KolakLoader";
 import { formatNigeriaDateTime } from "@/utils/formatDateTimeUtils";
@@ -23,6 +24,7 @@ const AccountantLedger = () => {
     customEnd: endDate,
     type: typeFilter,
   });
+  useAutoRefresh(entries.refreshQuietly);
 
   const handleExportCsv = async () => {
     if (isExporting) return;

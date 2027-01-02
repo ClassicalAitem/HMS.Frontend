@@ -1,3 +1,4 @@
+import { dayText } from '../../../utils/serverClock.js';
 export const adminDateRangeOptions = [
   { value: "all", label: "All Time" },
   { value: "today", label: "Today" },
@@ -16,12 +17,12 @@ const normalizeDateValue = (value) => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
     const parsed = new Date(trimmed);
     if (!Number.isNaN(parsed.getTime())) {
-      return parsed.toISOString().slice(0, 10);
+      return dayText(parsed);
     }
     return trimmed.slice(0, 10);
   }
   if (value instanceof Date) {
-    return value.toISOString().slice(0, 10);
+    return dayText(value);
   }
   return String(value).slice(0, 10);
 };
@@ -32,39 +33,39 @@ export const getDateRangeFromSelection = (selection, customStartDate, customEndD
 
   const startFromDays = (days) => {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - days);
-    return date.toISOString().slice(0, 10);
+    return dayText(date);
   };
 
   const startFromMonths = (months) => {
     const date = new Date(today.getFullYear(), today.getMonth() - months, today.getDate());
-    return date.toISOString().slice(0, 10);
+    return dayText(date);
   };
 
   switch (selection) {
     case "today":
       return {
-        startDate: endDate.toISOString().slice(0, 10),
-        endDate: endDate.toISOString().slice(0, 10),
+        startDate: dayText(endDate),
+        endDate: dayText(endDate),
       };
     case "7_days":
       return {
         startDate: startFromDays(7),
-        endDate: endDate.toISOString().slice(0, 10),
+        endDate: dayText(endDate),
       };
     case "1_month":
       return {
         startDate: startFromMonths(1),
-        endDate: endDate.toISOString().slice(0, 10),
+        endDate: dayText(endDate),
       };
     case "3_months":
       return {
         startDate: startFromMonths(3),
-        endDate: endDate.toISOString().slice(0, 10),
+        endDate: dayText(endDate),
       };
     case "6_months":
       return {
         startDate: startFromMonths(6),
-        endDate: endDate.toISOString().slice(0, 10),
+        endDate: dayText(endDate),
       };
     case "custom":
       return {

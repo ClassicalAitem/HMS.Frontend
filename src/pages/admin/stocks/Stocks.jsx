@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo } from "react";
 import AdminLayout from "@/layouts/admin/AdminLayout";
 import KolakLoader from "@/components/common/KolakLoader";
@@ -150,7 +151,7 @@ const Stocks = () => {
       { key: "expiryDate", label: "Expiry Date" },
       { key: "status", label: "Status" },
     ];
-    exportRowsToCsv(mergedStocks, columns, `drugs_consumables_inventory_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(mergedStocks, columns, `drugs_consumables_inventory_${todayText()}.csv`);
   };
 
   return (

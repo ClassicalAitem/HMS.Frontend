@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useCallback } from "react";
 import { FaUser } from "react-icons/fa6";
 import { FaRegIdBadge } from "react-icons/fa6";
@@ -468,7 +469,7 @@ const InjectionModals = ({ isOpen, setIsRecordInjection, patientId, dependantId,
                     <input
                       type="date"
                       value={nextDate}
-                      min={new Date().toISOString().slice(0, 10)}
+                      min={todayText()}
                       onChange={(e) => setNextDate(e.target.value)}
                       className="input input-bordered input-sm"
                     />

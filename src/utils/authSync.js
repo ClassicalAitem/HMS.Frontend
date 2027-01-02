@@ -25,17 +25,18 @@ const THROTTLE_MS = 1000;
  */
 export const broadcastActivity = () => {
   const now = Date.now();
-  if (now - lastBroadcast < THROTTLE_MS) return;
+  // A clock put back must not stop activity from being noted
+  if (Math.abs(now - lastBroadcast) < THROTTLE_MS) return;
   lastBroadcast = now;
 
   try {
     localStorage.setItem(STORAGE_KEY_LAST_ACTIVITY, now.toString());
-  } catch {}
+  } catch { /* storage may be off */ }
 
   if (channel) {
     try {
       channel.postMessage({ type: 'USER_ACTIVITY', timestamp: now });
-    } catch {}
+    } catch { /* storage may be off */ }
   }
 };
 
@@ -48,12 +49,12 @@ export const broadcastLogout = (reason = 'manual') => {
       STORAGE_KEY_LOGOUT_EVENT,
       JSON.stringify({ reason, timestamp: Date.now() })
     );
-  } catch {}
+  } catch { /* storage may be off */ }
 
   if (channel) {
     try {
       channel.postMessage({ type: 'LOGOUT', reason, timestamp: Date.now() });
-    } catch {}
+    } catch { /* storage may be off */ }
   }
 };
 
@@ -74,7 +75,7 @@ export const checkOtherTabsActive = (timeoutMs = 1200) => {
             return;
           }
         }
-      } catch {}
+      } catch { /* storage may be off */ }
       resolve({ isActive: false });
       return;
     }
@@ -102,7 +103,7 @@ export const checkOtherTabsActive = (timeoutMs = 1200) => {
     setTimeout(() => {
       try {
         channel.removeEventListener('message', handler);
-      } catch {}
+      } catch { /* storage may be off */ }
       resolve({ isActive: hasResponded, timestamp: latestTimestamp || Date.now() });
     }, timeoutMs);
   });

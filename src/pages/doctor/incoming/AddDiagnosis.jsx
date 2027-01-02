@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState } from "react";
 import { activeCardOf } from '@/constants/cardTypes';
 import { useAutosave } from "@/hooks/useAutosave";
@@ -473,7 +474,7 @@ const handleConfirmSave = async () => {
       }),
       surgicalHistory: surgicalHistory.map(s => ({
         procedureName: s,
-        dateOfSurgery: new Date().toISOString().split("T")[0],
+        dateOfSurgery: todayText(),
       })),
       familyHistory: familyHistory.map(f => ({
         relation: f.title,

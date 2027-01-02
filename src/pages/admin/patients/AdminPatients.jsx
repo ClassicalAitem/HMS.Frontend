@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import AdminLayout from "@/layouts/admin/AdminLayout";
@@ -210,7 +211,7 @@ const AdminPatients = () => {
       { key: "date", label: "Registration Date" },
       { key: "status", label: "Card Status" },
     ];
-    exportRowsToCsv(mergedRecords, columns, `card_opening_registry_${new Date().toISOString().slice(0, 10)}.csv`);
+    exportRowsToCsv(mergedRecords, columns, `card_opening_registry_${todayText()}.csv`);
   };
 
   return (

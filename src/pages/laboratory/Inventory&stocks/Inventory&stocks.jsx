@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
@@ -144,7 +145,7 @@ const LaboratoryInventoryStocks = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Kolak_Lab_Inventory_${new Date().toISOString().split('T')[0]}.csv`;
+      a.download = `Kolak_Lab_Inventory_${todayText()}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);

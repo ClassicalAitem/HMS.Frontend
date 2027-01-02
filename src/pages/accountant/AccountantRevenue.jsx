@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import AccountantLayout from "@/layouts/accountant/AccountantLayout";
@@ -53,7 +54,7 @@ const AccountantRevenue = () => {
     paymentMethod: "transfer",
     payerName: "",
     notes: "",
-    receivedAt: new Date().toISOString().slice(0, 10),
+    receivedAt: todayText(),
   });
 
   const handleExportCsv = async () => {
@@ -127,7 +128,7 @@ const AccountantRevenue = () => {
         paymentMethod: "transfer",
         payerName: "",
         notes: "",
-        receivedAt: new Date().toISOString().slice(0, 10),
+        receivedAt: todayText(),
       });
       refreshAll();
     } catch (err) {

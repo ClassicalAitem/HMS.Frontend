@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import LaboratoryLayout from "@/layouts/laboratory";
@@ -201,7 +202,7 @@ const AddLabResult = () => {
     sex: "",
     labNo: "", 
     clinicalDiagnosis: "",
-    date: new Date().toISOString().split("T")[0],
+    date: todayText(),
     referral: "",
     natureOfSpecimen: "",
     remarks: "",

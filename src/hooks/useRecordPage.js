@@ -35,12 +35,12 @@ export const useRecordPage = (read, filters, initialSearch = '', enabled = true)
   const goTo = useCallback((next) => setPlace({ list, page: next }), [list])
 
   /** Resolves to whether it worked. Only the newest answer is shown. */
-  const refresh = useCallback(async () => {
+  const load = useCallback(async (isAutomatic) => {
     const turn = (latest.current += 1)
     const { filters: chosen, ...rest } = JSON.parse(list)
-    setLoading(true)
+    if (!isAutomatic) setLoading(true)
     try {
-      const data = (await read({ ...recordParams(chosen), ...rest, page }))?.data?.data
+      const data = (await read({ ...recordParams(chosen), ...rest, page }, isAutomatic))?.data?.data
       if (turn !== latest.current) return true
       const totals = data?.totals || null
       const lastPage = Math.max(1, Math.ceil((totals?.count || 0) / pageSize))
@@ -55,13 +55,18 @@ export const useRecordPage = (read, filters, initialSearch = '', enabled = true)
     } catch (error) {
       console.error('Failed to load records:', error)
       if (turn === latest.current) {
-        setResult({ records: [], totals: null })
-        setFailed(true)
+        if (!isAutomatic) {
+          setResult({ records: [], totals: null })
+          setFailed(true)
+        }
         setLoading(false)
       }
       return false
     }
   }, [read, list, page, pageSize, goTo])
+  const refresh = useCallback(() => load(false), [load])
+  /** Brings the same page up to date without showing it as loading. Only for a read that takes isAutomatic. */
+  const refreshQuietly = useCallback(() => load(true), [load])
 
   useEffect(() => {
     if (!enabled) return undefined
@@ -85,6 +90,7 @@ export const useRecordPage = (read, filters, initialSearch = '', enabled = true)
     search,
     setSearch,
     refresh,
+    refreshQuietly,
     readAll,
     /** What DataTable needs to show a page the server prepared. */
     table: {

@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CashierLayout } from '@/layouts/cashier';
@@ -226,7 +227,7 @@ const CashierOpdPatients = () => {
       formatNigeriaDateTime(p.createdAt),
     ]);
 
-    const dateStr = new Date().toISOString().split('T')[0];
+    const dateStr = todayText();
     exportToCsv(`Kolak_OPD_Patients_${dateStr}.csv`, headers, rows);
     toast.success(`Exported ${filteredPatients.length} OPD patients!`);
   };

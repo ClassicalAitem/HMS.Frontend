@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 
@@ -8,7 +9,7 @@ const BloodDispenseModal = ({ isOpen, onClose, onSave, patient, defaultBloodGrou
     donorGroup: defaultBloodGroup || '',
     expiredDate: '',
     deliveredBy: '',
-    dateOut: new Date().toISOString().split('T')[0],
+    dateOut: todayText(),
     labRep: '',
     nurseRep: '',
     remark: '',
@@ -20,7 +21,7 @@ const BloodDispenseModal = ({ isOpen, onClose, onSave, patient, defaultBloodGrou
       setFormData((prev) => ({
         ...prev,
         donorGroup: defaultBloodGroup || prev.donorGroup || '',
-        dateOut: new Date().toISOString().split('T')[0],
+        dateOut: todayText(),
       }));
     }
   }, [isOpen, defaultBloodGroup]);

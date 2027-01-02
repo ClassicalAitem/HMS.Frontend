@@ -1,3 +1,4 @@
+import { todayText } from '@/utils/serverClock';
 import React, { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -516,7 +517,7 @@ const UserProfile = () => {
                       <FaCalendarAlt className="absolute left-3 top-3 text-base-content/40 text-xs pointer-events-none" />
                       <input
                         type="date"
-                        max={new Date().toISOString().split('T')[0]}
+                        max={todayText()}
                         value={dob}
                         onChange={(e) => setDob(e.target.value)}
                         className="input input-bordered input-sm sm:input-md w-full pl-9 text-sm"
