@@ -57,6 +57,7 @@ export const PATIENT_STATUS = {
   NO_SHOW: "no_show",
   CANCELLED: "cancelled",
   COMPLETED: "completed",
+  CLEARED: "cleared", // taken off a waiting list by staff
 }
 
 

@@ -79,6 +79,8 @@ const StatusBadge = ({ status }) => {
       case 'pharmacy_completed':
       case 'completed':
         return 'badge badge-info';
+      case 'cleared':
+        return 'badge badge-neutral';
       case 'admitted':
         return 'badge badge-primary';
       case 'cancelled':

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FaArrowLeft, FaBed, FaCalendarAlt, FaStethoscope, FaVial } from 'react-icons/fa';
 import { MdPregnantWoman } from 'react-icons/md';
 import KolakLoader from '@/components/common/KolakLoader';
@@ -45,6 +45,8 @@ const PatientProfilePage = ({
   withLabResults = false,
 }) => {
   const navigate = useNavigate();
+  // Opened from another list, such as Attended Today: the arrow goes back there
+  const back = useLocation().state?.back;
   const profile = usePatientProfile({ listPath, withAdmissions, withLabResults });
   const { patient, patientId, subject, dependantId, isDependant, records, recordsLoading } = profile;
   const billing = usePatientBills(patientId, dependantId);
@@ -163,7 +165,7 @@ const PatientProfilePage = ({
     <div className="space-y-4 pb-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-2">
-          <Link to={listPath} className="btn btn-ghost btn-circle btn-sm" aria-label="Back to patients" title="Back to patients">
+          <Link to={back?.to || listPath} state={back?.state} className="btn btn-ghost btn-circle btn-sm" aria-label="Go back" title="Go back">
             <FaArrowLeft />
           </Link>
           <h1 className="text-xl font-semibold sm:text-2xl">{isDependant ? 'Dependant details' : 'Patient details'}</h1>

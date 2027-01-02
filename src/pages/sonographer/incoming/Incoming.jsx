@@ -216,11 +216,11 @@ const SonographerIncoming = () => {
 
   const handleClear = async (patient) => {
     if (patient.patientType === "dependant") {
-      await updateDependantStatus(patient.dependantId, { status: PATIENT_STATUS.COMPLETED });
+      await updateDependantStatus(patient.dependantId, { status: PATIENT_STATUS.CLEARED });
     } else if (patient.patientType === "opd") {
-      await updateOpdPatient(patient.opdPatientId, { status: PATIENT_STATUS.COMPLETED });
+      await updateOpdPatient(patient.opdPatientId, { status: PATIENT_STATUS.CLEARED });
     } else {
-      await updatePatientStatus(patient.patientId || patient.id, { status: PATIENT_STATUS.COMPLETED });
+      await updatePatientStatus(patient.patientId || patient.id, { status: PATIENT_STATUS.CLEARED });
     }
     localStorage.setItem("refreshIncoming", Date.now().toString());
     refreshQueueCount();

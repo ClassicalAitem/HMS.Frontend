@@ -257,9 +257,9 @@ const IncomingLabResults = () => {
 
   const handleClear = async (data) => {
   if (data.type === 'dependant') {
-    await updateDependantStatus(data.dependantId, { status: PATIENT_STATUS.COMPLETED });
+    await updateDependantStatus(data.dependantId, { status: PATIENT_STATUS.CLEARED });
   } else {
-    await updatePatientStatus(data.patientId, { status: PATIENT_STATUS.COMPLETED });
+    await updatePatientStatus(data.patientId, { status: PATIENT_STATUS.CLEARED });
   }
   localStorage.setItem('refreshIncoming', Date.now().toString());
     refreshQueueCount();

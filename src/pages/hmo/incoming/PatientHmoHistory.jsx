@@ -1,17 +1,18 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAllBillings, updateBilling } from "@/services/api/billingAPI";
-import { formatNigeriaDate,formatNigeriaTime } from "@/utils/formatDateTimeUtils";
+import { patientOwesOn, toHistoryRows, withClaimed, withDecision } from "@/utils/hmoClaim";
 import toast from "react-hot-toast";
 import { FaPen } from 'react-icons/fa';
 import EditHmoDecisionModal from "@/components/modals/EditHmoDecisionModal";
 import KolakLoader from "@/components/common/KolakLoader";
+import { ApprovedBy, ClaimedBy } from "@/components/common/HmoSteps";
 
 const PatientHmoHistory = ({ patientId, dependantId = null, historyRefreshKey = 0 }) => {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState([]);
   const [rawBillings, setRawBillings] = useState([]);
+  const rows = useMemo(() => toHistoryRows(rawBillings), [rawBillings]);
   const [updatingId, setUpdatingId] = useState(null);
   const [editingRow, setEditingRow] = useState(null);
   const previewLimit = 2;
@@ -33,54 +34,10 @@ useEffect(() => {
         dependantId ? bill.dependantId === dependantId : !bill.dependantId
       );
 
-      const flattened = [];
-      scoped.forEach(bill => {
-        (bill.itemDetails || []).forEach((item, idx) => {
-          const rawStatus = String(item.hmoStatus || bill.hmoStatus || '').toLowerCase();
-          const isItemPaid = Boolean(
-            item.paymentStatus === 'paid' ||
-            item.paymentStatus === 'approved' ||
-            bill.isCleared ||
-            item.isCleared ||
-            rawStatus === 'approved'
-          );
-          const status =
-            rawStatus && rawStatus !== 'pending'
-              ? rawStatus
-              : (item.isClaimed || isItemPaid ? 'approved' : 'pending');
-          const paymentStatus = isItemPaid ? 'paid' : (item.paymentStatus || 'unpaid');
-
-          flattened.push({
-            key: `${bill.id}-${idx}`,
-            billId: bill.id,
-            itemIdx: idx,
-            description: item.description,
-            regimenSummary: item.regimenSummary || '',
-            code: item.code,
-            total: Number(item.total || 0),
-            hmoCovered: Number(item.hmoCovered || 0),
-            patientOwes: Number(item.patientOwes ?? (Number(item.total || 0) - Number(item.hmoCovered || 0))),
-            status,
-            paymentStatus,
-            isPaid: isItemPaid,
-            isClaimed: !!item.isClaimed,
-            claimedAt: item.claimedAt || null,
-            unclaimedAt: item.unclaimedAt || null,
-            approvedBy: item.hmoApprovedBy || bill.hmoApprovedBy || bill.hmoReviewedBy || `${bill.raisedBy?.firstName || ''} ${bill.raisedBy?.lastName || ''}`.trim() || '—',
-            approvedAt: item.hmoApprovedAt || bill.hmoReviewedAt || bill.updatedAt || null,
-          });
-        });
-      });
-
-      flattened.sort((a, b) => new Date(b.approvedAt || 0).getTime() - new Date(a.approvedAt || 0).getTime());
-
-      if (mounted) {
-        setRows(flattened);
-        setRawBillings(scoped);
-      }
+      if (mounted) setRawBillings(scoped);
     } catch (err) {
       console.error("PatientHmoHistory: failed to load", err);
-      if (mounted) setRows([]);
+      if (mounted) setRawBillings([]);
     } finally {
       if (mounted) setLoading(false);
     }
@@ -89,16 +46,6 @@ useEffect(() => {
   return () => { mounted = false; };
 }, [patientId, dependantId, historyRefreshKey]);
 
-    const safeFormat = (dateVal) => {
-      try {
-        if (!dateVal) return '—';
-        const d = new Date(dateVal);
-        if (isNaN(d.getTime())) return '—';
-        return `${formatNigeriaDate(dateVal)} · ${formatNigeriaTime(dateVal)}`;
-      } catch {
-        return '—';
-      }
-   };
   const statusBadgeClass = (status) => {
     if (status === 'approved') return 'badge-success text-white';
     if (status === 'partial') return 'badge-warning';
@@ -107,35 +54,22 @@ useEffect(() => {
     return 'badge-neutral';
   };
 
+  // The server adds who did it and when, so show what it saved
+  const saveBill = async (billId, data) => {
+    const saved = (await updateBilling(billId, data))?.data;
+    setRawBillings((prev) => prev.map((bill) => (bill.id === billId ? { ...bill, ...data, ...saved } : bill)));
+  };
+
   const toggleClaimed = async (row) => {
-    if (updatingId) return;
-    const bill = rawBillings.find(b => b.id === row.billId);
-    if (!bill) return;
-
-    const newItems = [...(bill.itemDetails || [])];
-    const targetItem = newItems[row.itemIdx];
-    if (!targetItem) return;
-
-    const nextClaimed = !targetItem.isClaimed;
-    const now = new Date().toISOString();
-    const nextClaimedAt = nextClaimed ? now : (targetItem.claimedAt || null);
-    const nextUnclaimedAt = nextClaimed ? null : now;
-    newItems[row.itemIdx] = {
-      ...targetItem,
-      isClaimed: nextClaimed,
-      claimedAt: nextClaimedAt,
-      unclaimedAt: nextUnclaimedAt,
-    };
+    const bill = rawBillings.find((b) => b.id === row.billId);
+    if (updatingId || !bill) return;
 
     setUpdatingId(row.key);
     try {
-      await updateBilling(bill.id, { itemDetails: newItems });
-
-      // Update local state directly so we don't need a full refetch
-      setRawBillings(prev => prev.map(b => b.id === bill.id ? { ...b, itemDetails: newItems } : b));
-      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: nextClaimed, claimedAt: nextClaimedAt, unclaimedAt: nextUnclaimedAt } : r));
-      toast.success(nextClaimed ? "Item marked as claimed" : "Item marked as unclaimed");
+      await saveBill(bill.id, { itemDetails: withClaimed(bill.itemDetails, !row.isClaimed, row.itemIdx) });
+      toast.success(row.isClaimed ? "Item marked as unclaimed" : "Item marked as claimed");
     } catch (err) {
+      console.error("Failed to update claim status", err);
       toast.error("Failed to update claim status");
     } finally {
       setUpdatingId(null);
@@ -147,50 +81,12 @@ useEffect(() => {
   const handleClaimAll = async (targetClaimed = true) => {
     if (updatingId || rows.length === 0) return;
     setUpdatingId('bulk');
-    const now = new Date().toISOString();
     try {
-      const billsToUpdate = [];
-      rawBillings.forEach((bill) => {
-        let changed = false;
-        const newItems = (bill.itemDetails || []).map((item) => {
-          if (Boolean(item.isClaimed) !== targetClaimed) {
-            changed = true;
-            return {
-              ...item,
-              isClaimed: targetClaimed,
-              claimedAt: targetClaimed ? now : (item.claimedAt || null),
-              unclaimedAt: targetClaimed ? null : now,
-            };
-          }
-          return item;
-        });
-        if (changed) {
-          billsToUpdate.push({ billId: bill.id, itemDetails: newItems });
-        }
-      });
-
-      if (billsToUpdate.length > 0) {
-        await Promise.all(
-          billsToUpdate.map((b) => updateBilling(b.billId, { itemDetails: b.itemDetails }))
-        );
-
-        setRawBillings((prev) =>
-          prev.map((b) => {
-            const match = billsToUpdate.find((u) => u.billId === b.id);
-            return match ? { ...b, itemDetails: match.itemDetails } : b;
-          })
-        );
-      }
-
-      setRows((prev) => prev.map((r) => {
-        if (Boolean(r.isClaimed) === targetClaimed) return r;
-        return {
-          ...r,
-          isClaimed: targetClaimed,
-          claimedAt: targetClaimed ? now : r.claimedAt,
-          unclaimedAt: targetClaimed ? null : now,
-        };
-      }));
+      await Promise.all(
+        rawBillings
+          .filter((bill) => (bill.itemDetails || []).some((item) => Boolean(item.isClaimed) !== targetClaimed))
+          .map((bill) => saveBill(bill.id, { itemDetails: withClaimed(bill.itemDetails, targetClaimed) }))
+      );
       toast.success(targetClaimed ? 'All items marked as claimed' : 'All items marked as unclaimed');
     } catch (err) {
       console.error('Failed to update claim statuses', err);
@@ -201,43 +97,21 @@ useEffect(() => {
   };
 
   const handleEditSave = async (status, hmoCovered) => {
-    if (!editingRow) return;
-    const bill = rawBillings.find(b => b.id === editingRow.billId);
+    const bill = editingRow && rawBillings.find((b) => b.id === editingRow.billId);
     if (!bill) return;
 
-    const newItems = [...(bill.itemDetails || [])];
-    const targetItem = newItems[editingRow.itemIdx];
-    if (!targetItem) return;
-
-    newItems[editingRow.itemIdx] = {
-      ...targetItem,
-      hmoStatus: status,
-      hmoCovered: Number(hmoCovered),
-      patientOwes: Number(targetItem.total || 0) - Number(hmoCovered)
-    };
-
-    const outstandingBill = newItems.reduce((sum, item) => sum + Number(item.patientOwes || 0), 0);
-    const hmoCoveredAmount = newItems.reduce((sum, item) => sum + Number(item.hmoCovered || 0), 0);
-
+    const itemDetails = withDecision(bill.itemDetails, editingRow.itemIdx, status, hmoCovered);
     setUpdatingId(editingRow.key);
     try {
-      await updateBilling(bill.id, { 
-        itemDetails: newItems,
-        outstandingBill,
-        hmoCoveredAmount,
-        hmoApprovedAt: new Date().toISOString()
+      await saveBill(bill.id, {
+        itemDetails,
+        outstandingBill: patientOwesOn(itemDetails),
+        hmoReviewedAt: new Date().toISOString(),
       });
-      
-      setRawBillings(prev => prev.map(b => b.id === bill.id ? { ...b, itemDetails: newItems } : b));
-      setRows(prev => prev.map(r => r.key === editingRow.key ? {
-        ...r, 
-        status,
-        hmoCovered: Number(hmoCovered),
-        patientOwes: Number(r.total || 0) - Number(hmoCovered)
-      } : r));
       toast.success("Decision updated");
       setEditingRow(null);
     } catch (err) {
+      console.error("Failed to update decision", err);
       toast.error("Failed to update decision");
     } finally {
       setUpdatingId(null);
@@ -287,6 +161,7 @@ useEffect(() => {
               <tr className="border-b border-base-200">
                 <th>Item</th>
                 <th>Decision</th>
+                <th>Approved by</th>
                 <th className="text-center">
                   <div className="flex items-center justify-center gap-1.5">
                     <input
@@ -300,8 +175,7 @@ useEffect(() => {
                     <span>Claimed</span>
                   </div>
                 </th>
-                <th>By</th>
-                <th>When</th>
+                <th>Claimed by</th>
               </tr>
             </thead>
             <tbody>
@@ -323,6 +197,7 @@ useEffect(() => {
                       </button>
                     </div>
                   </td>
+                  <td><ApprovedBy item={row.item} bill={row.bill} /></td>
                   <td className="text-center">
                     <input 
                       type="checkbox" 
@@ -332,16 +207,8 @@ useEffect(() => {
                       disabled={updatingId === row.key || updatingId === 'bulk'}
                       title={row.isClaimed ? 'Unmark as claimed' : 'Mark as claimed'}
                     />
-                    {(row.claimedAt || row.unclaimedAt) && (
-                      <div className="mt-1 text-[10px] leading-tight text-base-content/50">
-                        {row.claimedAt && <div>Claimed {safeFormat(row.claimedAt)}</div>}
-                        {row.unclaimedAt && <div className="text-error/70">Unclaimed {safeFormat(row.unclaimedAt)}</div>}
-                      </div>
-                    )}
                   </td>
-                  <td className="text-sm">{row.approvedBy}</td>
-                  <td className="text-sm text-base-content/60">
-                   {safeFormat(row.approvedAt)}</td>
+                  <td><ClaimedBy item={row.item} /></td>
                 </tr>
               ))}
             </tbody>

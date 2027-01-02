@@ -1,5 +1,5 @@
 import React from "react";
-import { LuBadgePercent, LuBedDouble, LuCalendarDays, LuClock, LuHeartPulse, LuLayoutDashboard, LuStethoscope, LuUserCog, LuUsers } from "react-icons/lu";
+import { LuBadgePercent, LuBedDouble, LuCalendarDays, LuClock, LuHeartPulse, LuLayoutDashboard, LuStethoscope, LuUserCheck, LuUserCog, LuUsers } from "react-icons/lu";
 import { useLocation } from "react-router-dom";
 import SidebarShell from "@/components/common/shell/SidebarShell";
 
@@ -30,6 +30,12 @@ const Sidebar = ({ onCloseSidebar }) => {
       label: "Patient Directory",
       path: "/dashboard/hr/patients",
       active: location.pathname.startsWith("/dashboard/hr/patients"),
+    },
+    {
+      icon: LuUserCheck,
+      label: "Attended Today",
+      path: "/dashboard/hr/attended-today",
+      active: location.pathname === "/dashboard/hr/attended-today",
     },
     {
       icon: LuBedDouble,

@@ -3,6 +3,7 @@ import { hmoProvidersFor } from '@/utils/hmo';
 import { Link } from "react-router-dom";
 import AdminLayout from "@/layouts/admin/AdminLayout";
 import KolakLoader from "@/components/common/KolakLoader";
+import { ApprovedBy, ClaimedBy } from "@/components/common/HmoSteps";
 import {
   FaSearch,
   FaFileExport,
@@ -796,12 +797,14 @@ const AdminHmoAttendance = () => {
             {/* Modal Body */}
             <div className="p-5 overflow-y-auto space-y-4">
               {/* Line Items Table */}
-              <div className="border border-base-200 rounded-xl overflow-hidden">
+              <div className="border border-base-200 rounded-xl overflow-x-auto">
                 <table className="table table-zebra w-full text-xs">
                   <thead className="bg-base-200 text-xs uppercase font-bold text-base-content/80">
                     <tr>
                       <th className="py-2.5 px-3">Service / Item</th>
                       <th className="px-3">HMO Decision</th>
+                      <th className="px-3">Approved by</th>
+                      <th className="px-3">Claimed by</th>
                       <th className="px-3">Pre-Auth / Notes</th>
                     </tr>
                   </thead>
@@ -814,6 +817,12 @@ const AdminHmoAttendance = () => {
                         </td>
                         <td className="px-3 py-2">
                           <DecisionBadge decision={item.hmoStatus || "pending"} />
+                        </td>
+                        <td className="px-3 py-2">
+                          <ApprovedBy item={item} bill={selectedRecord.rawBill} />
+                        </td>
+                        <td className="px-3 py-2">
+                          <ClaimedBy item={item} />
                         </td>
                         <td className="px-3 py-2">
                           {item.preAuthCode || item.preauthCode ? (

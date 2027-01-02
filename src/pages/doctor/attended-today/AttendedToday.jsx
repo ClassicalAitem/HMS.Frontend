@@ -98,7 +98,17 @@ const getRecordDoctorName = (r) => {
   return "";
 };
 
-const AttendedToday = () => {
+// Antenatal names arrive with their title already, such as "Dr. Ada Obi (MD)" or "Nurse Joy"
+const withTitle = (name) => {
+  if (!name) return "Name not recorded";
+  return /^(dr|nurse)\b/i.test(name) ? name : `Dr. ${name}`;
+};
+
+/**
+ * Doctors, admin, HR, super admin and developers share this page.
+ * `patientsPath` is where a role opens a patient; without it, the doctor's medical history opens.
+ */
+const AttendedToday = ({ Layout = DoctorLayout, patientsPath }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAppSelector((state) => state.auth);
@@ -202,7 +212,7 @@ const AttendedToday = () => {
             dependant: c.dependant || (typeof c.dependantId === 'object' ? c.dependantId : null),
             createdAt: c.createdAt,
             diagnosis: c?.diagnosis || "—",
-            doctorName: getRecordDoctorName(c) || doctorNamesById[getRecordDoctorId(c)] || "Unknown Doctor"
+            doctorName: withTitle(getRecordDoctorName(c) || doctorNamesById[getRecordDoctorId(c)])
           }));
 
         const antenatalEvents = antenatalRecords
@@ -214,7 +224,7 @@ const AttendedToday = () => {
             dependant: r.dependant || (typeof r.dependantId === 'object' ? r.dependantId : null),
             createdAt: r.createdAt,
             diagnosis: "Antenatal visit",
-            doctorName: getRecordDoctorName(r) || doctorNamesById[getRecordDoctorId(r)] || "Unknown Doctor"
+            doctorName: withTitle(getRecordDoctorName(r) || doctorNamesById[getRecordDoctorId(r)])
           }));
 
         const allEvents = [...consultEvents, ...antenatalEvents];
@@ -296,13 +306,19 @@ const enriched = useMemo(
   const visible = filteredItems.slice(page * pageSize, (page + 1) * pageSize);
 
   const handleView = (row) => {
+    if (patientsPath) {
+      navigate(`${patientsPath}/${row.patientId}${row.dependantId ? `?dependantId=${row.dependantId}` : ""}`, {
+        state: { back: { to: location.pathname, state: { period } } },
+      });
+      return;
+    }
     navigate(`/dashboard/doctor/medical-history/${row.patientId}`, {
       state: { from: "attended-today", period, dependantId: row.dependantId },
     });
   };
 
   return (
- <DoctorLayout>
+    <Layout>
       <div className="flex flex-col flex-1 bg-base-100 min-w-0">
      
         <div className="overflow-y-auto flex-1 p-4 sm:p-6">
@@ -425,7 +441,7 @@ const enriched = useMemo(
                         <div className="min-w-0">
                           <p className="font-bold text-base-content truncate">{row.name}</p>
                           <span className="text-xs text-base-content/40 font-mono">{row.displayId}</span>
-                          <span className="text-xs text-base-content/50 block mt-0.5">Dr. {row.doctorName}</span>
+                          <span className="text-xs text-base-content/50 block mt-0.5">{row.doctorName}</span>
                           {row.type === "Dependant" && row.guardianHospitalId && (
                             <span className="text-[10px] text-base-content/40 block">
                               Guardian: {row.guardianName} ({row.guardianHospitalId})
@@ -469,7 +485,7 @@ const enriched = useMemo(
                         </span>
                       </div>
                       <div className="min-w-0">
-                        <span className="block text-sm text-base-content/70 truncate" title={row.doctorName}>Dr. {row.doctorName}</span>
+                        <span className="block text-sm text-base-content/70 truncate" title={row.doctorName}>{row.doctorName}</span>
                       </div>
                       <div className="flex flex-wrap gap-1">
                         {row.sources.map((s) => (
@@ -526,7 +542,7 @@ const enriched = useMemo(
           )}
         </div>
       </div>
-   </DoctorLayout>
+    </Layout>
   );
 };
 

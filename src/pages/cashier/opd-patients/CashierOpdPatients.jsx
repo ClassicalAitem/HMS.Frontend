@@ -369,6 +369,7 @@ const CashierOpdPatients = () => {
         render: (value) => {
           const s = String(value || 'awaiting_cashier').toLowerCase();
           const isCompleted = s === 'completed';
+          if (s === 'cleared') return <span className="badge badge-neutral badge-sm font-semibold">Cleared</span>;
 
           return (
             <span
@@ -605,6 +606,7 @@ const CashierOpdPatients = () => {
                   <option value="all">All Status</option>
                   <option value="awaiting_cashier">Awaiting Cashier</option>
                   <option value="completed">Completed / Settled</option>
+                  <option value="cleared">Cleared</option>
                 </select>
               </div>
 

@@ -231,6 +231,8 @@ const Patients = () => {
         case 'follow_up_completed':
         case 'completed':
           return 'badge badge-success';
+        case 'cleared':
+          return 'badge badge-neutral';
 
         case 'surgery_in_progress':
         case 'isolated':

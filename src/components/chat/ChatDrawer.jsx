@@ -28,7 +28,7 @@ import Dialog from "@/components/common/Dialog";
 import ConversationList, { ChatAvatar, NewChatButton } from "./ConversationList";
 import MessageThread, { ChatSearchBar } from "./MessageThread";
 import MessageComposer from "./MessageComposer";
-import { describeConversation, getConvTitle, isClosedDirect, quoteAnnouncement } from "@/utils/chatView";
+import { describeConversation, getConvTitle, quoteAnnouncement } from "@/utils/chatView";
 import { FaArrowLeft, FaExpandAlt, FaSearch, FaTimes } from "react-icons/fa";
 
 const PRIVILEGED_ROLES = new Set([
@@ -109,9 +109,8 @@ export const ChatDrawer = ({ isOpen, onClose, requestedChat }) => {
     try {
       const res = await chatAPI.getConversations();
       const list = res?.data || [];
-      const sanitized = list.filter((c) => !isClosedDirect(c, isManagementRole));
-      setConversations(sanitized);
-      cacheConversations(currentUserId, sanitized);
+      setConversations(list);
+      cacheConversations(currentUserId, list);
     } catch (err) {
       console.error("Failed to load conversations:", err);
     } finally {

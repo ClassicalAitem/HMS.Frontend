@@ -1,4 +1,4 @@
-import { LuBaby, LuBadgeCheck, LuBedDouble, LuCalendarClock, LuCalendarDays, LuChartColumn, LuClock, LuCreditCard, LuFootprints, LuHandCoins, LuIdCard, LuLayoutDashboard, LuMicroscope, LuPackage, LuScissors, LuSettings, LuTriangleAlert, LuUserCog, LuUserPlus, LuUsers } from "react-icons/lu";
+import { LuBaby, LuBadgeCheck, LuBedDouble, LuCalendarClock, LuCalendarDays, LuChartColumn, LuClock, LuCreditCard, LuFootprints, LuHandCoins, LuIdCard, LuLayoutDashboard, LuMicroscope, LuPackage, LuScissors, LuSettings, LuTriangleAlert, LuUserCheck, LuUserCog, LuUserPlus, LuUsers } from "react-icons/lu";
 
 /** The hospital pages. The super admin and the developer share this list. */
 export const getSuperAdminMenu = (pathname) => {
@@ -44,6 +44,12 @@ export const getSuperAdminMenu = (pathname) => {
       label: 'Patients',
       path: '/superadmin/patients',
       active: pathname === '/superadmin/patients' || pathname.startsWith('/superadmin/patients/')
+    },
+    {
+      icon: LuUserCheck,
+      label: 'Attended Today',
+      path: '/superadmin/attended-today',
+      active: pathname === '/superadmin/attended-today',
     },
     {
       icon: LuCreditCard,

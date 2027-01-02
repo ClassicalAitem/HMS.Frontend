@@ -124,6 +124,8 @@ const PatientBilling = lazy(() => import("@/pages/shared/PatientBilling"));
 const OwedToPatients = lazy(() => import("@/pages/shared/OwedToPatients"));
 const AccountantLayout = lazy(() => import("@/layouts/accountant/AccountantLayout"));
 const SuperAdminLayout = lazy(() => import("@/layouts/superadmin/SuperAdminLayout"));
+const AdminLayout = lazy(() => import("@/layouts/admin/AdminLayout"));
+const HrLayout = lazy(() => import("@/layouts/hr/HrLayout"));
 const Registration = lazy(() => import("@/pages/frontdesk/registration/Registration"));
 const OpdPatients = lazy(() => import("@/pages/frontdesk/opd-patients/OpdPatients"));
 const AddOpdPatient = lazy(() => import("@/pages/frontdesk/opd-patients/AddOpdPatient"));
@@ -1036,6 +1038,11 @@ const AppRoutes = () => {
           <PatientBilling basePath="/dashboard/admin/patients" listPath="/dashboard/admin/patients" />
         </ProtectedRoute>
       } />
+      <Route path="/dashboard/admin/attended-today" element={
+        <ProtectedRoute allowedRoles={['admin']}>
+          <AttendedToday Layout={AdminLayout} patientsPath="/dashboard/admin/patients" />
+        </ProtectedRoute>
+      } />
       <Route path="/dashboard/admin/opd" element={
         <ProtectedRoute allowedRoles={['admin', 'super-admin']}>
           <AdminOpd />
@@ -1117,6 +1124,11 @@ const AppRoutes = () => {
       <Route path="/superadmin/patients/patientDetails/:patientId/billing" element={
         <ProtectedRoute allowedRoles={['super-admin']}>
           <PatientBilling basePath="/superadmin/patients/patientDetails" listPath="/superadmin/patients" canDiscount />
+        </ProtectedRoute>
+      } />
+      <Route path="/superadmin/attended-today" element={
+        <ProtectedRoute allowedRoles={['super-admin']}>
+          <AttendedToday Layout={SuperAdminLayout} patientsPath="/superadmin/patients/patientDetails" />
         </ProtectedRoute>
       } />
       <Route path="/superadmin/billings" element={
@@ -1618,6 +1630,11 @@ const AppRoutes = () => {
       <Route path="/dashboard/hr/staff" element={
         <ProtectedRoute allowedRoles={['human-resource', 'hr', 'super-admin']}>
           <HrStaffManagement />
+        </ProtectedRoute>
+      } />
+      <Route path="/dashboard/hr/attended-today" element={
+        <ProtectedRoute allowedRoles={['human-resource', 'hr']}>
+          <AttendedToday Layout={HrLayout} patientsPath="/dashboard/hr/patients" />
         </ProtectedRoute>
       } />
       <Route path="/dashboard/hr/attendance" element={

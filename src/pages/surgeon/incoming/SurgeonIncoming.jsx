@@ -173,9 +173,9 @@ const SurgeonIncoming = () => {
   const handleClear = async (data) => {
     try {
       if (data.dependantId) {
-        await updateDependantStatus(data.dependantId, { status: PATIENT_STATUS.COMPLETED });
+        await updateDependantStatus(data.dependantId, { status: PATIENT_STATUS.CLEARED });
       } else if (data.rawPatientId) {
-        await updatePatientStatus(data.rawPatientId, { status: PATIENT_STATUS.COMPLETED });
+        await updatePatientStatus(data.rawPatientId, { status: PATIENT_STATUS.CLEARED });
       }
       if (data.id) {
         await updateAppointment(data.id, { status: 'completed' });

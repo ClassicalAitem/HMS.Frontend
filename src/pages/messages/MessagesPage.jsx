@@ -27,7 +27,7 @@ import Dialog from "@/components/common/Dialog";
 import ConversationList, { ChatAvatar, NewChatButton } from "@/components/chat/ConversationList";
 import MessageThread, { ChatSearchBar } from "@/components/chat/MessageThread";
 import MessageComposer from "@/components/chat/MessageComposer";
-import { describeConversation, getConvTitle, isClosedDirect, quoteAnnouncement } from "@/utils/chatView";
+import { describeConversation, getConvTitle, quoteAnnouncement } from "@/utils/chatView";
 import toast from "react-hot-toast";
 import { FaArrowLeft, FaComments, FaLifeRing, FaSearch } from "react-icons/fa";
 
@@ -113,9 +113,8 @@ export const MessagesPage = () => {
     try {
       const res = await chatAPI.getConversations();
       const list = res?.data || [];
-      const sanitized = list.filter((c) => !isClosedDirect(c, isManagementRole));
-      setConversations(sanitized);
-      cacheConversations(currentUserId, sanitized);
+      setConversations(list);
+      cacheConversations(currentUserId, list);
     } catch (err) {
       console.error("Failed to load conversations:", err);
     } finally {

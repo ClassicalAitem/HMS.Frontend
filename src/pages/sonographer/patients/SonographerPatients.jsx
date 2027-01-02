@@ -19,7 +19,7 @@ const getStatusClass = (status) => {
   if (value.startsWith('awaiting_')) return 'badge badge-warning';
   if (['admitted', 'under_observation'].includes(value)) return 'badge badge-primary';
   if (['surgery_in_progress', 'isolated', 'hmo_rejected', 'no_show', 'cancelled'].includes(value)) return 'badge badge-error';
-  if (['transferred', 'referred', 'deceased', 'inactive'].includes(value)) return 'badge badge-neutral';
+  if (['transferred', 'referred', 'deceased', 'inactive', 'cleared'].includes(value)) return 'badge badge-neutral';
   return 'badge badge-info';
 };
 

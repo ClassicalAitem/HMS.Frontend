@@ -56,6 +56,8 @@ export const getStatusBadgeClass = (status) => {
 
   const s = status.toLowerCase();
 
+  if (s === 'cleared') return 'badge badge-neutral';
+
   // Active/Positive statuses
   if (s.includes('completed') || s.includes('admitted') || s.includes('lab_completed') || s.includes('pharmacy_completed') || s.includes('radiology_completed')) {
     return 'badge badge-success';

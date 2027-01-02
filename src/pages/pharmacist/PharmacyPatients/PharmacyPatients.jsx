@@ -99,6 +99,8 @@ const StatusBadge = ({ status }) => {
       case 'follow_up_completed':
       case 'completed':
         return 'badge badge-success';
+      case 'cleared':
+        return 'badge badge-neutral';
 
       // Urgent / needs attention
       case 'surgery_in_progress':

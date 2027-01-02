@@ -178,9 +178,9 @@ const Incoming = () => {
     if (data.status === PATIENT_STATUS.AWAITING_ADMISSION) return;
 
     if (data.type === "dependant") {
-      await updateDependantStatus(data.dependantId, { status: PATIENT_STATUS.COMPLETED });
+      await updateDependantStatus(data.dependantId, { status: PATIENT_STATUS.CLEARED });
     } else {
-      await updatePatientStatus(data.patientId, { status: PATIENT_STATUS.COMPLETED });
+      await updatePatientStatus(data.patientId, { status: PATIENT_STATUS.CLEARED });
     }
     localStorage.setItem("refreshIncoming", Date.now().toString());
     refreshQueueCount();

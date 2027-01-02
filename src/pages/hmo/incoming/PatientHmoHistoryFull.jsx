@@ -5,7 +5,9 @@ import { getAllBillings, updateBilling } from '@/services/api/billingAPI';
 import { getPatientById } from '@/services/api/patientsAPI';
 import { getDependantById } from '@/services/api/dependantAPI';
 import { formatNigeriaDate, formatNigeriaTime } from '@/utils/formatDateTimeUtils';
+import { patientOwesOn, toHistoryRows, withClaimed, withDecision } from '@/utils/hmoClaim';
 import KolakLoader from '@/components/common/KolakLoader';
+import { ApprovedBy, ClaimedBy } from '@/components/common/HmoSteps';
 import toast from 'react-hot-toast';
 import { FaPen } from 'react-icons/fa';
 import EditHmoDecisionModal from '@/components/modals/EditHmoDecisionModal';
@@ -20,8 +22,8 @@ const PatientHmoHistoryFull = () => {
   const isViewingDependant = !!dependantId;
 
   const [loading, setLoading] = useState(true);
-  const [rows, setRows] = useState([]);
   const [rawBillings, setRawBillings] = useState([]);
+  const rows = useMemo(() => toHistoryRows(rawBillings), [rawBillings]);
   const [updatingId, setUpdatingId] = useState(null);
   const [editingRow, setEditingRow] = useState(null);
   const [patient, setPatient] = useState(null);
@@ -73,65 +75,10 @@ const PatientHmoHistoryFull = () => {
           isViewingDependant ? bill.dependantId === dependantId : !bill.dependantId,
         );
 
-        const flattened = [];
-        scoped.forEach((bill) => {
-          (bill.itemDetails || []).forEach((item, idx) => {
-            const rawStatus = String(item.hmoStatus || bill.hmoStatus || '').toLowerCase();
-            const isItemPaid = Boolean(
-              item.paymentStatus === 'paid' ||
-              item.paymentStatus === 'approved' ||
-              bill.isCleared ||
-              item.isCleared ||
-              rawStatus === 'approved'
-            );
-            const status =
-              rawStatus && rawStatus !== 'pending'
-                ? rawStatus
-                : item.isClaimed || isItemPaid
-                  ? 'approved'
-                  : 'pending';
-            const paymentStatus = isItemPaid ? 'paid' : (item.paymentStatus || 'unpaid');
-
-            flattened.push({
-              key: `${bill.id}-${idx}`,
-              billId: bill.id,
-              itemIdx: idx,
-              description: item.description,
-              regimenSummary: item.regimenSummary || '',
-              code: item.code,
-              total: Number(item.total || 0),
-              hmoCovered: Number(item.hmoCovered || 0),
-              patientOwes: Number(
-                item.patientOwes ?? Number(item.total || 0) - Number(item.hmoCovered || 0),
-              ),
-              status,
-              paymentStatus,
-              isPaid: isItemPaid,
-              isClaimed: !!item.isClaimed,
-              claimedAt: item.claimedAt || null,
-              unclaimedAt: item.unclaimedAt || null,
-              approvedBy:
-                item.hmoApprovedBy ||
-                bill.hmoApprovedBy ||
-                bill.hmoReviewedBy ||
-                `${bill.raisedBy?.firstName || ''} ${bill.raisedBy?.lastName || ''}`.trim() ||
-                '—',
-              approvedAt: item.hmoApprovedAt || bill.hmoReviewedAt || bill.updatedAt || null,
-            });
-          });
-        });
-
-        flattened.sort(
-          (a, b) => new Date(b.approvedAt || 0).getTime() - new Date(a.approvedAt || 0).getTime(),
-        );
-
-        if (mounted) {
-          setRows(flattened);
-          setRawBillings(scoped);
-        }
+        if (mounted) setRawBillings(scoped);
       } catch (err) {
         console.error('PatientHmoHistoryFull: failed to load', err);
-        if (mounted) setRows([]);
+        if (mounted) setRawBillings([]);
       } finally {
         if (mounted) setLoading(false);
       }
@@ -145,18 +92,6 @@ const PatientHmoHistoryFull = () => {
     if (statusFilter === 'all') return rows;
     return rows.filter((r) => r.status === statusFilter);
   }, [rows, statusFilter]);
-
-  const totals = useMemo(() => {
-    return filteredRows.reduce(
-      (acc, r) => {
-        acc.total += r.total;
-        acc.hmoCovered += r.hmoCovered;
-        acc.patientOwes += r.patientOwes;
-        return acc;
-      },
-      { total: 0, hmoCovered: 0, patientOwes: 0 },
-    );
-  }, [filteredRows]);
 
   const safeFormat = (dateVal) => {
     try {
@@ -184,7 +119,7 @@ const PatientHmoHistoryFull = () => {
         const billObj = rawBillings.find((b) => b.id === row.billId);
         groupsMap.set(row.billId, {
           billId: row.billId,
-          billDate: billObj?.createdAt || row.approvedAt || null,
+          billDate: billObj?.createdAt || row.review.at || null,
           rows: [],
         });
       }
@@ -195,50 +130,20 @@ const PatientHmoHistoryFull = () => {
     );
   }, [filteredRows, rawBillings]);
 
+  // The server adds who did it and when, so show what it saved
+  const saveBill = async (billId, data) => {
+    const saved = (await updateBilling(billId, data))?.data;
+    setRawBillings((prev) => prev.map((bill) => (bill.id === billId ? { ...bill, ...data, ...saved } : bill)));
+  };
+
   const handleClaimBill = async (billId) => {
-    if (updatingId) return;
     const bill = rawBillings.find((b) => b.id === billId);
-    if (!bill) return;
-
-    const items = bill.itemDetails || [];
-    const allBillClaimed = items.length > 0 && items.every((item) => item.isClaimed);
-    const targetClaimed = !allBillClaimed;
-
-    const now = new Date().toISOString();
-    let changed = false;
-    const newItems = items.map((item) => {
-      if (Boolean(item.isClaimed) !== targetClaimed) {
-        changed = true;
-        return {
-          ...item,
-          isClaimed: targetClaimed,
-          claimedAt: targetClaimed ? now : (item.claimedAt || null),
-          unclaimedAt: targetClaimed ? null : now,
-        };
-      }
-      return item;
-    });
-
-    if (!changed) return;
+    if (updatingId || !bill?.itemDetails?.length) return;
+    const targetClaimed = !bill.itemDetails.every((item) => item.isClaimed);
 
     setUpdatingId(`bill-${billId}`);
     try {
-      await updateBilling(billId, { itemDetails: newItems });
-
-      setRawBillings((prev) =>
-        prev.map((b) => (b.id === billId ? { ...b, itemDetails: newItems } : b))
-      );
-      setRows((prev) =>
-        prev.map((r) => {
-          if (r.billId !== billId || Boolean(r.isClaimed) === targetClaimed) return r;
-          return {
-            ...r,
-            isClaimed: targetClaimed,
-            claimedAt: targetClaimed ? now : r.claimedAt,
-            unclaimedAt: targetClaimed ? null : now,
-          };
-        })
-      );
+      await saveBill(billId, { itemDetails: withClaimed(bill.itemDetails, targetClaimed) });
       toast.success(`Bill #${billId.slice(-8)} marked as ${targetClaimed ? 'claimed' : 'unclaimed'}`);
     } catch (err) {
       console.error('Failed to update bill claim statuses', err);
@@ -249,32 +154,13 @@ const PatientHmoHistoryFull = () => {
   };
 
   const toggleClaimed = async (row) => {
-    if (updatingId) return;
-    const bill = rawBillings.find(b => b.id === row.billId);
-    if (!bill) return;
-
-    const newItems = [...(bill.itemDetails || [])];
-    const targetItem = newItems[row.itemIdx];
-    if (!targetItem) return;
-
-    const nextClaimed = !targetItem.isClaimed;
-    const now = new Date().toISOString();
-    const nextClaimedAt = nextClaimed ? now : (targetItem.claimedAt || null);
-    const nextUnclaimedAt = nextClaimed ? null : now;
-    newItems[row.itemIdx] = {
-      ...targetItem,
-      isClaimed: nextClaimed,
-      claimedAt: nextClaimedAt,
-      unclaimedAt: nextUnclaimedAt,
-    };
+    const bill = rawBillings.find((b) => b.id === row.billId);
+    if (updatingId || !bill) return;
 
     setUpdatingId(row.key);
     try {
-      await updateBilling(bill.id, { itemDetails: newItems });
-
-      setRawBillings(prev => prev.map(b => b.id === bill.id ? { ...b, itemDetails: newItems } : b));
-      setRows(prev => prev.map(r => r.key === row.key ? { ...r, isClaimed: nextClaimed, claimedAt: nextClaimedAt, unclaimedAt: nextUnclaimedAt } : r));
-      toast.success(nextClaimed ? "Item marked as claimed" : "Item marked as unclaimed");
+      await saveBill(bill.id, { itemDetails: withClaimed(bill.itemDetails, !row.isClaimed, row.itemIdx) });
+      toast.success(row.isClaimed ? "Item marked as unclaimed" : "Item marked as claimed");
     } catch (err) {
       console.error("Failed to update claim status", err);
       toast.error("Failed to update claim status");
@@ -283,41 +169,18 @@ const PatientHmoHistoryFull = () => {
     }
   };
 
-  const handleEditSave = async ({ status, hmoCovered }) => {
-    if (!editingRow) return;
-    const bill = rawBillings.find(b => b.id === editingRow.billId);
+  const handleEditSave = async (status, hmoCovered) => {
+    const bill = editingRow && rawBillings.find((b) => b.id === editingRow.billId);
     if (!bill) return;
 
-    const newItems = [...(bill.itemDetails || [])];
-    const targetItem = newItems[editingRow.itemIdx];
-    if (!targetItem) return;
-
-    const coveredNum = Number(hmoCovered);
-    const itemTotal = Number(targetItem.total || 0);
-    const patientPays = status === 'approved' ? 0 : status === 'partial' ? itemTotal - coveredNum : itemTotal;
-
-    newItems[editingRow.itemIdx] = {
-      ...targetItem,
-      hmoStatus: status,
-      hmoCovered: coveredNum,
-      patientOwes: patientPays,
-      hmoApprovedAt: new Date().toISOString()
-    };
-
+    const itemDetails = withDecision(bill.itemDetails, editingRow.itemIdx, status, hmoCovered);
     setUpdatingId(editingRow.key);
     try {
-      await updateBilling(bill.id, {
-        itemDetails: newItems,
-        hmoReviewedAt: new Date().toISOString()
+      await saveBill(bill.id, {
+        itemDetails,
+        outstandingBill: patientOwesOn(itemDetails),
+        hmoReviewedAt: new Date().toISOString(),
       });
-
-      setRawBillings(prev => prev.map(b => b.id === bill.id ? { ...b, itemDetails: newItems } : b));
-      setRows(prev => prev.map(r => r.key === editingRow.key ? {
-        ...r,
-        status,
-        hmoCovered: coveredNum,
-        patientOwes: patientPays
-      } : r));
       toast.success("Decision updated");
       setEditingRow(null);
     } catch (err) {
@@ -420,6 +283,7 @@ const PatientHmoHistoryFull = () => {
                           <tr className="border-b border-base-200">
                             <th>Item</th>
                             <th>Decision</th>
+                            <th>Approved by</th>
                             <th className="text-center w-28">
                               <div className="flex items-center justify-center gap-1.5">
                                 <input
@@ -433,8 +297,7 @@ const PatientHmoHistoryFull = () => {
                                 <span>Claimed</span>
                               </div>
                             </th>
-                            <th>By</th>
-                            <th>When</th>
+                            <th>Claimed by</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -463,6 +326,7 @@ const PatientHmoHistoryFull = () => {
                                   </button>
                                 </div>
                               </td>
+                              <td><ApprovedBy item={row.item} bill={row.bill} /></td>
                               <td className="text-center">
                                 <input
                                   type="checkbox"
@@ -472,15 +336,8 @@ const PatientHmoHistoryFull = () => {
                                   disabled={updatingId === row.key || !!updatingId}
                                   title={row.isClaimed ? 'Unmark as claimed' : 'Mark as claimed'}
                                 />
-                                {(row.claimedAt || row.unclaimedAt) && (
-                                  <div className="mt-1 text-[10px] leading-tight text-base-content/50">
-                                    {row.claimedAt && <div>Claimed {safeFormat(row.claimedAt)}</div>}
-                                    {row.unclaimedAt && <div className="text-error/70">Unclaimed {safeFormat(row.unclaimedAt)}</div>}
-                                  </div>
-                                )}
                               </td>
-                              <td className="text-sm">{row.approvedBy}</td>
-                              <td className="text-sm text-base-content/60">{safeFormat(row.approvedAt)}</td>
+                              <td><ClaimedBy item={row.item} /></td>
                             </tr>
                           ))}
                         </tbody>
